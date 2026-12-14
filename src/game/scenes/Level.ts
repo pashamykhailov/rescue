@@ -1,20 +1,25 @@
 import Phaser from 'phaser';
-import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, TIMING } from '../../config/gameConfig';
+import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, SUPER, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
-import type { CascadeStep, LevelData, Pos } from '../../core';
-import { Board, colorIndexOf, ThreatMeter } from '../../core';
+import type { CascadeStep, ColorIndex, LevelData, Pos } from '../../core';
+import { Board, colorIndexOf, SuperMeter, ThreatMeter } from '../../core';
 import { getLevel } from '../levelRegistry';
 import { cascadeEscalation } from '../audio/tuning';
 import { audio, haptics, progress } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
+import { waitAsync } from '../view/async';
 import { RescueView } from '../view/RescueView';
+import { SuperTargetView } from '../view/SuperTargetView';
 import { fitCameraToSafeArea } from '../view/safeArea';
 import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
 import type { LevelSceneData, ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
 type LevelState = 'playing' | 'won' | 'lost';
+
+/** Супер-приём: обычная игра, выбор цвета (время стоит), удар молний. */
+type SuperMode = 'idle' | 'targeting' | 'striking';
 
 /** Угроза начинает расти не сразу, а после короткого вступления. */
 const INTRO_GRACE_MS = 1200;
@@ -48,6 +53,12 @@ export class Level extends Phaser.Scene
     private threatAtMoveStart = 0;
     /** Последняя секунда таймера, на которой тикнули. */
     private lastTickSec = -1;
+    /** Шкала супер-приёма (логика в core) и режим выбора цвета/удара. */
+    private meter!: SuperMeter;
+    private superFx!: SuperTargetView;
+    private superMode: SuperMode = 'idle';
+    /** Нажали полную лапку, пока доигрывался ход: войти в выбор цвета сразу после него. */
+    private pendingArm = false;
 
     constructor ()
     {
@@ -71,6 +82,8 @@ export class Level extends Phaser.Scene
         this.slowMoMs = 0;
         this.threatAtMoveStart = 0;
         this.lastTickSec = -1;
+        this.superMode = 'idle';
+        this.pendingArm = false;
     }
 
     create (): void
@@ -87,11 +100,20 @@ export class Level extends Phaser.Scene
 
         const { cols, rows, colors } = this.level;
         this.threat = new ThreatMeter(this.level);
+        // Шкала супер-приёма — новая на каждый уровень (заряд с нуля).
+        this.meter = new SuperMeter();
         this.board = new Board({ cols, rows, colors, rng: Math.random });
         this.view = new BoardView(this, this.board.grid, boardThemeFor(this.level.threatType));
-        this.rescue = new RescueView(this, this.level, () => this.setPaused(true));
+        this.rescue = new RescueView(this, this.level, () => this.setPaused(true), () => this.onSuperTap());
         this.rescue.setTimeLeft(this.timeLeftSec);
-        this.rescue.showBanner(STRINGS.threat[this.level.threatType]);
+        // Номер уровня (его плашку в HUD заняла шкала супер-приёма) — в стартовой заставке и в паузе.
+        this.rescue.showBanner(STRINGS.levelIntro(this.level.id, STRINGS.threat[this.level.threatType]), 1500);
+        this.rescue.superMeter.onFull = () =>
+        {
+            audio.sfx.superReady();
+            haptics.superReady();
+        };
+        this.superFx = new SuperTargetView(this, this.view.bounds);
         this.boardInput = new BoardInput(this, this.view, (a, b) => void this.handleSwap(a, b), () => this.resetIdle(), () =>
         {
             audio.sfx.select();
@@ -158,11 +180,20 @@ export class Level extends Phaser.Scene
 
         this.rescue.update(time, scaled);
         this.view.update(scaled);
+        this.superFx.update(scaled);
 
         if (this.state === 'playing')
         {
-            this.tickThreat(delta);
-            this.updateHint(delta);
+            // Пока игрок выбирает цвет для молнии, таймер и угроза стоят (без спешки), подсказок нет.
+            if (this.superMode !== 'targeting')
+            {
+                this.tickThreat(delta);
+            }
+
+            if (this.superMode === 'idle')
+            {
+                this.updateHint(delta);
+            }
         }
         else if (!this.busy && !this.finishing)
         {
@@ -262,11 +293,17 @@ export class Level extends Phaser.Scene
         }
     }
 
-    private onCascadeStep (step: CascadeStep): void
+    /** charge — копит ли шаг шкалу супер-приёма (сам супер-приём шкалу не заряжает). */
+    private onCascadeStep (step: CascadeStep, index: number, charge: boolean): void
     {
         if (this.state !== 'playing')
         {
             return;
+        }
+
+        if (charge)
+        {
+            this.chargeSuper(step, index);
         }
 
         // Угрозу понижают только фишки целевого цвета (обычные и линейные; у бомбы цвета нет).
@@ -303,6 +340,29 @@ export class Level extends Phaser.Scene
         }
     }
 
+    /** Заряд шкалы за шаг хода: искра летит в батарейку из центра исчезнувших фишок. */
+    private chargeSuper (step: CascadeStep, index: number): void
+    {
+        const before = this.meter.charge;
+        this.meter.addStep(step, index, this.targetColor);
+
+        if (this.meter.charge === before || step.cleared.length === 0)
+        {
+            return;
+        }
+
+        let sx = 0;
+        let sy = 0;
+
+        for (const c of step.cleared)
+        {
+            sx += this.view.cellX(c.pos.col);
+            sy += this.view.cellY(c.pos.row);
+        }
+
+        this.rescue.superMeter.setCharge(this.meter.fraction, { x: sx / step.cleared.length, y: sy / step.cleared.length });
+    }
+
     private updateHeroMood (): void
     {
         if (this.state === 'playing')
@@ -316,6 +376,11 @@ export class Level extends Phaser.Scene
         if (this.state !== 'playing')
         {
             return;
+        }
+
+        if (this.superMode === 'targeting')
+        {
+            this.exitTargeting(false);
         }
 
         this.state = state;
@@ -374,7 +439,7 @@ export class Level extends Phaser.Scene
 
     private async handleSwap (a: Pos, b: Pos): Promise<void>
     {
-        if (this.busy || this.state !== 'playing' || this.paused)
+        if (this.busy || this.state !== 'playing' || this.paused || this.superMode !== 'idle')
         {
             return;
         }
@@ -399,14 +464,176 @@ export class Level extends Phaser.Scene
             audio.sfx.swap();
             haptics.select();
             await this.view.playSwap(result, {
-                onStep: (step) => this.onCascadeStep(step),
+                onStep: (step, index) => this.onCascadeStep(step, index, true),
                 onClear: (step, index) => this.onClearStep(step, index),
                 onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
             });
         }
 
         this.busy = false;
-        this.boardInput.enabled = this.state === 'playing';
+        this.boardInput.enabled = this.state === 'playing' && !this.paused;
+
+        // Лапку нажали во время хода — выбор цвета сразу после него.
+        if (this.pendingArm)
+        {
+            this.pendingArm = false;
+
+            if (this.state === 'playing' && this.meter.full)
+            {
+                this.enterTargeting();
+            }
+        }
+    }
+
+    // ---------- супер-приём «Лапка-батарейка» ----------
+
+    /** Нажатие на шкалу: полная — режим выбора цвета; в режиме выбора — отмена (заряд остаётся). */
+    private onSuperTap (): void
+    {
+        if (this.state !== 'playing' || this.paused)
+        {
+            return;
+        }
+
+        if (this.superMode === 'targeting')
+        {
+            this.exitTargeting(true);
+
+            return;
+        }
+
+        if (this.superMode !== 'idle' || !this.meter.full || !this.rescue.superMeter.ready)
+        {
+            return;
+        }
+
+        if (this.busy)
+        {
+            this.pendingArm = true;
+
+            return;
+        }
+
+        this.enterTargeting();
+    }
+
+    private enterTargeting (): void
+    {
+        this.superMode = 'targeting';
+        this.resetIdle();
+        this.boardInput.clearSelection();
+        this.boardInput.picker = {
+            onPick: (pos) => this.onSuperPick(pos),
+            onPreview: (pos) => this.onSuperPreview(pos)
+        };
+        this.view.setTargeting(true);
+        this.superFx.setTargeting(true);
+        this.rescue.superMeter.setArmed(true);
+        this.rescue.setTimeFrozen(true);
+        audio.sfx.superArm();
+        haptics.select();
+    }
+
+    private exitTargeting (cancelled: boolean): void
+    {
+        this.superMode = 'idle';
+        this.boardInput.picker = null;
+        this.view.setTargeting(false);
+        this.superFx.setTargeting(false);
+        this.rescue.superMeter.setArmed(false);
+        this.rescue.setTimeFrozen(false);
+        this.resetIdle();
+
+        if (cancelled)
+        {
+            audio.sfx.superArm(true);
+            haptics.select();
+        }
+    }
+
+    /** Палец на фишке в режиме выбора: подсветить все фишки её цвета. */
+    private onSuperPreview (pos: Pos | null): void
+    {
+        const tile = pos ? this.board.grid.get(pos) : null;
+        this.view.setTargetPreview(tile && tile.special !== 'colorBomb' ? this.board.cellsOfColor(tile.color) : null);
+    }
+
+    private onSuperPick (pos: Pos): void
+    {
+        if (this.superMode !== 'targeting' || this.busy || this.paused || this.state !== 'playing')
+        {
+            return;
+        }
+
+        const tile = this.board.grid.get(pos);
+
+        if (!tile)
+        {
+            return;
+        }
+
+        // У цветной бомбы цвета нет — подсказка вздрагивает, выбор продолжается.
+        if (tile.special === 'colorBomb')
+        {
+            this.superFx.nudgeTip();
+            audio.sfx.invalid();
+            haptics.invalid();
+
+            return;
+        }
+
+        void this.strike(tile.color);
+    }
+
+    /**
+     * Удар: шкала тратится, из лапки бьют молнии во все фишки цвета, дальше — обычные падение и каскады.
+     * Целевой цвет понижает угрозу как обычно (по фишке); шкалу удар не заряжает. Ввод на время удара выключен.
+     */
+    private async strike (color: ColorIndex): Promise<void>
+    {
+        this.superMode = 'striking';
+        this.busy = true;
+        this.boardInput.enabled = false;
+        this.boardInput.picker = null;
+        this.meter.consume();
+        // Фишки замирают сразу (хит-стоп), подсказка и затемнение уходят.
+        this.view.setTargeting(false);
+        this.superFx.setTargeting(false);
+        this.rescue.setTimeFrozen(false);
+        this.rescue.superMeter.discharge();
+        this.threatAtMoveStart = this.threat.level;
+        audio.sfx.superArm();
+        haptics.special();
+
+        // Хит-стоп: на миг всё замирает перед ударом.
+        await waitAsync(this, SUPER.hitStopMs);
+
+        const result = this.board.clearColor(color);
+        await this.view.playColorStrike(result, this.rescue.superMeter.pawPos, {
+            onBolt: (i) =>
+            {
+                if (i % 2 === 0)
+                {
+                    audio.sfx.superBolt(i);
+                }
+
+                haptics.tick();
+            },
+            onImpact: () =>
+            {
+                audio.sfx.superThunder();
+                haptics.superStrike();
+                this.superFx.playStrike();
+            },
+            onStep: (step, index) => this.onCascadeStep(step, index, false),
+            onClear: (step, index) => this.onClearStep(step, index),
+            onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
+        });
+
+        this.superMode = 'idle';
+        this.busy = false;
+        this.boardInput.enabled = this.state === 'playing' && !this.paused;
+        this.resetIdle();
     }
 
     // ---------- подсказка ----------
@@ -424,7 +651,7 @@ export class Level extends Phaser.Scene
 
     private updateHint (delta: number): void
     {
-        if (this.busy || this.hintShown)
+        if (this.busy || this.hintShown || this.superMode !== 'idle')
         {
             return;
         }
@@ -521,7 +748,14 @@ export class Level extends Phaser.Scene
     // ---------- отладка ----------
 
     /** Только для dev: экранные координаты клетки и подсказка хода (используется автотестами). */
-    debugInfo (): { hint: { a: Pos; b: Pos } | null; cellToScreen: (p: Pos) => { x: number; y: number }; busy: boolean; threat: number; state: LevelState }
+    /** Только для dev: зарядить шкалу супер-приёма до доли fraction (0..1) — для скриншотов и автотестов. */
+    debugSetCharge (fraction: number): void
+    {
+        this.meter.add(Math.round(this.meter.rule.capacity * fraction) - this.meter.charge);
+        this.rescue.superMeter.setCharge(this.meter.fraction);
+    }
+
+    debugInfo (): { hint: { a: Pos; b: Pos } | null; cellToScreen: (p: Pos) => { x: number; y: number }; busy: boolean; threat: number; state: LevelState; superMode: SuperMode; charge: number }
     {
         const cam = this.cameras.main;
         const scale = this.scale.displayScale;
@@ -532,6 +766,8 @@ export class Level extends Phaser.Scene
             busy: this.busy,
             threat: this.threat.level,
             state: this.state,
+            superMode: this.superMode,
+            charge: this.meter.fraction,
             cellToScreen: (p: Pos) => ({
                 x: canvas.left + (this.view.cellX(p.col) - cam.scrollX) / scale.x,
                 y: canvas.top + (this.view.cellY(p.row) - cam.scrollY) / scale.y

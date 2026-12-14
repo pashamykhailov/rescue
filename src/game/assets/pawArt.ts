@@ -396,3 +396,48 @@ export function drawLoadingBg (c: Ctx, size: number): void
     c.fillStyle = g;
     c.fillRect(0, 0, size, size);
 }
+
+/** Кнопка-лапка шкалы супер-приёма: px на единицу и размер текстуры (центр круга — cx, cy; толщина вниз). */
+export const SUPER_BUTTON_TEX = { scale: 2, r: 40, width: 184, height: 196, cx: 92, cy: 90, depth: 5 } as const;
+
+const GOLD: Jelly = { stops: [ [ 0, '#FFF6B8' ], [ 0.5, '#FFD23A' ], [ 1, '#F2A400' ] ], dark: '#C98A12' };
+const MINT_BTN: Jelly = { stops: [ [ 0, '#A8F3DC' ], [ 0.55, '#3BDDB0' ], [ 1, '#2CC69C' ] ], dark: '#14876B' };
+
+/**
+ * Круглая кнопка-лапка шкалы супер-приёма (макет super-meter.html, C): мятная (копится) или золотая (полная).
+ * Желейный круг с толщиной, блик, кремовая лапка с подушечкой-сердечком.
+ */
+export function drawSuperButton (c: Ctx, gold: boolean): void
+{
+    const t = SUPER_BUTTON_TEX;
+    const J = gold ? GOLD : MINT_BTN;
+    c.save();
+    c.translate(t.cx, t.cy);
+    c.scale(t.scale, t.scale);
+    const r = t.r;
+
+    // Толщина и лицо.
+    c.fillStyle = J.dark;
+    c.beginPath();
+    c.arc(0, t.depth, r, 0, TAU);
+    c.fill();
+    c.fillStyle = grad(c, J, -r, r);
+    c.beginPath();
+    c.arc(0, 0, r, 0, TAU);
+    c.fill();
+    c.strokeStyle = J.dark;
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    // Блик.
+    c.save();
+    c.globalAlpha = 0.5;
+    c.fillStyle = '#FFFFFF';
+    c.beginPath();
+    c.ellipse(-13, -24, 15, 6, -24 * DEG, 0, TAU);
+    c.fill();
+    c.restore();
+
+    drawPaw(c, 0, 5, r * 0.015, { depth: 4 });
+    c.restore();
+}

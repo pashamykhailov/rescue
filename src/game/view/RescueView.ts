@@ -13,8 +13,9 @@ import { threatLineY } from './threats/ThreatRenderer';
 import { createThreatRenderer } from './threats';
 import { buildRoom } from './RoomView';
 import { visibleRect } from './safeArea';
+import { SuperMeterView } from './SuperMeterView';
 import { ThreatNumeral } from './ThreatNumeral';
-import { FONT_HEAVY, FONT_NUMERIC, makeText } from './ui';
+import { FONT_HEAVY, FONT_NUMERIC, hudPill, makeText } from './ui';
 
 /** Высота лицевой грани плашек HUD (под ней ещё толщина HUD_PILL.thickness). */
 const PILL_FACE = 76;
@@ -63,25 +64,14 @@ function springHit (elapsed: number, ms: number, decay: number, freq: number): n
 }
 
 /**
- * Желейная плашка HUD (NineSlice): лицевая грань высотой faceH с верхним краем в y, толщина — ниже.
- * scale < 1 — для маленьких тегов (скругление уменьшается вместе с плашкой).
- */
-function hudPill (scene: Phaser.Scene, key: string, x: number, y: number, width: number, faceH: number, depth: number, scale = 1): Phaser.GameObjects.NineSlice
-{
-    return scene.add.nineslice(
-        x, y, key, undefined,
-        width / scale, (faceH + HUD_PILL.thickness * scale) / scale,
-        HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.sliceBottom
-    ).setOrigin(0).setScale(scale).setDepth(depth);
-}
-
-/**
  * Верхняя треть экрана: комната, мишка Лапкинс, угроза и HUD (уровень, таймер, цель, шкала угрозы).
  * Фон сцены закрывает всё над полем — новые фишки «выпадают» из-под него.
  */
 export class RescueView
 {
     readonly hero: HeroView;
+    /** Шкала супер-приёма в строке HUD. */
+    readonly superMeter: SuperMeterView;
     private readonly scene: Phaser.Scene;
     private readonly threat: ThreatRenderer;
     private readonly timerText: Phaser.GameObjects.Text;
@@ -91,6 +81,9 @@ export class RescueView
     private readonly timerAlarm: Phaser.GameObjects.NineSlice;
     /** Таймер целиком (для пульса в тревоге). */
     private readonly timerGroup: Phaser.GameObjects.Container;
+    /** Снежинка «время стоит» у таймера. */
+    private readonly freezeBadge: Phaser.GameObjects.Container;
+    private frozen = false;
     private timerHot = false;
     /** Колба целиком (пружинит, когда в неё влетает «−N%»), тревожная часть жидкости (пульсирует). */
     private readonly gaugeGroup: Phaser.GameObjects.Container;
@@ -146,7 +139,7 @@ export class RescueView
     /** Мишка заговорил (реплика показана): hot — «Ой-ой!», иначе «Фух!». Для звука и вибрации. */
     onSay: ((hot: boolean) => void) | null = null;
 
-    constructor (scene: Phaser.Scene, level: LevelData, onPause: () => void)
+    constructor (scene: Phaser.Scene, level: LevelData, onPause: () => void, onSuper: () => void)
     {
         this.scene = scene;
 
@@ -201,16 +194,12 @@ export class RescueView
         const pillTop = hudY - PILL_FACE / 2;
         const cream = '#' + STYLE_COLORS.cream.toString(16).padStart(6, '0');
 
-        // Уровень: тёмная плашка цвета рамки.
-        const levelLabel = scene.add.text(0, hudY, STRINGS.level(level.id), {
-            fontFamily: FONT_HEAVY, fontSize: '32px', fontStyle: '900', color: cream
-        }).setOrigin(0.5).setDepth(hudDepth + 0.1);
-        const levelW = Math.max(230, Math.ceil(levelLabel.width) + 52);
-        hudPill(scene, hudKeys.pill, 24, pillTop, levelW, PILL_FACE, hudDepth);
-        levelLabel.setX(24 + levelW / 2);
+        // Шкала супер-приёма «Лапка-батарейка» — на месте бывшей плашки «Уровень N» (номер уровня — в паузе и заставке).
+        // Выше затемнения режима выбора цвета: она и есть кнопка «отмена».
+        this.superMeter = new SuperMeterView(scene, 24, hudY, hudKeys.pill, hud, DEPTH.hud + 2, onSuper);
 
         // Таймер: кремовая плашка с секундомером; при панике или в конце времени — тревожная (красная / красно-оранжевая).
-        const timerX = 24 + levelW + 14;
+        const timerX = 24 + this.superMeter.width + 14;
         const timerW = 186;
         // Всё в контейнере с центром в середине плашки: в тревоге таймер «стучит» (пульс масштабом).
         const tl = -timerW / 2;
@@ -222,6 +211,28 @@ export class RescueView
         }).setOrigin(0, 0.5);
         this.timerGroup = scene.add.container(timerX + timerW / 2, hudY, [ this.timerCalm, this.timerAlarm, this.timerIcon, this.timerText ])
             .setDepth(hudDepth);
+
+        // Значок «время стоит» (снежинка) на углу таймера: в режиме выбора цвета супер-приёма. Над затемнением.
+        const flake = scene.add.graphics();
+        flake.fillStyle(STYLE_COLORS.ink, 1);
+        flake.fillCircle(0, 3, 21);
+        flake.fillStyle(0x9fe8ff, 1);
+        flake.fillCircle(0, 0, 21);
+        flake.lineStyle(4, 0xffffff, 1);
+
+        for (let i = 0; i < 3; i++)
+        {
+            const a = (i * Math.PI) / 3 + Math.PI / 2;
+            const dx = Math.cos(a) * 13;
+            const dy = Math.sin(a) * 13;
+            flake.lineBetween(-dx, -dy, dx, dy);
+        }
+
+        flake.fillStyle(0xffffff, 1);
+        flake.fillCircle(0, 0, 4);
+        this.freezeBadge = scene.add.container(timerX + timerW - 8, hudY - PILL_FACE / 2 + 2, [ flake ])
+            .setDepth(DEPTH.hud + 2)
+            .setVisible(false);
 
         // Пауза: кремовая плашка с толщиной. Зона нажатия 120×120 (на телефоне ~60 pt) — больше 44 pt / 48 dp.
         const pauseW = 88;
@@ -517,6 +528,19 @@ export class RescueView
         f.pill.setPosition(f.x0, f.y0).setScale(0.2).setAlpha(1).setVisible(true);
     }
 
+    /** Режим выбора цвета супер-приёма: таймер и угроза стоят — таймер бледнеет, на углу снежинка. */
+    setTimeFrozen (frozen: boolean): void
+    {
+        this.frozen = frozen;
+        this.freezeBadge.setVisible(frozen).setScale(frozen ? 1 : 0.5);
+        this.timerGroup.setAlpha(frozen ? 0.55 : 1);
+
+        if (frozen)
+        {
+            this.scene.tweens.add({ targets: this.freezeBadge, scale: { from: 0.4, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+        }
+    }
+
     /** Пауза: эмиттеры угрозы замирают (твины и таймеры сцены останавливает Level). */
     setPaused (paused: boolean): void
     {
@@ -622,6 +646,12 @@ export class RescueView
         this.updateFlights(delta);
         this.updateBubble(delta);
         this.updateHits(delta);
+        this.superMeter.update(delta);
+
+        if (this.frozen)
+        {
+            this.freezeBadge.setAngle(this.freezeBadge.angle + delta * 0.03);
+        }
     }
 
     /** Паника: рамка, виньетка, пунктир и колба пульсируют тревожным цветом; таймер «стучит». */

@@ -274,6 +274,61 @@ export class Sfx
         });
     }
 
+    /** Шкала супер-приёма заполнилась: мягкий «дзынь» вверх с электрическим потрескиванием. */
+    superReady (): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        [ 79, 84, 88, 91 ].forEach((m, i) =>
+        {
+            this.e.tone({ type: 'sine', freq: midiToHz(m), at: i * 0.06, dur: 0.26, gain: 0.07, fm: { ratio: 2, index: 0.5 } });
+        });
+        this.e.noise({ at: 0.05, dur: 0.22, gain: 0.04, attack: 0.02, filter: { type: 'highpass', freq: 5000, freqEnd: 8000 } });
+    }
+
+    /** Нажали полную лапку: режим выбора цвета — «заряжающийся» гул вверх (cancel — вниз). */
+    superArm (cancel = false): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        this.e.tone({ type: 'sawtooth', freq: cancel ? 900 : 300, freqEnd: cancel ? 300 : 900, dur: 0.18, gain: 0.05, filter: { type: 'lowpass', freq: 1800, q: 4 } });
+        this.e.tone({ type: 'sine', freq: cancel ? 880 : 660, freqEnd: cancel ? 520 : 1320, dur: 0.14, gain: 0.08 });
+    }
+
+    /** Одна молния: короткий сухой треск (i — номер, тон чуть гуляет). */
+    superBolt (i: number): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        const f = 2400 + ((i * 523) % 1600);
+        this.e.noise({ dur: 0.07, gain: 0.09, filter: { type: 'bandpass', freq: f, freqEnd: f * 0.6, q: 2 } });
+        this.e.tone({ type: 'square', freq: 1600 + (i % 4) * 180, freqEnd: 300, dur: 0.05, gain: 0.025 });
+    }
+
+    /** Удар всех молний: хлёсткий разряд и раскат грома (низкий гул шумом), музыка приглушается. */
+    superThunder (): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        this.e.duck(0.25);
+        this.e.noise({ dur: 0.18, gain: 0.22, filter: { type: 'highpass', freq: 2500, freqEnd: 900 } });
+        this.e.tone({ type: 'sawtooth', freq: 1800, freqEnd: 90, dur: 0.3, gain: 0.08, filter: { type: 'lowpass', freq: 4000, freqEnd: 400, q: 2 } });
+        this.e.tone({ type: 'sine', freq: 90, freqEnd: 34, at: 0.04, dur: 1.1, gain: 0.42, attack: 0.02 });
+        this.e.noise({ at: 0.05, dur: 1.3, gain: 0.26, attack: 0.08, filter: { type: 'lowpass', freq: 700, freqEnd: 120 } });
+    }
+
     /** Кнопка интерфейса: мягкий «чпок». */
     click (): void
     {

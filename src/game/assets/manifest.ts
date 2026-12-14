@@ -4,7 +4,7 @@ import type { HeroOutfit } from '../../core/level';
 import { DEFAULT_HERO_OUTFIT, MAX_COLORS } from '../../core/level';
 import { drawHero, drawHeroBlink, HERO_BLINK } from './heroArt';
 import * as P from './placeholders';
-import { BRAND_WORD_TEX, drawBrandWord, drawLoadingBg, drawPawStampTexture, PAW_STAMP_TEX } from './pawArt';
+import { BRAND_WORD_TEX, drawBrandWord, drawLoadingBg, drawPawStampTexture, drawSuperButton, PAW_STAMP_TEX, SUPER_BUTTON_TEX } from './pawArt';
 import { STRINGS } from '../../config/strings';
 import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
 import { heroTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
@@ -59,7 +59,9 @@ function hudEntries (): TextureEntry[]
     const out: TextureEntry[] = [
         canvas(TEX.hudPillCream, pw, ph, (g) => P.drawHudPill(g, STYLE_COLORS.cream, STYLE_COLORS.creamDark)),
         canvas(TEX.hudStopwatch, 48, 48, P.drawHudStopwatch),
-        canvas(TEX.hudPauseBars, 30, 34, P.drawHudPauseBars)
+        canvas(TEX.hudPauseBars, 30, 34, P.drawHudPauseBars),
+        canvas(TEX.superPaw, SUPER_BUTTON_TEX.width, SUPER_BUTTON_TEX.height, (g) => drawSuperButton(g, false)),
+        canvas(TEX.superPawGold, SUPER_BUTTON_TEX.width, SUPER_BUTTON_TEX.height, (g) => drawSuperButton(g, true))
     ];
 
     for (const theme of Object.values(ROOM_THEMES))

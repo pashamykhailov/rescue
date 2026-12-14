@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { BoardTheme, JellyKind, RoomTheme, TileShades } from '../../config/gameConfig';
 import { FADE_RGB, JELLY_BUTTON, JELLY_KINDS, ROOM, STYLE_COLORS, TILE_PALETTE } from '../../config/gameConfig';
-import { JELLY, ROOM_FRAME } from '../assets/placeholders';
+import { HUD_PILL, JELLY, ROOM_FRAME } from '../assets/placeholders';
 import { jellyTextureKeys, roomFrameTextureKey, TEX } from '../assets/textureKeys';
 import type { SettingKey } from '../../storage/SettingsStore';
 import { audio, haptics, settings } from '../services';
@@ -553,4 +553,17 @@ export function makeSettingsToggles (scene: Phaser.Scene, x: number, y: number, 
     });
 
     return scene.add.container(x, y, items).setName('settings-toggles');
+}
+
+/**
+ * Желейная плашка HUD (NineSlice): лицевая грань высотой faceH с верхним краем в y, толщина — ниже.
+ * scale < 1 — для маленьких тегов (скругление уменьшается вместе с плашкой).
+ */
+export function hudPill (scene: Phaser.Scene, key: string, x: number, y: number, width: number, faceH: number, depth: number, scale = 1): Phaser.GameObjects.NineSlice
+{
+    return scene.add.nineslice(
+        x, y, key, undefined,
+        width / scale, (faceH + HUD_PILL.thickness * scale) / scale,
+        HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.sliceBottom
+    ).setOrigin(0).setScale(scale).setDepth(depth);
 }

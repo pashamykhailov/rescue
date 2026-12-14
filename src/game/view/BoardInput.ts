@@ -12,6 +12,11 @@ export class BoardInput
 {
     /** Пока поле разрешается, ввод выключен. */
     enabled = true;
+    /**
+     * Режим выбора цвета (супер-приём): обменов нет, тап по фишке — выбор (onPick),
+     * палец на фишке — предпросмотр её цвета (onPreview; null — палец убран). null — обычная игра.
+     */
+    picker: { onPick: (pos: Pos) => void; onPreview: (pos: Pos | null) => void } | null = null;
 
     private readonly view: BoardView;
     private readonly onSwap: (a: Pos, b: Pos) => void;
@@ -70,6 +75,13 @@ export class BoardInput
         this.pressX = pointer.worldX;
         this.pressY = pointer.worldY;
 
+        if (this.picker)
+        {
+            this.picker.onPreview(cell);
+
+            return;
+        }
+
         if (!cell)
         {
             this.clearSelection();
@@ -83,6 +95,21 @@ export class BoardInput
 
     private handleMove (pointer: Phaser.Input.Pointer): void
     {
+        // Выбор цвета: палец ведёт предпросмотр по фишкам, обменов нет.
+        if (this.picker)
+        {
+            if (!this.enabled || !pointer.isDown)
+            {
+                return;
+            }
+
+            const over = this.view.cellAt(pointer.worldX, pointer.worldY);
+            this.pressCell = over;
+            this.picker.onPreview(over);
+
+            return;
+        }
+
         if (!this.enabled || !this.pressCell || !pointer.isDown)
         {
             return;
@@ -114,6 +141,20 @@ export class BoardInput
     {
         const cell = this.pressCell;
         this.pressCell = null;
+
+        if (this.picker)
+        {
+            const picker = this.picker;
+            picker.onPreview(null);
+            const upCell = this.view.cellAt(pointer.worldX, pointer.worldY);
+
+            if (this.enabled && cell && upCell && samePos(upCell, cell))
+            {
+                picker.onPick(cell);
+            }
+
+            return;
+        }
 
         if (!this.enabled || !cell)
         {

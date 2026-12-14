@@ -2,7 +2,7 @@
 // конкретная реализация выбирается в src/game/services.ts.
 
 /** Виды отклика. */
-export type HapticKind = 'tick' | 'select' | 'match' | 'special' | 'invalid' | 'win' | 'lose';
+export type HapticKind = 'tick' | 'select' | 'match' | 'special' | 'invalid' | 'win' | 'lose' | 'superReady' | 'superStrike';
 
 /** Рисунок вибрации в формате navigator.vibrate: одна длительность или чередование «вибрация, пауза, …», мс. */
 export type HapticPattern = number | readonly number[];
@@ -21,6 +21,10 @@ export interface Haptics
     invalid (): void;
     win (): void;
     lose (): void;
+    /** Шкала супер-приёма заполнилась — лёгкий двойной толчок. */
+    superReady (): void;
+    /** Удар молний супер-приёма — сильный раскат. */
+    superStrike (): void;
 }
 
 /** Шагов каскада, после которых вибрация матча больше не усиливается. */
@@ -46,6 +50,10 @@ export function hapticPattern (kind: HapticKind, step = 0): HapticPattern
             return [ 30, 60, 30, 60, 90 ];
         case 'lose':
             return [ 70, 120, 140 ];
+        case 'superReady':
+            return [ 14, 60, 22 ];
+        case 'superStrike':
+            return [ 30, 30, 50, 40, 90 ];
     }
 }
 
@@ -60,7 +68,9 @@ export const HAPTIC_MIN_GAP: Readonly<Record<HapticKind, number>> = {
     special: 40,
     invalid: 60,
     win: 0,
-    lose: 0
+    lose: 0,
+    superReady: 0,
+    superStrike: 0
 };
 
 /** Ограничитель частоты вибраций (часы передаются снаружи — удобно для тестов). */
@@ -129,6 +139,16 @@ export class NoopHaptics implements Haptics
     {
         // нет вибрации
     }
+
+    superReady (): void
+    {
+        // нет вибрации
+    }
+
+    superStrike (): void
+    {
+        // нет вибрации
+    }
 }
 
 /**
@@ -181,6 +201,16 @@ export class PatternHaptics implements Haptics
     lose (): void
     {
         this.fire('lose');
+    }
+
+    superReady (): void
+    {
+        this.fire('superReady');
+    }
+
+    superStrike (): void
+    {
+        this.fire('superStrike');
     }
 
     private fire (kind: HapticKind, step = 0): void

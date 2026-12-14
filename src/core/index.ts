@@ -10,3 +10,4 @@ export * from './generate';
 export * from './Board';
 export * from './threat';
 export * from './level';
+export * from './superMeter';

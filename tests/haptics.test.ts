@@ -16,6 +16,13 @@ describe('hapticPattern', () =>
         expect(hapticPattern('special')).toBeLessThanOrEqual(45);
     });
 
+    it('супер-приём: «готово» — лёгкий двойной толчок, удар молний сильнее спецфишки', () =>
+    {
+        expect(Array.isArray(hapticPattern('superReady'))).toBe(true);
+        expect(total(hapticPattern('superReady'))).toBeLessThan(total(hapticPattern('special')));
+        expect(total(hapticPattern('superStrike'))).toBeGreaterThan(total(hapticPattern('special')));
+    });
+
     it('каскад усиливает вибрацию матча до потолка', () =>
     {
         const steps = [ 0, 1, 2, 3, 4 ].map((s) => hapticPattern('match', s) as number);

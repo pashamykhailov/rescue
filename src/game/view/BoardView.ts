@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import type { BoardTheme } from '../../config/gameConfig';
-import { BOARD_THEMES, DEPTH, FEEL, FX, LAYOUT, MOTION, POOL, SAFE_AREA, TILE_COLORS, TILE_PALETTE, TIMING } from '../../config/gameConfig';
-import type { CascadeStep, Grid, Pos, ShuffleResult, SwapResult, Tile } from '../../core';
+import { BOARD_THEMES, DEPTH, FEEL, FX, LAYOUT, MOTION, POOL, SAFE_AREA, SUPER, TILE_COLORS, TILE_PALETTE, TIMING } from '../../config/gameConfig';
+import type { CascadeStep, ColorStrikeResult, Grid, Pos, ShuffleResult, SwapResult, Tile } from '../../core';
+import type { Pt } from './lightning';
+import { boltPoints, strokeFlat } from './lightning';
 import { TEX, tileTextureKey } from '../assets/textureKeys';
 import { cascadeEscalation } from '../audio/tuning';
 import { progressAsync, tweenAsync, waitAsync } from './async';
@@ -39,6 +41,16 @@ export interface Rect
     readonly y: number;
     readonly width: number;
     readonly height: number;
+}
+
+/** Молния супер-приёма: опорные точки, текущая ломаная, время жизни. */
+interface Bolt
+{
+    anchors: Pt[];
+    pts: number[];
+    elapsed: number;
+    rejag: number;
+    active: boolean;
 }
 
 export interface PlaybackHooks
@@ -102,6 +114,13 @@ export class BoardView
     private readonly trayFlash: Phaser.GameObjects.Graphics;
     /** Затухание тряски камеры: базовая сила по x / y. */
     private readonly shakeBase = new Phaser.Math.Vector2();
+    /** Режим выбора цвета супер-приёма: фишки покачиваются и светятся; выделенный цвет — ярче. */
+    private targeting = false;
+    private targetClock = 0;
+    private preview: Image[] = [];
+    /** Молнии супер-приёма (рисуются поверх комнаты и HUD). */
+    private readonly bolts: Bolt[] = [];
+    private readonly boltG: Phaser.GameObjects.Graphics;
 
     constructor (scene: Phaser.Scene, grid: Grid, theme: BoardTheme = BOARD_THEMES.water, area: Rect = LAYOUT.board)
     {
@@ -164,6 +183,7 @@ export class BoardView
         }
 
         this.gloss = scene.add.image(0, 0, TEX.fxGloss, '0').setDepth(DEPTH.tiles + 0.6).setVisible(false);
+        this.boltG = scene.add.graphics().setDepth(DEPTH.overlay - 3);
 
         // Вспышка лотка: белая плашка по размеру поля, обычно прозрачная.
         const b = this.bounds;
@@ -356,6 +376,8 @@ export class BoardView
         this.updatePress(delta);
         this.updateRings(delta);
         this.updateGloss(delta);
+        this.updateTargeting(delta);
+        this.updateBolts(delta);
     }
 
     /** Пауза: частицы замирают (твины и таймеры останавливает сцена, кадровые анимации — Level.update). */
@@ -496,7 +518,7 @@ export class BoardView
 
         this.glossWait -= delta;
 
-        if (this.glossWait > 0 || this.playing)
+        if (this.glossWait > 0 || this.playing || this.targeting)
         {
             return;
         }
@@ -630,24 +652,244 @@ export class BoardView
         this.setCell(a, idB);
         this.setCell(b, idA);
 
-        for (let i = 0; i < result.steps.length; i++)
+        await this.playSteps(result.steps, result.shuffle, hooks);
+        this.playing = false;
+    }
+
+    /** Шаги каскада по очереди и перемешивание в конце (если нужно). */
+    private async playSteps (steps: CascadeStep[], shuffle: ShuffleResult | null, hooks: PlaybackHooks): Promise<void>
+    {
+        for (let i = 0; i < steps.length; i++)
         {
             if (this.destroyed)
             {
                 return;
             }
 
-            hooks.onStep?.(result.steps[i], i);
-            await this.playStep(result.steps[i], i, hooks);
+            hooks.onStep?.(steps[i], i);
+            await this.playStep(steps[i], i, hooks);
         }
 
-        if (result.shuffle && !this.destroyed)
+        if (shuffle && !this.destroyed)
         {
             hooks.onShuffle?.();
-            await this.playShuffle(result.shuffle);
+            await this.playShuffle(shuffle);
+        }
+    }
+
+    // ---------- супер-приём «молния по цвету» ----------
+
+    /** Режим выбора цвета: все фишки мягко покачиваются и светятся (выключение возвращает их в покой). */
+    setTargeting (on: boolean): void
+    {
+        if (on === this.targeting)
+        {
+            return;
         }
 
+        this.targeting = on;
+        this.targetClock = 0;
+        this.preview = [];
+
+        if (on)
+        {
+            this.clearHint();
+            this.gloss.setVisible(false);
+            this.glossTarget = null;
+        }
+
+        for (const id of this.cellIds)
+        {
+            const sprite = id === null ? undefined : this.sprites.get(id);
+
+            if (!sprite)
+            {
+                continue;
+            }
+
+            this.claim(sprite);
+
+            if (on)
+            {
+                sprite.setTintMode(Phaser.TintModes.MULTIPLY_ADD).setTint(0xffffff).setTint2(0);
+            }
+            else
+            {
+                sprite.setAngle(0).setAlpha(1).setScale(this.baseScale).clearTint();
+            }
+        }
+    }
+
+    /** Палец на фишке в режиме выбора: этот цвет ярче и крупнее, остальные бледнее (null — снять). */
+    setTargetPreview (cells: Pos[] | null): void
+    {
+        this.preview = (cells ?? []).map((p) => this.spriteAt(p)).filter((s): s is Image => s !== null);
+    }
+
+    private updateTargeting (delta: number): void
+    {
+        if (!this.targeting)
+        {
+            return;
+        }
+
+        this.targetClock += delta;
+        const t = this.targetClock * SUPER.wiggleRate;
+        const any = this.preview.length > 0;
+
+        for (let i = 0; i < this.cellIds.length; i++)
+        {
+            const id = this.cellIds[i];
+            const sprite = id === null ? undefined : this.sprites.get(id);
+
+            if (!sprite)
+            {
+                continue;
+            }
+
+            const row = Math.floor(i / this.cols);
+            const col = i % this.cols;
+            const phase = row * 0.9 + col * 1.3;
+            const lit = any && this.preview.includes(sprite);
+            // Покачивание с нарастанием (первые 250 мс), лёгкое свечение «дыханием».
+            const ramp = Math.min(1, this.targetClock / 250);
+            sprite.setAngle(Math.sin(t + phase) * SUPER.wiggleDeg * ramp * (lit ? 1.6 : 1));
+            sprite.setTint2(gray(lit ? 0.32 + 0.1 * Math.sin(t * 2) : 0.06 + 0.07 * Math.sin(t * 0.8 + phase)));
+            sprite.setScale(this.baseScale * (lit ? 1.1 : 1));
+            sprite.setAlpha(any && !lit ? 0.55 : 1);
+        }
+    }
+
+    /**
+     * Удар молний: из точки source (кнопка-лапка) в каждую фишку выбранного цвета по очереди,
+     * затем обычное проигрывание шагов (исчезновение, срабатывание линий, падение, каскады).
+     * onImpact — когда ударила последняя молния (вспышка экрана, гром, тряска — у Level).
+     */
+    async playColorStrike (result: ColorStrikeResult, source: { x: number; y: number }, hooks: PlaybackHooks & { onBolt?: (i: number) => void; onImpact?: () => void } = {}): Promise<void>
+    {
+        this.setTargeting(false);
+        this.playing = true;
+
+        // Волна слева направо, в столбце — сверху вниз.
+        const order = [ ...result.struck ].sort((a, b) => a.col - b.col || a.row - b.row);
+        const top = this.originY - LAYOUT.trayPad - 8;
+
+        order.forEach((pos, i) =>
+        {
+            this.scene.time.delayedCall(i * SUPER.boltStaggerMs, () =>
+            {
+                if (!this.destroyed)
+                {
+                    this.strikeTile(pos, source, top);
+                    hooks.onBolt?.(i);
+                }
+            });
+        });
+
+        await waitAsync(this.scene, Math.max(0, order.length - 1) * SUPER.boltStaggerMs + SUPER.boltMs * 0.55);
+
+        if (this.destroyed)
+        {
+            return;
+        }
+
+        hooks.onImpact?.();
+        this.shake(SUPER.shake.duration, SUPER.shake.x, SUPER.shake.y);
+        this.flashTray(FX.bombFlash, FX.bombFlashMs);
+        await this.playSteps(result.steps, result.shuffle, hooks);
         this.playing = false;
+    }
+
+    /** Одна молния: ломаная из source через верх лотка над столбцом в фишку; фишка вспыхивает белым. */
+    private strikeTile (pos: Pos, source: { x: number; y: number }, top: number): void
+    {
+        const tx = this.cellX(pos.col);
+        const ty = this.cellY(pos.row);
+        const midX = source.x + (tx - source.x) * 0.55 + (Math.random() - 0.5) * 60;
+        const midY = source.y + (top - source.y) * 0.5;
+        const anchors: Pt[] = [ [ source.x, source.y + 30 ], [ midX, midY ], [ tx, top ], [ tx, ty ] ];
+        const bolt = this.bolts.find((b) => !b.active) ?? { anchors, pts: [], elapsed: 0, rejag: 0, active: false };
+
+        if (!this.bolts.includes(bolt))
+        {
+            this.bolts.push(bolt);
+        }
+
+        bolt.anchors = anchors;
+        bolt.elapsed = 0;
+        bolt.rejag = 0;
+        bolt.active = true;
+        bolt.pts = this.jag(anchors);
+
+        const sprite = this.spriteAt(pos);
+
+        if (sprite)
+        {
+            this.claim(sprite);
+            sprite.setAngle(0).setAlpha(1).setDepth(DEPTH.tiles + 0.5)
+                .setTintMode(Phaser.TintModes.MULTIPLY_ADD).setTint(0xffffff).setTint2(gray(0.7))
+                .setScale(this.baseScale * 1.18);
+        }
+
+        this.burstTint = 0xfff6b8;
+        this.burst.explode(5, tx, ty);
+        const ring = this.rings.find((r) => !r.active);
+
+        if (ring)
+        {
+            ring.active = true;
+            ring.elapsed = 0;
+            ring.img.setPosition(tx, ty).setTint(0xfff2a0).setAlpha(1).setScale(this.ringScale * 0.25).setVisible(true);
+        }
+    }
+
+    private jag (anchors: Pt[]): number[]
+    {
+        return boltPoints(anchors, SUPER.boltSegment, SUPER.boltJitter, Math.random);
+    }
+
+    /** Молнии: изломы «дрожат» каждые 50 мс, к концу жизни молния гаснет и тоньше. */
+    private updateBolts (delta: number): void
+    {
+        const g = this.boltG;
+        let any = false;
+        g.clear();
+
+        for (const b of this.bolts)
+        {
+            if (!b.active)
+            {
+                continue;
+            }
+
+            b.elapsed += delta;
+            b.rejag += delta;
+
+            if (b.elapsed >= SUPER.boltMs)
+            {
+                b.active = false;
+                continue;
+            }
+
+            any = true;
+
+            if (b.rejag >= 50)
+            {
+                b.rejag = 0;
+                b.pts = this.jag(b.anchors);
+            }
+
+            const k = b.elapsed / SUPER.boltMs;
+            const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+            g.lineStyle(18, 0xffe14d, 0.22 * a);
+            strokeFlat(g, b.pts);
+            g.lineStyle(8, 0xfff2a0, 0.85 * a);
+            strokeFlat(g, b.pts);
+            g.lineStyle(3, 0xffffff, a);
+            strokeFlat(g, b.pts);
+        }
+
+        g.setVisible(any);
     }
 
     /** Перемешивание: фишки разлетаются на новые места (и перекрашиваются, если нужно). */

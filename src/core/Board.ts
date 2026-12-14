@@ -51,6 +51,17 @@ export type SwapResult =
         readonly shuffle: ShuffleResult | null;
     };
 
+/** Итог супер-приёма «молния по цвету» (Board.clearColor). */
+export interface ColorStrikeResult
+{
+    readonly color: ColorIndex;
+    /** Клетки, в которые бьют молнии (все фишки цвета до удара). */
+    readonly struck: Pos[];
+    /** Шаги, как у обмена: первый — удар молний (и сработавшие линии), дальше каскады. */
+    readonly steps: CascadeStep[];
+    readonly shuffle: ShuffleResult | null;
+}
+
 export interface BoardOptions
 {
     readonly cols: number;
@@ -117,6 +128,43 @@ export class Board
         const shuffle = this.ensurePlayable();
 
         return { valid: true, a, b, steps, shuffle };
+    }
+
+    /** Клетки с фишками цвета color (обычные и линейные; у цветной бомбы цвета нет). */
+    cellsOfColor (color: ColorIndex): Pos[]
+    {
+        const cells: Pos[] = [];
+
+        this.grid.forEach((tile, pos) =>
+        {
+            if (tile && tile.special !== 'colorBomb' && tile.color === color)
+            {
+                cells.push(pos);
+            }
+        });
+
+        return cells;
+    }
+
+    /**
+     * Супер-приём «молния по цвету»: убирает с поля все фишки цвета color.
+     * Линейные спецфишки этого цвета срабатывают (их лучи убирают ряд/колонку), цветные бомбы не задеваются.
+     * Дальше — обычные падение, досыпание и каскады (первый шаг — удар молний).
+     * Если таких фишек нет, поле не меняется (steps пустой).
+     */
+    clearColor (color: ColorIndex): ColorStrikeResult
+    {
+        const struck = this.cellsOfColor(color);
+
+        if (struck.length === 0)
+        {
+            return { color, struck, steps: [], shuffle: null };
+        }
+
+        const steps = this.resolve({ cells: struck, bombColors: new Map() }, []);
+        const shuffle = this.ensurePlayable();
+
+        return { color, struck, steps, shuffle };
     }
 
     /** Перемешивает поле, если ходов нет. Возвращает null, если перемешивать не нужно. */
