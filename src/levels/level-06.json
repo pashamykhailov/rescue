@@ -1,0 +1,12 @@
+{
+    "id": 6,
+    "cols": 7,
+    "rows": 8,
+    "colors": 5,
+    "threatType": "lava",
+    "targetColor": "red",
+    "timeLimitSec": 110,
+    "startThreat": 0.35,
+    "risePerSec": 0.009,
+    "reliefPerTile": 0.034
+}

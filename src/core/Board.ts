@@ -1,0 +1,334 @@
+import { createInitialGrid, shuffleGrid } from './generate';
+import type { ShuffleResult } from './generate';
+import { applyGravity } from './gravity';
+import type { TileMove, TileSpawn } from './gravity';
+import { Grid, TileFactory } from './Grid';
+import { findMatches, planSpecial } from './matches';
+import type { SpecialPlan } from './matches';
+import { findPossibleMoves, hasAnyMove, isValidSwap } from './moves';
+import type { Move } from './moves';
+import { cellsAffectedBySpecial, mostFrequentColor } from './specials';
+import type { ColorIndex, Pos, Rng, Tile } from './types';
+import { posKey } from './types';
+
+/** Защита от бесконечного каскада (на практике каскады короче). */
+const MAX_CASCADE_STEPS = 100;
+
+export interface PlacedTile
+{
+    readonly tile: Tile;
+    readonly pos: Pos;
+}
+
+export interface ActivatedSpecial
+{
+    readonly tile: Tile;
+    readonly pos: Pos;
+    /** Для цветной бомбы — какой цвет она убрала (null — никакой). */
+    readonly bombColor: ColorIndex | null;
+    /** Клетки, которые задела спецфишка. */
+    readonly cells: Pos[];
+}
+
+/** Один шаг каскада: удаление -> создание спецфишек -> падение и досыпание. */
+export interface CascadeStep
+{
+    readonly cleared: PlacedTile[];
+    readonly activated: ActivatedSpecial[];
+    readonly created: PlacedTile[];
+    readonly falls: TileMove[];
+    readonly spawns: TileSpawn[];
+}
+
+export type SwapResult =
+    | { readonly valid: false; readonly a: Pos; readonly b: Pos }
+    | {
+        readonly valid: true;
+        readonly a: Pos;
+        readonly b: Pos;
+        readonly steps: CascadeStep[];
+        /** Перемешивание, если после хода не осталось ходов. */
+        readonly shuffle: ShuffleResult | null;
+    };
+
+export interface BoardOptions
+{
+    readonly cols: number;
+    readonly rows: number;
+    readonly colors: number;
+    readonly rng: Rng;
+    /** Готовая сетка (для тестов). Если не задана — генерируется стабильное поле. */
+    readonly grid?: Grid;
+    readonly factory?: TileFactory;
+}
+
+/** Принудительное срабатывание в первом шаге (обмен со спецфишкой). */
+interface ForcedClear
+{
+    readonly cells: Pos[];
+    readonly bombColors: Map<string, ColorIndex | null>;
+}
+
+/**
+ * Движок поля: принимает обмен и возвращает полное описание его последствий
+ * (шаги каскада), чтобы view мог их проиграть анимацией.
+ */
+export class Board
+{
+    readonly grid: Grid;
+    readonly colors: number;
+    private readonly rng: Rng;
+    private readonly factory: TileFactory;
+
+    constructor (options: BoardOptions)
+    {
+        this.colors = options.colors;
+        this.rng = options.rng;
+        this.factory = options.factory ?? new TileFactory(maxTileId(options.grid) + 1);
+        this.grid = options.grid ?? createInitialGrid(options.cols, options.rows, options.colors, options.rng, this.factory);
+    }
+
+    get cols (): number
+    {
+        return this.grid.cols;
+    }
+
+    get rows (): number
+    {
+        return this.grid.rows;
+    }
+
+    canSwap (a: Pos, b: Pos): boolean
+    {
+        return isValidSwap(this.grid, a, b);
+    }
+
+    /** Выполняет обмен. Если он недопустим, поле не меняется и возвращается { valid: false }. */
+    trySwap (a: Pos, b: Pos): SwapResult
+    {
+        if (!isValidSwap(this.grid, a, b))
+        {
+            return { valid: false, a, b };
+        }
+
+        this.grid.swap(a, b);
+
+        const steps = this.resolve(this.forcedForSwap(a, b), [ b, a ]);
+        const shuffle = this.ensurePlayable();
+
+        return { valid: true, a, b, steps, shuffle };
+    }
+
+    /** Перемешивает поле, если ходов нет. Возвращает null, если перемешивать не нужно. */
+    ensurePlayable (): ShuffleResult | null
+    {
+        if (hasAnyMove(this.grid))
+        {
+            return null;
+        }
+
+        return shuffleGrid(this.grid, this.colors, this.rng);
+    }
+
+    /** Любой допустимый ход (для подсказки) или null. */
+    findHint (prefer?: (move: Move) => boolean): Move | null
+    {
+        const moves = findPossibleMoves(this.grid);
+
+        if (moves.length === 0)
+        {
+            return null;
+        }
+
+        return (prefer ? moves.find(prefer) : undefined) ?? moves[0];
+    }
+
+    /** Что должно сработать сразу после обмена, даже без совпадения. */
+    private forcedForSwap (a: Pos, b: Pos): ForcedClear | null
+    {
+        const ta = this.grid.get(a);
+        const tb = this.grid.get(b);
+
+        if (!ta || !tb)
+        {
+            return null;
+        }
+
+        const bombColors = new Map<string, ColorIndex | null>();
+
+        // Две бомбы: очищается всё поле.
+        if (ta.special === 'colorBomb' && tb.special === 'colorBomb')
+        {
+            const cells: Pos[] = [];
+            this.grid.forEach((_, pos) => cells.push(pos));
+            bombColors.set(posKey(a), null);
+            bombColors.set(posKey(b), null);
+
+            return { cells, bombColors };
+        }
+
+        // Бомба + фишка: бомба убирает все фишки цвета партнёра.
+        if (ta.special === 'colorBomb' || tb.special === 'colorBomb')
+        {
+            const bombPos = ta.special === 'colorBomb' ? a : b;
+            const other = ta.special === 'colorBomb' ? tb : ta;
+            bombColors.set(posKey(bombPos), other.color);
+
+            return { cells: [ bombPos ], bombColors };
+        }
+
+        // Две линейные спецфишки: срабатывают обе.
+        if (ta.special !== 'none' && tb.special !== 'none')
+        {
+            return { cells: [ a, b ], bombColors };
+        }
+
+        return null;
+    }
+
+    /** Разрешает поле до стабильного состояния, записывая каждый шаг. */
+    private resolve (forced: ForcedClear | null, preferred: Pos[]): CascadeStep[]
+    {
+        const steps: CascadeStep[] = [];
+
+        for (let i = 0; i < MAX_CASCADE_STEPS; i++)
+        {
+            const isFirst = i === 0;
+            const groups = findMatches(this.grid);
+            const stepForced = isFirst ? forced : null;
+
+            if (groups.length === 0 && !stepForced)
+            {
+                break;
+            }
+
+            const clear = new Map<string, PlacedTile>();
+            const addClear = (pos: Pos): boolean =>
+            {
+                const key = posKey(pos);
+                const tile = this.grid.get(pos);
+
+                if (!tile || clear.has(key))
+                {
+                    return false;
+                }
+
+                clear.set(key, { tile, pos });
+
+                return true;
+            };
+
+            // 1. Совпадения и план спецфишек.
+            const plans: SpecialPlan[] = [];
+            const plannedAt = new Set<string>();
+
+            for (const group of groups)
+            {
+                group.cells.forEach(addClear);
+
+                const plan = planSpecial(group, isFirst ? preferred : []);
+
+                if (plan && !plannedAt.has(posKey(plan.pos)))
+                {
+                    plans.push(plan);
+                    plannedAt.add(posKey(plan.pos));
+                }
+            }
+
+            stepForced?.cells.forEach(addClear);
+
+            // 2. Цепная реакция спецфишек.
+            const activated = this.expandSpecials(clear, stepForced?.bombColors ?? new Map(), addClear);
+
+            // 3. Удаление.
+            const cleared = [ ...clear.values() ];
+
+            for (const c of cleared)
+            {
+                this.grid.set(c.pos, null);
+            }
+
+            // 4. Новые спецфишки появляются на месте совпадения.
+            const created = plans.map((plan) =>
+            {
+                const tile = this.factory.create(plan.color, plan.kind);
+                this.grid.set(plan.pos, tile);
+
+                return { tile, pos: plan.pos };
+            });
+
+            // 5. Гравитация и досыпание.
+            const { falls, spawns } = applyGravity(this.grid, this.factory, this.colors, this.rng);
+
+            steps.push({ cleared, activated, created, falls, spawns });
+        }
+
+        return steps;
+    }
+
+    private expandSpecials (
+        clear: Map<string, PlacedTile>,
+        bombColors: Map<string, ColorIndex | null>,
+        addClear: (pos: Pos) => boolean
+    ): ActivatedSpecial[]
+    {
+        const activated: ActivatedSpecial[] = [];
+        const processed = new Set<string>();
+        const queue: PlacedTile[] = [ ...clear.values() ].filter((c) => c.tile.special !== 'none');
+
+        while (queue.length > 0)
+        {
+            const item = queue.shift() as PlacedTile;
+            const key = posKey(item.pos);
+
+            if (processed.has(key))
+            {
+                continue;
+            }
+
+            processed.add(key);
+
+            let bombColor: ColorIndex | null = null;
+
+            if (item.tile.special === 'colorBomb')
+            {
+                bombColor = bombColors.has(key)
+                    ? bombColors.get(key) ?? null
+                    : mostFrequentColor(this.grid, new Set(clear.keys()));
+            }
+
+            const cells = cellsAffectedBySpecial(this.grid, item.pos, item.tile, bombColor);
+            activated.push({ tile: item.tile, pos: item.pos, bombColor, cells });
+
+            for (const cell of cells)
+            {
+                if (addClear(cell))
+                {
+                    const added = clear.get(posKey(cell)) as PlacedTile;
+
+                    if (added.tile.special !== 'none')
+                    {
+                        queue.push(added);
+                    }
+                }
+            }
+        }
+
+        return activated;
+    }
+}
+
+function maxTileId (grid?: Grid): number
+{
+    let max = 0;
+
+    grid?.forEach((tile) =>
+    {
+        if (tile && tile.id > max)
+        {
+            max = tile.id;
+        }
+    });
+
+    return max;
+}

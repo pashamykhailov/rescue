@@ -1,0 +1,146 @@
+import Phaser from 'phaser';
+import { INPUT } from '../../config/gameConfig';
+import type { Pos } from '../../core';
+import { areAdjacent, samePos } from '../../core';
+import type { BoardView } from './BoardView';
+
+/**
+ * Ввод на поле: свайп по фишке или два тапа (по фишке, затем по соседней).
+ * Работает одинаково для касания и мыши — Phaser сводит их к Pointer.
+ */
+export class BoardInput
+{
+    /** Пока поле разрешается, ввод выключен. */
+    enabled = true;
+
+    private readonly view: BoardView;
+    private readonly onSwap: (a: Pos, b: Pos) => void;
+    private readonly onActivity: () => void;
+    private pressCell: Pos | null = null;
+    private pressX = 0;
+    private pressY = 0;
+    private selected: Pos | null = null;
+
+    constructor (scene: Phaser.Scene, view: BoardView, onSwap: (a: Pos, b: Pos) => void, onActivity: () => void = () => undefined)
+    {
+        this.view = view;
+        this.onSwap = onSwap;
+        this.onActivity = onActivity;
+
+        const input = scene.input;
+        input.on(Phaser.Input.Events.POINTER_DOWN, this.handleDown, this);
+        input.on(Phaser.Input.Events.POINTER_MOVE, this.handleMove, this);
+        input.on(Phaser.Input.Events.POINTER_UP, this.handleUp, this);
+
+        scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+        {
+            input.off(Phaser.Input.Events.POINTER_DOWN, this.handleDown, this);
+            input.off(Phaser.Input.Events.POINTER_MOVE, this.handleMove, this);
+            input.off(Phaser.Input.Events.POINTER_UP, this.handleUp, this);
+        });
+    }
+
+    clearSelection (): void
+    {
+        this.selected = null;
+        this.pressCell = null;
+        this.view.setSelected(null);
+    }
+
+    private handleDown (pointer: Phaser.Input.Pointer): void
+    {
+        if (!this.enabled)
+        {
+            return;
+        }
+
+        this.onActivity();
+
+        const cell = this.view.cellAt(pointer.worldX, pointer.worldY);
+        this.pressCell = cell;
+        this.pressX = pointer.worldX;
+        this.pressY = pointer.worldY;
+
+        if (!cell)
+        {
+            this.clearSelection();
+        }
+    }
+
+    private handleMove (pointer: Phaser.Input.Pointer): void
+    {
+        if (!this.enabled || !this.pressCell || !pointer.isDown)
+        {
+            return;
+        }
+
+        const dx = pointer.worldX - this.pressX;
+        const dy = pointer.worldY - this.pressY;
+        const threshold = this.view.tileSize * INPUT.swipeThreshold;
+
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold)
+        {
+            return;
+        }
+
+        const from = this.pressCell;
+        const to: Pos = Math.abs(dx) > Math.abs(dy)
+            ? { row: from.row, col: from.col + Math.sign(dx) }
+            : { row: from.row + Math.sign(dy), col: from.col };
+
+        this.clearSelection();
+
+        if (to.row >= 0 && to.row < this.view.rows && to.col >= 0 && to.col < this.view.cols)
+        {
+            this.onSwap(from, to);
+        }
+    }
+
+    private handleUp (pointer: Phaser.Input.Pointer): void
+    {
+        const cell = this.pressCell;
+        this.pressCell = null;
+
+        if (!this.enabled || !cell)
+        {
+            return;
+        }
+
+        // Отпустили в той же клетке — это тап.
+        const upCell = this.view.cellAt(pointer.worldX, pointer.worldY);
+
+        if (upCell && samePos(upCell, cell))
+        {
+            this.tap(cell);
+        }
+    }
+
+    private tap (cell: Pos): void
+    {
+        const sel = this.selected;
+
+        if (!sel)
+        {
+            this.select(cell);
+        }
+        else if (samePos(sel, cell))
+        {
+            this.clearSelection();
+        }
+        else if (areAdjacent(sel, cell))
+        {
+            this.clearSelection();
+            this.onSwap(sel, cell);
+        }
+        else
+        {
+            this.select(cell);
+        }
+    }
+
+    private select (cell: Pos): void
+    {
+        this.selected = cell;
+        this.view.setSelected(cell);
+    }
+}

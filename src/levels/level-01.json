@@ -1,0 +1,12 @@
+{
+    "id": 1,
+    "cols": 7,
+    "rows": 8,
+    "colors": 4,
+    "threatType": "water",
+    "targetColor": "blue",
+    "timeLimitSec": 90,
+    "startThreat": 0.30,
+    "risePerSec": 0.008,
+    "reliefPerTile": 0.030
+}
