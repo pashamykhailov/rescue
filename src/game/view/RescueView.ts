@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import type { HudTheme } from '../../config/gameConfig';
-import { DEPTH, KING_ART, REACTIONS, RESCUE, ROOM, roomThemeFor, SAFE_AREA, STYLE_COLORS } from '../../config/gameConfig';
+import { DEPTH, HERO_ART, REACTIONS, RESCUE, ROOM, roomThemeFor, SAFE_AREA, STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { LevelData } from '../../core/level';
 import { colorIndexOf } from '../../core/level';
+import { HERO_LINES } from '../assets/heroArt';
 import { HUD_FLASK, HUD_PILL, RELIEF_PILL } from '../assets/placeholders';
 import { hudTextureKeys, TEX, tileTextureKey } from '../assets/textureKeys';
-import { KingView } from './KingView';
+import { HeroView } from './HeroView';
 import type { ThreatArea, ThreatRenderer } from './threats';
 import { threatLineY } from './threats/ThreatRenderer';
 import { createThreatRenderer } from './threats';
@@ -20,12 +21,12 @@ const PILL_FACE = 76;
 /** Ширина «трубки» колбы и её отступ от края корпуса. */
 const TRACK_W = HUD_FLASK.width - HUD_FLASK.wall * 2;
 
-/** Таймер краснеет при панике короля или когда осталось столько секунд. */
+/** Таймер краснеет при панике мишки или когда осталось столько секунд. */
 const TIMER_ALARM_SEC = 10;
 
 /** Сколько плашек «−N%» может лететь одновременно. */
 const FLIGHT_POOL = 6;
-/** Реплика короля: высота лицевой грани и хвостик к королю. */
+/** Реплика мишки: высота лицевой грани и хвостик к мишке. */
 const BUBBLE_FACE = 58;
 const BUBBLE_TAIL = 22;
 
@@ -75,12 +76,12 @@ function hudPill (scene: Phaser.Scene, key: string, x: number, y: number, width:
 }
 
 /**
- * Верхняя треть экрана: комната, король, угроза и HUD (уровень, таймер, цель, шкала угрозы).
+ * Верхняя треть экрана: комната, мишка Лапикс, угроза и HUD (уровень, таймер, цель, шкала угрозы).
  * Фон сцены закрывает всё над полем — новые фишки «выпадают» из-под него.
  */
 export class RescueView
 {
-    readonly king: KingView;
+    readonly hero: HeroView;
     private readonly scene: Phaser.Scene;
     private readonly threat: ThreatRenderer;
     private readonly timerText: Phaser.GameObjects.Text;
@@ -110,13 +111,14 @@ export class RescueView
     private clock = 0;
     private ready = false;
     private pendingPhew = false;
-    /** Реплика короля. */
+    /** Реплика мишки. */
     private readonly bubble: Phaser.GameObjects.Container;
     private readonly bubbleHot: Phaser.GameObjects.NineSlice;
     private readonly bubbleCool: Phaser.GameObjects.NineSlice;
     private readonly bubbleTail: Phaser.GameObjects.Graphics;
     private readonly bubbleText: Phaser.GameObjects.Text;
     private readonly bubbleScale: number;
+    private readonly bubbleMinTop: number;
     private bubbleElapsed = -1;
     private bubbleMs = 0;
     private bubbleIsHot = false;
@@ -134,14 +136,14 @@ export class RescueView
     private shownPct = -1;
     private readonly banner: Phaser.GameObjects.Text;
     private readonly gaugeX: number;
-    /** Где угроза в комнате: для плашки «−N%» (держим её ниже лица короля). */
+    /** Где угроза в комнате: для плашки «−N%» (держим её ниже лица мишки). */
     private readonly threatArea: ThreatArea;
     private threatLevel = 0;
     private readonly numeral: ThreatNumeral;
     /** Поверхность жидкости для цифры (null — у угрозы нет поверхности). Создаётся один раз. */
     private readonly surfaceAt: ((x: number) => number) | null;
     private shownSeconds = -1;
-    /** Король заговорил (реплика показана): hot — «Ой-ой!», иначе «Фух!». Для звука и вибрации. */
+    /** Мишка заговорил (реплика показана): hot — «Ой-ой!», иначе «Фух!». Для звука и вибрации. */
     onSay: ((hot: boolean) => void) | null = null;
 
     constructor (scene: Phaser.Scene, level: LevelData, onPause: () => void)
@@ -155,18 +157,19 @@ export class RescueView
         const room = buildRoom(scene, vis, roomTheme);
         const centerX = SAFE_AREA.width / 2;
 
-        // Король на кубиках и угроза: задняя волна за ним, передняя — перед ним.
-        // В высокой комнате (вытянутый экран) король и цифра крупнее — комната не пустует.
-        this.king = new KingView(scene, ROOM.kingX, room.kingFeetY, DEPTH.rescue + 2, KING_ART.scale * room.kingScale);
+        // Мишка в образе уровня стоит на полу; угроза: задняя волна за ним, передняя — перед ним.
+        // В высокой комнате (вытянутый экран) мишка и цифра крупнее — комната не пустует.
+        this.hero = new HeroView(scene, level.hero, ROOM.heroX, room.heroFeetY, DEPTH.rescue + 2, HERO_ART.scale * room.heroScale);
         this.alarmFrame = room.alarmFrame;
         this.vignette = room.vignette;
-        // Порог паники — подбородок, угроза 1 — нос (как в макете: в панике вода у усов).
+        // Угроза 0 — пол, порог паники — грудь, угроза 1 — подбородок: в начале уровня костюм виден,
+        // в панике всё лицо (глаза, рот, лапки на щеках) над поверхностью.
         const area = {
             left: room.innerLeft,
             right: room.innerRight,
             bottomY: room.floorY,
-            topY: this.king.noseY,
-            panicY: this.king.chinY,
+            topY: this.hero.chinY,
+            panicY: this.hero.chestY,
             depthWall: DEPTH.rescue + 0.3,
             depthBack: DEPTH.rescue + 1,
             depthFront: DEPTH.rescue + 3
@@ -262,13 +265,22 @@ export class RescueView
         const gx = this.gaugeX;
         const tagW = 96;
         const tagFace = 46;
-        this.gaugeTag = hudPill(scene, hudKeys.pill, gx - tagW / 2, contentTop, tagW, tagFace, hudDepth, 0.5);
-        this.gaugeTagHot = hudPill(scene, hudKeys.alarm, gx - tagW / 2, contentTop, tagW, tagFace, hudDepth, 0.5).setVisible(false);
-        this.gaugeText = scene.add.text(gx, contentTop + tagFace / 2, '', {
+        // Тег «60%» слева от колбы не выше середины головы мишки: выше — поля шляп и ушки, тег бы на них налез.
+        // В высокой комнате колба поэтому ниже верха стены (тег значения — сразу над ней).
+        const trackBottom = room.floorY - 4 - HUD_FLASK.thickness - HUD_FLASK.wall;
+        const markLimit = this.hero.artY(HERO_LINES.headY);
+        const p = RESCUE.panicThreshold;
+        const flaskTop = Math.max(
+            contentTop + tagFace + 18,
+            Math.round(trackBottom - (trackBottom - markLimit) / p - HUD_FLASK.wall)
+        );
+        const tagTop = flaskTop - 18 - tagFace;
+        this.gaugeTag = hudPill(scene, hudKeys.pill, gx - tagW / 2, tagTop, tagW, tagFace, hudDepth, 0.5);
+        this.gaugeTagHot = hudPill(scene, hudKeys.alarm, gx - tagW / 2, tagTop, tagW, tagFace, hudDepth, 0.5).setVisible(false);
+        this.gaugeText = scene.add.text(gx, tagTop + tagFace / 2, '', {
             fontFamily: FONT_HEAVY, fontSize: '26px', fontStyle: '900', color: cream
         }).setOrigin(0.5).setDepth(hudDepth + 0.1);
 
-        const flaskTop = contentTop + tagFace + 18;
         const flaskH = room.floorY - 4 - flaskTop;
         const flaskBottom = flaskTop + flaskH;
         // Колба — контейнер с опорой у дна: пружинит, когда в неё влетает «−N%». Графика внутри рисуется
@@ -289,9 +301,9 @@ export class RescueView
         for (let x = room.innerLeft + 12; x < gx - HUD_FLASK.width / 2 - 16; x += 36)
         {
             wallMark.fillStyle(hud.pillDark, 0.4);
-            wallMark.fillRoundedRect(x + 1, this.king.chinY - 2, 24, 8, 4);
+            wallMark.fillRoundedRect(x + 1, area.panicY - 2, 24, 8, 4);
             wallMark.fillStyle(hud.panicLine, 1);
-            wallMark.fillRoundedRect(x, this.king.chinY - 4, 24, 7, 3.5);
+            wallMark.fillRoundedRect(x, area.panicY - 4, 24, 7, 3.5);
         }
 
         wallMark.setAlpha(hud.panicLineAlpha);
@@ -309,8 +321,8 @@ export class RescueView
             fontFamily: FONT_HEAVY, fontSize: '21px', fontStyle: '900', color: cream
         }).setOrigin(0.5).setDepth(hudDepth + 0.2);
 
-        // Баннер — на уровне мантии, чтобы не закрывать лицо короля.
-        this.banner = makeText(scene, centerX, 330, '', 40, '#ffffff', {
+        // Баннер — на уровне туловища мишки, чтобы не закрывать его лицо.
+        this.banner = makeText(scene, centerX, this.hero.artY(-40), '', 40, '#ffffff', {
             backgroundColor: '#1b1530cc',
             padding: { x: 22, y: 10 }
         }).setDepth(DEPTH.hud + 1).setVisible(false);
@@ -330,7 +342,7 @@ export class RescueView
             this.flights.push({ pill, label, back, active: false, elapsed: 0, x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 });
         }
 
-        // Реплика короля («Ой-ой!» / «Фух!»): желейная плашка с хвостиком к королю.
+        // Реплика мишки («Ой-ой!» / «Фух!»): желейная плашка с хвостиком к мишке.
         this.bubbleHot = scene.add.nineslice(0, 0, hudKeys.alarm, undefined, 160, BUBBLE_FACE + HUD_PILL.thickness,
             HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.sliceBottom).setOrigin(0);
         this.bubbleCool = scene.add.nineslice(0, 0, TEX.hudPillCream, undefined, 160, BUBBLE_FACE + HUD_PILL.thickness,
@@ -344,6 +356,8 @@ export class RescueView
             .setVisible(false);
         // На 9:16 (HUD внутри комнаты) места меньше — реплика мельче.
         this.bubbleScale = room.tall ? 1 : 0.8;
+        // Верх реплики — не выше низа плашки «Собирай:» (иначе на 9:16 она заходит на HUD).
+        this.bubbleMinTop = contentTop + chipFace + HUD_PILL.thickness + 8;
 
         this.setThreat(level.startThreat);
         this.panic = level.startThreat > RESCUE.panicThreshold;
@@ -363,7 +377,7 @@ export class RescueView
         if (this.ready && panic !== this.panic)
         {
             // Вход в панику — «Ой-ой!»; выход (угрозу сбили фишками) — «Фух!» и подскок в следующем кадре,
-            // когда Level уже переключит короля в спокойное состояние.
+            // когда Level уже переключит мишку в спокойное состояние.
             if (panic)
             {
                 this.say(true);
@@ -436,7 +450,7 @@ export class RescueView
         g.fillRoundedRect(left + 6, this.gaugeTrackTop + 8, 5, bottom - this.gaugeTrackTop - 16, 2.5);
     }
 
-    /** Таймер тревожного цвета: король в панике или время на исходе. */
+    /** Таймер тревожного цвета: мишка в панике или время на исходе. */
     private updateTimerAlarm (): void
     {
         const hot = this.threatLevel > RESCUE.panicThreshold || (this.shownSeconds >= 0 && this.shownSeconds <= TIMER_ALARM_SEC);
@@ -490,7 +504,7 @@ export class RescueView
         // Плашка не уже текста (для «−100%»).
         f.back.setDisplaySize(Math.max(RELIEF_PILL.width, f.label.width + 44), RELIEF_PILL.height);
 
-        // Без точки старта — слева от колбы, ниже поверхности жидкости (лицо короля не закрываем).
+        // Без точки старта — слева от колбы, ниже поверхности жидкости (лицо мишки не закрываем).
         f.x0 = from?.x ?? this.gaugeX - 40 - RELIEF_PILL.width / 2;
         f.y0 = from?.y ?? Math.min(threatLineY(this.threatArea, this.threatLevel) + 56, this.threatArea.bottomY - 34);
         f.x1 = this.gaugeX;
@@ -509,7 +523,7 @@ export class RescueView
         this.threat.setPaused?.(paused);
     }
 
-    /** Реплика короля: hot — «Ой-ой!» (тревожная плашка), иначе «Фух!» (кремовая). Не чаще кулдауна. */
+    /** Реплика мишки: hot — «Ой-ой!» (тревожная плашка), иначе «Фух!» (кремовая). Не чаще кулдауна. */
     private say (hot: boolean): void
     {
         const last = hot ? this.lastPanicBubble : this.lastPhewBubble;
@@ -542,7 +556,7 @@ export class RescueView
         face.setSize(w, h + HUD_PILL.thickness).setPosition(-w / 2, -h / 2);
         text.setPosition(0, -2);
 
-        // Хвостик вниз-вправо, к голове короля: толщина, затем лицо.
+        // Хвостик вниз-вправо, к голове мишки: толщина, затем лицо.
         const tail = this.bubbleTail;
         const faceColor = hot ? this.hud.alarm : STYLE_COLORS.cream;
         const sideColor = hot ? this.hud.alarmDark : STYLE_COLORS.creamDark;
@@ -552,11 +566,19 @@ export class RescueView
         tail.fillStyle(faceColor, 1);
         tail.fillTriangle(w / 2 - 56, h / 2 - 8, w / 2 - 22, h / 2 - 8, w / 2 - 6, h / 2 + BUBBLE_TAIL - 4);
 
-        // Кончик хвостика — у левого края короны (точка рисунка короля), реплика — выше и левее.
+        // Кончик хвостика — над левым ухом мишки (точка рисунка heroArt), реплика — выше и левее, над огромной цифрой.
         const sc = this.bubbleScale;
-        const tipX = this.king.artX(46);
-        const tipY = this.king.artY(62);
-        this.bubble.setPosition(tipX - (w / 2 - 6) * sc, tipY - (h / 2 + BUBBLE_TAIL) * sc).setScale(0).setVisible(true);
+        // Если над головой мало места (крупный мишка на 9:16), реплика ниже, у левого виска.
+        let tipX = this.hero.artX(-HERO_LINES.headRx * 0.6);
+        let y = this.hero.artY(HERO_LINES.headTop - 26) - (h / 2 + BUBBLE_TAIL) * sc;
+
+        if (y - (h / 2) * sc < this.bubbleMinTop)
+        {
+            y = this.bubbleMinTop + (h / 2) * sc;
+            tipX = this.hero.artX(-HERO_LINES.headRx);
+        }
+
+        this.bubble.setPosition(tipX - (w / 2 - 6) * sc, y).setScale(0).setVisible(true);
         this.bubbleElapsed = 0;
         this.bubbleMs = hot ? REACTIONS.panicBubbleMs : REACTIONS.phewBubbleMs;
         this.bubbleIsHot = hot;
@@ -587,13 +609,13 @@ export class RescueView
         this.clock += delta;
         this.threat.update(time, delta);
         this.numeral.update(time, this.surfaceAt);
-        this.king.update(delta);
+        this.hero.update(delta);
 
         if (this.pendingPhew)
         {
             this.pendingPhew = false;
             this.say(false);
-            this.king.hop();
+            this.hero.hop();
         }
 
         this.updateAlarm(delta);

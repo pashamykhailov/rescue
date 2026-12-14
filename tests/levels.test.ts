@@ -15,6 +15,14 @@ describe('файлы уровней', () =>
         expect(LEVELS.slice(5).every((l) => l.threatType === 'lava')).toBe(true);
     });
 
+    it('у каждого уровня свой образ Лапикса', () =>
+    {
+        expect(LEVELS.map((l) => l.hero)).toEqual([
+            'diver', 'pirate', 'astronaut', 'agent', 'superhero',
+            'firefighter', 'wizard', 'detective', 'rockstar', 'ninja'
+        ]);
+    });
+
     it('поле 7×8, а следующий уровень ищется по id', () =>
     {
         expect(LEVELS.every((l) => l.cols === 7 && l.rows === 8)).toBe(true);

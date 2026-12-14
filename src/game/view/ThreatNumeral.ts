@@ -476,7 +476,7 @@ export class ThreatNumeral
             this.hotTex.refresh();
         }
 
-        // Ширина содержимого и масштаб «влезть до короля»; опорная точка — центр по базовой линии.
+        // Ширина содержимого и масштаб «влезть до мишки»; опорная точка — центр по базовой линии.
         this.contentWidth = Math.min(width, pctX + pctW + 10 * k);
         this.fit = Math.min(1, (maxRight - x) / this.contentWidth);
         const ox = this.contentWidth / 2 / width;

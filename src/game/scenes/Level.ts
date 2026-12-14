@@ -22,7 +22,7 @@ const INTRO_GRACE_MS = 1200;
 /** Панель паузы (лицевая часть, без толщины рамки). */
 const PAUSE_PANEL = { width: 560, height: 750 } as const;
 
-/** Сцена уровня: сверху спасение короля, снизу поле match-3. */
+/** Сцена уровня: сверху спасение мишки, снизу поле match-3. */
 export class Level extends Phaser.Scene
 {
     private level!: LevelData;
@@ -98,10 +98,10 @@ export class Level extends Phaser.Scene
             haptics.select();
         });
 
-        // Король заговорил: тарабарщина «ой-ой» / «фух», при входе в панику — ещё и смешная сирена.
+        // Мишка заговорил: тарабарщина «ой-ой» / «фух», при входе в панику — ещё и смешная сирена.
         this.rescue.onSay = (hot) =>
         {
-            audio.sfx.king(hot ? 'panic' : 'phew');
+            audio.sfx.hero(hot ? 'panic' : 'phew');
 
             if (hot)
             {
@@ -189,7 +189,7 @@ export class Level extends Phaser.Scene
 
         this.rescue.setThreat(this.threat.level);
         this.rescue.setTimeLeft(this.timeLeftSec);
-        this.updateKingMood();
+        this.updateHeroMood();
         audio.music.setThreat(this.threat.level);
         this.tickTimer();
 
@@ -295,7 +295,7 @@ export class Level extends Phaser.Scene
         this.rescue.setThreat(this.threat.level);
         // Плашка «−N%» вылетает из центра собранных фишек.
         this.rescue.pulseRelief(before - this.threat.level, { x: sx / collected, y: sy / collected });
-        this.updateKingMood();
+        this.updateHeroMood();
 
         if (this.threat.cleared)
         {
@@ -303,11 +303,11 @@ export class Level extends Phaser.Scene
         }
     }
 
-    private updateKingMood (): void
+    private updateHeroMood (): void
     {
         if (this.state === 'playing')
         {
-            this.rescue.king.setState(this.threat.level > RESCUE.panicThreshold ? 'panic' : 'calm');
+            this.rescue.hero.setState(this.threat.level > RESCUE.panicThreshold ? 'panic' : 'calm');
         }
     }
 
@@ -328,7 +328,7 @@ export class Level extends Phaser.Scene
 
         if (state === 'won')
         {
-            this.rescue.king.setState('saved');
+            this.rescue.hero.setState('saved');
             void progress.markCompleted(this.level.id, this.timeLeftSec);
 
             // Победный ход доигрывается замедленно — «камера» задерживается на спасении.
@@ -336,9 +336,9 @@ export class Level extends Phaser.Scene
             this.setTimeScale(FEEL.slowMoScale);
             audio.sfx.winJingle();
             haptics.win();
-            this.time.delayedCall(260, () => audio.sfx.king('cheer'));
+            this.time.delayedCall(260, () => audio.sfx.hero('cheer'));
 
-            // «На волоске»: победили, когда угроза почти дошла до короля.
+            // «На волоске»: победили, когда угроза почти дошла до мишки.
             if (this.threatAtMoveStart >= FEEL.closeCallThreat)
             {
                 this.rescue.showBanner(STRINGS.closeCall, 500);
@@ -351,7 +351,7 @@ export class Level extends Phaser.Scene
         }
         else
         {
-            this.rescue.king.setState('panic');
+            this.rescue.hero.setState('panic');
             this.rescue.showBanner(reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 2000);
             audio.sfx.loseWah();
             haptics.lose();

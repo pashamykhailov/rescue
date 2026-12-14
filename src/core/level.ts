@@ -10,6 +10,19 @@ export type ColorName = typeof COLOR_NAMES[number];
 
 export const MAX_COLORS = COLOR_NAMES.length;
 
+/**
+ * Образы героя — мишки Лапикса (поле "hero" в JSON уровня). Рисунок каждого образа — в src/game/assets/heroArt.ts.
+ * Чтобы добавить образ: дописать id сюда и его рисунок в heroArt.ts (TypeScript подскажет, если рисунка нет).
+ */
+export const HERO_OUTFITS = [
+    'diver', 'pirate', 'astronaut', 'agent', 'superhero',
+    'firefighter', 'wizard', 'detective', 'rockstar', 'ninja'
+] as const;
+export type HeroOutfit = typeof HERO_OUTFITS[number];
+
+/** Образ, если в уровне поле "hero" не указано (он же — в меню). */
+export const DEFAULT_HERO_OUTFIT: HeroOutfit = 'diver';
+
 /** Описание уровня (формат JSON-файлов в src/levels/). */
 export interface LevelData
 {
@@ -19,6 +32,8 @@ export interface LevelData
     /** Сколько цветов фишек на поле (3..5). */
     readonly colors: number;
     readonly threatType: ThreatType;
+    /** Образ героя на этом уровне (необязательное поле JSON, по умолчанию DEFAULT_HERO_OUTFIT). */
+    readonly hero: HeroOutfit;
     /** Цвет, сбор которого понижает угрозу. */
     readonly targetColor: ColorName;
     readonly timeLimitSec: number;
@@ -77,6 +92,13 @@ export function parseLevel (raw: unknown, source = 'level'): LevelData
         fail(`"threatType" must be one of ${THREAT_TYPES.join(', ')}`);
     }
 
+    const hero = r.hero ?? DEFAULT_HERO_OUTFIT;
+
+    if (typeof hero !== 'string' || !(HERO_OUTFITS as readonly string[]).includes(hero))
+    {
+        fail(`"hero" must be one of ${HERO_OUTFITS.join(', ')}, got ${JSON.stringify(r.hero)}`);
+    }
+
     const colors = int('colors', 3, MAX_COLORS);
     const targetColor = r.targetColor;
 
@@ -96,6 +118,7 @@ export function parseLevel (raw: unknown, source = 'level'): LevelData
         rows: int('rows', 3, 12),
         colors,
         threatType: threatType as ThreatType,
+        hero: hero as HeroOutfit,
         targetColor: targetColor as ColorName,
         timeLimitSec: num('timeLimitSec', 5, 3600),
         startThreat: num('startThreat', 0.01, 0.99),

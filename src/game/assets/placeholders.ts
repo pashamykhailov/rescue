@@ -1,9 +1,6 @@
 import Phaser from 'phaser';
 import type { RoomTheme } from '../../config/gameConfig';
-import { KING_ART, ROOM, STYLE_COLORS, TILE_PALETTE } from '../../config/gameConfig';
-
-// Ладони короля в панике: прижаты к щекам («один дома»), не машут в сторону огромной цифры.
-const PANIC_HAND = { dx: 52, y: 120 } as const;
+import { ROOM, STYLE_COLORS, TILE_PALETTE } from '../../config/gameConfig';
 
 // Графика, нарисованная кодом. Функции рисуют одну текстуру: простые — в Graphics (Preload «запекает»
 // их через generateTexture), фишки и эффекты нового стиля — в Canvas 2D (градиенты, кривые Безье).
@@ -433,43 +430,12 @@ export function drawBeam (g: G): void
     });
 }
 
-// ---------- король (canvas, стиль игрушки из макета dir-mix / dir-1) ----------
-
-export type KingMood = 'calm' | 'panic' | 'saved';
-
-const K = {
-    skin: '#F2C79B', skinD: '#D99F72', robe: '#2FB79A', robeD: '#1F8771', robeL: '#6FDCC0', trim: '#FAF3E3',
-    crown: '#D3DCE8', crownD: '#97A4B8', gem: '#5EF2C8', must: '#C8642A', mustD: '#9A4518', ink: '#2A1B14'
-} as const;
+// ---------- общие фигуры canvas ----------
 
 function ellPath (ctx: Ctx, x: number, y: number, rx: number, ry: number): void
 {
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-}
-
-function starPath (ctx: Ctx, x: number, y: number, r: number): void
-{
-    ctx.beginPath();
-
-    for (let i = 0; i < 10; i++)
-    {
-        const a = -Math.PI / 2 + (i * Math.PI) / 5;
-        const rr = i % 2 ? r * 0.46 : r;
-        const px = x + Math.cos(a) * rr;
-        const py = y + Math.sin(a) * rr;
-
-        if (i === 0)
-        {
-            ctx.moveTo(px, py);
-        }
-        else
-        {
-            ctx.lineTo(px, py);
-        }
-    }
-
-    ctx.closePath();
 }
 
 function sweatDropPath (ctx: Ctx, x: number, y: number, r: number): void
@@ -479,346 +445,6 @@ function sweatDropPath (ctx: Ctx, x: number, y: number, r: number): void
     ctx.bezierCurveTo(x + r * 0.4, y - r * 0.8, x + r, y - r * 0.2, x + r, y + r * 0.2);
     ctx.arc(x, y + r * 0.2, r, 0, Math.PI);
     ctx.bezierCurveTo(x - r, y - r * 0.2, x - r * 0.4, y - r * 0.8, x, y - r * 1.5);
-}
-
-/**
- * Король-игрушка собственного дизайна: круглый, в мятной мантии, в круглых очках, с рыжими
- * закрученными усами и серебряной короной с тремя зубцами. Без бороды.
- * Рисуется в координатах 200×260 с масштабом KING_ART.width / 200 (чёткость при увеличении).
- */
-export function drawKing (ctx: Ctx, mood: KingMood): void
-{
-    ctx.save();
-    ctx.scale(KING_ART.width / 200, KING_ART.height / 260);
-
-    const cx = 100;
-    const headY = 96;
-    const panic = mood === 'panic';
-    const saved = mood === 'saved';
-
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // Ботинки.
-    ctx.fillStyle = K.ink;
-    ellPath(ctx, cx - 26, 250, 21, 10);
-    ctx.fill();
-    ellPath(ctx, cx + 26, 250, 21, 10);
-    ctx.fill();
-
-    // Руки: внизу (спокоен), ладони у щёк (паника — сами ладони рисуются поверх головы), разведены (спасён).
-    const arm = (side: -1 | 1) =>
-    {
-        let hx: number;
-        let hy: number;
-
-        if (panic)
-        {
-            hx = cx + side * PANIC_HAND.dx;
-            hy = PANIC_HAND.y;
-        }
-        else if (saved)
-        {
-            hx = cx + side * 74;
-            hy = 120 + side * 4;
-        }
-        else
-        {
-            hx = cx + side * 66;
-            hy = 214;
-        }
-
-        ctx.strokeStyle = K.robeD;
-        ctx.lineWidth = 22;
-        ctx.beginPath();
-        ctx.moveTo(cx + side * 48, 182);
-        ctx.lineTo(hx, hy);
-        ctx.stroke();
-
-        if (!panic)
-        {
-            drawHand(hx, hy);
-        }
-    };
-
-    const drawHand = (hx: number, hy: number) =>
-    {
-        ctx.fillStyle = K.skinD;
-        circlePath(ctx, hx, hy + 2.5, 13);
-        ctx.fill();
-        ctx.fillStyle = K.skin;
-        circlePath(ctx, hx, hy, 13);
-        ctx.fill();
-    };
-
-    arm(-1);
-    arm(1);
-
-    // Мантия с толщиной и бликом.
-    ctx.fillStyle = K.robeD;
-    ellPath(ctx, cx, 202, 67, 57);
-    ctx.fill();
-    ctx.fillStyle = K.robe;
-    ellPath(ctx, cx, 194, 62, 52);
-    ctx.fill();
-    ctx.fillStyle = css(0x6fdcc0, 0.55);
-    ellPath(ctx, cx - 26, 176, 16, 10);
-    ctx.fill();
-
-    // Меховая оторочка с хвостиками.
-    ctx.fillStyle = K.trim;
-    rrectPath(ctx, cx - 9, 150, 18, 94, 8);
-    ctx.fill();
-    ellPath(ctx, cx, 150, 52, 13);
-    ctx.fill();
-    ctx.fillStyle = K.ink;
-    [ -34, -12, 12, 34 ].forEach((dx) => ctx.fillRect(cx + dx - 2, 146, 4, 8));
-    ctx.fillRect(cx - 2, 186, 4, 8);
-    ctx.fillRect(cx - 2, 214, 4, 8);
-
-    // Пуговицы-самоцветы.
-    ctx.fillStyle = K.gem;
-    circlePath(ctx, cx + 24, 186, 5);
-    ctx.fill();
-    circlePath(ctx, cx + 24, 210, 5);
-    ctx.fill();
-
-    // Голова с тенью снизу и уши.
-    ctx.fillStyle = K.skinD;
-    circlePath(ctx, cx, headY + 4, 52);
-    ctx.fill();
-    ctx.fillStyle = K.skin;
-    circlePath(ctx, cx, headY, 52);
-    ctx.fill();
-    circlePath(ctx, cx - 52, headY + 6, 12);
-    ctx.fill();
-    circlePath(ctx, cx + 52, headY + 6, 12);
-    ctx.fill();
-
-    // Корона: серебряный обод и три зубца, тёмная толщина снизу, блик и мятные камни.
-    const crownShape = (dy: number) =>
-    {
-        rrectPath(ctx, cx - 42, 44 + dy, 84, 20, 6);
-        ctx.fill();
-
-        for (const [ x0, xt, x1, yt ] of [ [ -42, -34, -18, 8 ], [ -14, 0, 14, 0 ], [ 18, 34, 42, 8 ] ])
-        {
-            ctx.beginPath();
-            ctx.moveTo(cx + x0, 50 + dy);
-            ctx.lineTo(cx + xt, yt + dy);
-            ctx.lineTo(cx + x1, 50 + dy);
-            ctx.fill();
-        }
-    };
-
-    ctx.fillStyle = K.crownD;
-    crownShape(4);
-    ctx.fillStyle = K.crown;
-    crownShape(0);
-    ctx.fillStyle = 'rgba(255,255,255,.7)';
-    rrectPath(ctx, cx - 36, 47, 30, 5, 2.5);
-    ctx.fill();
-    ctx.fillStyle = K.gem;
-    circlePath(ctx, cx, 54, 7);
-    ctx.fill();
-    circlePath(ctx, cx - 28, 55, 5);
-    ctx.fill();
-    circlePath(ctx, cx + 28, 55, 5);
-    ctx.fill();
-    circlePath(ctx, cx, 8, 5);
-    ctx.fill();
-
-    // Румянец.
-    ctx.fillStyle = `rgba(255,143,143,${panic ? 0.25 : 0.55})`;
-    ellPath(ctx, cx - 34, headY + 22, 10, 6);
-    ctx.fill();
-    ellPath(ctx, cx + 34, headY + 22, 10, 6);
-    ctx.fill();
-
-    // Глаза за круглыми очками.
-    const eyeY = headY - 6;
-
-    if (saved)
-    {
-        ctx.strokeStyle = K.ink;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.arc(cx - 20, eyeY + 6, 9, Math.PI * 1.1, Math.PI * 1.9);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(cx + 20, eyeY + 6, 9, Math.PI * 1.1, Math.PI * 1.9);
-        ctx.stroke();
-    }
-    else
-    {
-        if (panic)
-        {
-            ctx.fillStyle = '#FFFFFF';
-            circlePath(ctx, cx - 20, eyeY, 12);
-            ctx.fill();
-            circlePath(ctx, cx + 20, eyeY, 12);
-            ctx.fill();
-        }
-
-        const pupil = panic ? 4 : 6;
-        ctx.fillStyle = K.ink;
-        circlePath(ctx, cx - 20, eyeY, pupil);
-        ctx.fill();
-        circlePath(ctx, cx + 20, eyeY, pupil);
-        ctx.fill();
-    }
-
-    ctx.strokeStyle = K.ink;
-    ctx.lineWidth = 4;
-    circlePath(ctx, cx - 20, eyeY, 16);
-    ctx.stroke();
-    circlePath(ctx, cx + 20, eyeY, 16);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx - 4, eyeY);
-    ctx.lineTo(cx + 4, eyeY);
-    ctx.stroke();
-
-    // Блики на стёклах.
-    ctx.strokeStyle = 'rgba(255,255,255,.85)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(cx - 20, eyeY, 11, Math.PI * 1.15, Math.PI * 1.45);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx + 20, eyeY, 11, Math.PI * 1.15, Math.PI * 1.45);
-    ctx.stroke();
-
-    // Брови: при панике подняты домиком.
-    ctx.strokeStyle = K.must;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-
-    if (panic)
-    {
-        ctx.moveTo(cx - 34, eyeY - 22);
-        ctx.lineTo(cx - 10, eyeY - 31);
-        ctx.moveTo(cx + 34, eyeY - 22);
-        ctx.lineTo(cx + 10, eyeY - 31);
-    }
-    else
-    {
-        ctx.moveTo(cx - 32, eyeY - 25);
-        ctx.lineTo(cx - 10, eyeY - 25);
-        ctx.moveTo(cx + 32, eyeY - 25);
-        ctx.lineTo(cx + 10, eyeY - 25);
-    }
-
-    ctx.stroke();
-
-    // Нос.
-    ctx.fillStyle = K.skinD;
-    circlePath(ctx, cx, headY + 14, 9);
-    ctx.fill();
-
-    // Рот.
-    const mY = headY + 36;
-
-    if (panic)
-    {
-        ctx.fillStyle = K.ink;
-        ellPath(ctx, cx, mY + 3, 9, 12);
-        ctx.fill();
-        ctx.fillStyle = '#D9534F';
-        ellPath(ctx, cx, mY + 9, 5, 3.5);
-        ctx.fill();
-    }
-    else if (saved)
-    {
-        ctx.fillStyle = K.ink;
-        ctx.beginPath();
-        ctx.arc(cx, mY - 4, 15, 0, Math.PI);
-        ctx.fill();
-        ctx.fillStyle = '#D9534F';
-        ellPath(ctx, cx, mY + 6, 6, 3);
-        ctx.fill();
-    }
-    else
-    {
-        ctx.strokeStyle = K.ink;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(cx, mY - 6, 10, Math.PI * 0.15, Math.PI * 0.85);
-        ctx.stroke();
-    }
-
-    // Закрученные усы с толщиной.
-    ctx.fillStyle = K.mustD;
-    ellPath(ctx, cx - 14, headY + 27, 14, 6);
-    ctx.fill();
-    ellPath(ctx, cx + 14, headY + 27, 14, 6);
-    ctx.fill();
-    ctx.fillStyle = K.must;
-    ellPath(ctx, cx - 14, headY + 24, 14, 6);
-    ctx.fill();
-    ellPath(ctx, cx + 14, headY + 24, 14, 6);
-    ctx.fill();
-    ctx.strokeStyle = K.must;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.arc(cx - 31, headY + 18, 6, Math.PI * 0.3, Math.PI * 1.7, true);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx + 31, headY + 18, 6, Math.PI * 0.7, Math.PI * 2.3, false);
-    ctx.stroke();
-
-    // Паника: ладони прижаты к щекам поверх головы — с тёмным контуром и пальцами, чтобы не сливались с лицом.
-    if (panic)
-    {
-        for (const side of [ -1, 1 ])
-        {
-            const hx = cx + side * PANIC_HAND.dx;
-            const hy = PANIC_HAND.y;
-            drawHand(hx, hy);
-            ctx.strokeStyle = K.skinD;
-            ctx.lineWidth = 3;
-            circlePath(ctx, hx, hy, 13);
-            ctx.stroke();
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-
-            for (const dy of [ -5, 0, 5 ])
-            {
-                ctx.moveTo(hx - side * 2, hy + dy);
-                ctx.lineTo(hx - side * 11, hy + dy - 1);
-            }
-
-            ctx.stroke();
-        }
-    }
-
-    // Детали настроения: капли пота / звёздочки.
-    if (panic)
-    {
-        for (const [ x, y, r ] of [ [ cx + 66, headY - 40, 7 ], [ cx - 70, headY - 26, 6 ], [ cx + 82, headY - 8, 5 ] ])
-        {
-            ctx.fillStyle = '#8FD3FF';
-            sweatDropPath(ctx, x, y, r);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,.9)';
-            circlePath(ctx, x - 2, y, 2);
-            ctx.fill();
-        }
-    }
-    else if (saved)
-    {
-        for (const [ x, y, r ] of [ [ cx - 82, 40, 12 ], [ cx + 84, 26, 10 ], [ cx + 72, 150, 8 ] ])
-        {
-            ctx.fillStyle = '#D4860E';
-            starPath(ctx, x, y + 2, r);
-            ctx.fill();
-            ctx.fillStyle = '#FFE066';
-            starPath(ctx, x, y, r);
-            ctx.fill();
-        }
-    }
-
-    ctx.restore();
 }
 
 // ---------- комната-коробка ----------
@@ -881,32 +507,6 @@ export function drawRoomFrame (ctx: Ctx, theme: RoomTheme): void
     }
 }
 
-/** Игрушечный кубик с буквой (на них стоит король). */
-export function drawRoomBlock (ctx: Ctx, letter: string, letterColor: string): void
-{
-    const w = ROOM.blockWidth;
-    const h = ROOM.blockHeight;
-    const thick = 10;
-    const r = 15;
-
-    ctx.fillStyle = css(STYLE_COLORS.creamDark);
-    rrectPath(ctx, 0, thick - 1, w, h - thick + 1, r);
-    ctx.fill();
-    ctx.fillStyle = css(STYLE_COLORS.cream);
-    rrectPath(ctx, 0, 0, w, h - thick - 1, r);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(11,46,51,.12)';
-    ctx.lineWidth = 3.5;
-    rrectPath(ctx, 7, 7, w - 14, h - thick - 15, 9);
-    ctx.stroke();
-
-    ctx.font = `900 37px "Segoe UI Black", "Arial Black", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = letterColor;
-    ctx.fillText(letter, w / 2, (h - thick) / 2 + 2);
-}
-
 /** Пузырёк в воде: кольцо с бликом. */
 export function drawWaterBubble (ctx: Ctx): void
 {
@@ -924,7 +524,7 @@ export function drawWaterDepth (ctx: Ctx): void
 {
     const g = ctx.createLinearGradient(0, 0, 0, 64);
     g.addColorStop(0, css(0x1195cc, 0));
-    g.addColorStop(1, css(0x1195cc, 0.85));
+    g.addColorStop(1, css(0x1195cc, 0.6));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 4, 64);
 }
@@ -948,6 +548,21 @@ export function drawWallWash (ctx: Ctx): void
     g.addColorStop(1, 'rgba(255,255,255,1)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 4, 64);
+}
+
+/** Мягкое белое пятно света: плотный центр, плавно гаснет к краю (за мишкой в меню). */
+export const SPOTLIGHT_SIZE = 128;
+
+export function drawUiSpotlight (ctx: Ctx): void
+{
+    const c = SPOTLIGHT_SIZE / 2;
+    const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.75)');
+    g.addColorStop(0.75, 'rgba(255,255,255,0.25)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, SPOTLIGHT_SIZE, SPOTLIGHT_SIZE);
 }
 
 /** Мягкая тёплая светящаяся точка (уголёк, ореол лампочки). Рисуется в режиме ADD. */
@@ -1276,38 +891,6 @@ export function drawSweatDrop (ctx: Ctx): void
     ctx.fillStyle = 'rgba(255,255,255,.9)';
     circlePath(ctx, 9.5, 19, 2.4);
     ctx.fill();
-}
-
-/**
- * Закрытые глаза короля (кусок текстуры короля 2×: x 120..280, y 140..220 — область очков).
- * Рисуется поверх спрайта короля с тем же положением и масштабом (KingView).
- */
-export const KING_BLINK = { width: 160, height: 80, x: 120, y: 140 } as const;
-
-export function drawKingBlink (ctx: Ctx): void
-{
-    ctx.save();
-    ctx.scale(KING_ART.width / 200, KING_ART.height / 260);
-    ctx.translate(-KING_BLINK.x / 2, -KING_BLINK.y / 2);
-
-    const cx = 100;
-    const eyeY = 90;
-
-    for (const ex of [ cx - 20, cx + 20 ])
-    {
-        // Веко цвета кожи внутри очков, по нему — тёмная дуга закрытого глаза.
-        ctx.fillStyle = K.skin;
-        circlePath(ctx, ex, eyeY, 13.5);
-        ctx.fill();
-        ctx.strokeStyle = K.ink;
-        ctx.lineWidth = 3.6;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(ex, eyeY - 4, 8, Math.PI * 0.2, Math.PI * 0.8);
-        ctx.stroke();
-    }
-
-    ctx.restore();
 }
 
 /** Флажок гирлянды: белый треугольник (цвет — tint), верх по центру текстуры. */

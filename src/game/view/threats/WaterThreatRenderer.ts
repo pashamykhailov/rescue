@@ -4,7 +4,7 @@ import { LiquidThreatRenderer } from './LiquidThreatRenderer';
 import type { ThreatArea } from './ThreatRenderer';
 
 /**
- * Вода (макет dir-mix): тёмно-синяя задняя волна за королём, бирюзовая полупрозрачная передняя
+ * Вода (макет dir-mix): тёмно-синяя задняя волна за мишкой, бирюзовая полупрозрачная передняя
  * со светлой полосой у поверхности и темнее ко дну, волнистые блики, пузырьки-колечки, белая кромка.
  */
 export class WaterThreatRenderer extends LiquidThreatRenderer
@@ -15,7 +15,7 @@ export class WaterThreatRenderer extends LiquidThreatRenderer
     {
         super(scene, area, {
             bodyColor: 0x22b8e0,
-            bodyAlpha: 0.8,
+            bodyAlpha: 0.66,
             backColor: 0x0d86bf,
             backLift: 9,
             surfaceColor: 0xffffff,

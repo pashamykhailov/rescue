@@ -2,7 +2,7 @@ import type { ThreatType } from '../../core/level';
 import type { AudioEngine } from './AudioEngine';
 import { cascadeSemitones, midiToHz, pickVariant, randomDetune, semitoneRatio } from './tuning';
 
-/** Гласные «тарабарщины» короля: две форманты (Гц). Звучит как речь, но без слов. */
+/** Гласные «тарабарщины» мишки: две форманты (Гц). Звучит как речь, но без слов. */
 const VOWELS = {
     a: [ 800, 1200 ],
     o: [ 500, 900 ],
@@ -13,8 +13,8 @@ const VOWELS = {
 
 type Vowel = keyof typeof VOWELS;
 
-/** Реплика короля: «ой-ой» (паника), «фух» (облегчение), «ура»-радость. */
-export type KingVoice = 'panic' | 'phew' | 'cheer';
+/** Реплика мишки: «ой-ой» (паника), «фух» (облегчение), «ура»-радость. */
+export type HeroVoice = 'panic' | 'phew' | 'cheer';
 
 /** Базовая нота «чпока» матча (MIDI): до второй октавы; каскад поднимает её по пентатонике. */
 const MATCH_BASE_MIDI = 72;
@@ -205,8 +205,8 @@ export class Sfx
         }
     }
 
-    /** Голос короля: тарабарщина из слогов-формант, без слов. */
-    king (kind: KingVoice): void
+    /** Голос мишки: тарабарщина из слогов-формант, без слов. */
+    hero (kind: HeroVoice): void
     {
         if (!this.ok())
         {

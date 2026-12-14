@@ -4,6 +4,7 @@
     "rows": 8,
     "colors": 4,
     "threatType": "water",
+    "hero": "astronaut",
     "targetColor": "green",
     "timeLimitSec": 100,
     "startThreat": 0.45,

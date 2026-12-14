@@ -1,3 +1,4 @@
+import type { HeroOutfit } from '../../core/level';
 import type { ColorIndex, SpecialKind } from '../../core/types';
 
 // Ключи всех текстур. Игровой код обращается к графике только через эти ключи,
@@ -19,20 +20,12 @@ export const TEX = {
     fxRing: 'fx-ring',
     /** Мягкая виньетка по краям комнаты при панике (белая, красится tint-ом). */
     fxVignette: 'fx-vignette',
-    /** Капля пота короля (скатывается в панике). */
+    /** Капля пота мишки (скатывается в панике). */
     fxSweat: 'fx-sweat',
-    /** Закрытые глаза короля (моргание) — кусок поверх текстуры короля. */
-    kingBlink: 'king-blink',
     /** Флажок гирлянды (белый, красится tint-ом; качается). */
     roomFlag: 'room-flag',
-    kingCalm: 'king-calm',
-    kingPanic: 'king-panic',
-    kingSaved: 'king-saved',
     roomFrame: 'room-frame',
     roomFrameLava: 'room-frame-lava',
-    roomBlockA: 'room-block-a',
-    roomBlockB: 'room-block-b',
-    roomBlockK: 'room-block-k',
     wallTopShade: 'room-wall-shade',
     waterBubble: 'water-bubble',
     waterDepth: 'water-depth',
@@ -59,7 +52,9 @@ export const TEX = {
     uiSound: 'ui-sound',
     uiMusic: 'ui-music',
     uiVibrate: 'ui-vibrate',
-    uiSlash: 'ui-slash'
+    uiSlash: 'ui-slash',
+    /** Мягкое белое пятно света (за мишкой в меню), красится tint-ом. */
+    uiSpotlight: 'ui-spotlight'
 } as const;
 
 /** Слои кнопки-желе по виду (JELLY_KINDS): основа с толщиной и лицо, которое проседает при нажатии. */
@@ -106,4 +101,13 @@ export function tileTextureKey (color: ColorIndex, special: SpecialKind): string
         default:
             return `tile-${color}`;
     }
+}
+
+/**
+ * Текстура мишки Лапикса: образ × состояние (calm, panic, saved) и кусок «моргание» (blink).
+ * Например, hero-pirate-panic.
+ */
+export function heroTextureKey (outfit: HeroOutfit, state: 'calm' | 'panic' | 'saved' | 'blink'): string
+{
+    return `hero-${outfit}-${state}`;
 }

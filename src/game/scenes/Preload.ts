@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BOARD_THEMES, SAFE_AREA, STYLE_COLORS } from '../../config/gameConfig';
+import { MENU_THEME, SAFE_AREA, STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import { generateManifestTextures, queueManifestFiles } from '../assets/loadTextures';
 import { progress, settings } from '../services';
@@ -34,7 +34,8 @@ export class Preload extends Phaser.Scene
         const cx = SAFE_AREA.width / 2;
         const cy = SAFE_AREA.height / 2;
 
-        drawWorldBackground(this, BOARD_THEMES.water, visibleRect(this));
+        // Тот же тёплый фон, что у меню: загрузка плавно переходит в меню.
+        drawWorldBackground(this, MENU_THEME, visibleRect(this));
         makeToyText(this, cx, cy - 250, STRINGS.brand[0], { size: 112 });
         makeToyText(this, cx, cy - 150, STRINGS.brand[1], { size: 92 });
 

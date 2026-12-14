@@ -1,15 +1,12 @@
 import Phaser from 'phaser';
-import { KING_ART, REACTIONS } from '../../config/gameConfig';
-import { KING_BLINK } from '../assets/placeholders';
-import { TEX } from '../assets/textureKeys';
+import { HERO_ART, REACTIONS } from '../../config/gameConfig';
+import type { HeroOutfit } from '../../core/level';
+import type { HeroState } from '../assets/heroArt';
+import { HERO_BLINK, HERO_LINES } from '../assets/heroArt';
+import { ensureHeroTextures } from '../assets/loadTextures';
+import { heroTextureKey, TEX } from '../assets/textureKeys';
 
-export type KingState = 'calm' | 'panic' | 'saved';
-
-const TEXTURE_BY_STATE: Record<KingState, string> = {
-    calm: TEX.kingCalm,
-    panic: TEX.kingPanic,
-    saved: TEX.kingSaved
-};
+export type { HeroState } from '../assets/heroArt';
 
 /** Сколько капель пота одновременно (пул картинок). */
 const SWEAT_POOL = 3;
@@ -25,22 +22,23 @@ interface SweatDrop
 }
 
 /**
- * Король: три состояния (спокоен / паника / спасён), у каждого своя текстура и анимация.
- * Спрайт стоит «ногами» на точке (x, y).
+ * Герой — мишка Лапикс в образе уровня: три состояния (спокоен / паника / спасён), у каждого своя текстура
+ * и анимация. Спрайт стоит ступнями на точке (x, y). Текстуры образа рисуются при первом показе.
  * Мелкие «живые» движения считаются в update (только не на паузе): моргание в спокойствии,
  * подскок при «Фух!», капли пота в панике.
  */
-export class KingView
+export class HeroView
 {
     readonly sprite: Phaser.GameObjects.Image;
     private readonly scene: Phaser.Scene;
     private readonly baseX: number;
     private readonly baseY: number;
-    /** Масштаб спрайта: в высокой комнате король крупнее. */
+    readonly outfit: HeroOutfit;
+    /** Масштаб спрайта: в высокой комнате мишка крупнее. */
     private readonly scale: number;
-    private state: KingState | null = null;
+    private state: HeroState | null = null;
     private loop: Phaser.Tweens.Tween | null = null;
-    /** Закрытые глаза поверх спрайта (тот же origin в координатах текстуры короля). */
+    /** Закрытые глаза поверх спрайта (тот же origin в координатах текстуры мишки). */
     private readonly blink: Phaser.GameObjects.Image;
     private blinkWait: number = REACTIONS.blinkMaxMs;
     private blinkLeft = 0;
@@ -50,20 +48,22 @@ export class KingView
     private sweatWait = 0;
     private sweatSide = 1;
 
-    constructor (scene: Phaser.Scene, x: number, y: number, depth: number, scale: number = KING_ART.scale)
+    constructor (scene: Phaser.Scene, outfit: HeroOutfit, x: number, y: number, depth: number, scale: number = HERO_ART.scale)
     {
         this.scene = scene;
+        this.outfit = outfit;
         this.baseX = x;
         this.baseY = y;
         this.scale = scale;
-        this.sprite = scene.add.image(x, y, TEX.kingCalm)
-            .setOrigin(0.5, 1)
+        ensureHeroTextures(scene, outfit);
+        this.sprite = scene.add.image(x, y, heroTextureKey(outfit, 'calm'))
+            .setOrigin(HERO_ART.footX / HERO_ART.width, HERO_ART.footY / HERO_ART.height)
             .setScale(scale)
             .setDepth(depth);
 
-        // Кусок текстуры с закрытыми глазами: его origin — та же точка «ноги» в координатах текстуры короля.
-        this.blink = scene.add.image(x, y, TEX.kingBlink)
-            .setOrigin((KING_ART.width / 2 - KING_BLINK.x) / KING_BLINK.width, (KING_ART.height - KING_BLINK.y) / KING_BLINK.height)
+        // Кусок текстуры с закрытыми глазами: его origin — та же точка «ступни» (в единицах мишки — 0, 0).
+        this.blink = scene.add.image(x, y, heroTextureKey(outfit, 'blink'))
+            .setOrigin(-HERO_BLINK.x / HERO_BLINK.width, -HERO_BLINK.y / HERO_BLINK.height)
             .setScale(scale)
             .setDepth(depth + 0.01)
             .setVisible(false);
@@ -82,35 +82,35 @@ export class KingView
         this.setState('calm');
     }
 
-    /** Линия подбородка в координатах мира: порог паники. */
+    /** Линия груди (верх животика) в координатах мира: порог паники. */
+    get chestY (): number
+    {
+        return this.artY(HERO_LINES.chest);
+    }
+
+    /** Линия подбородка (низ мордочки) в координатах мира: уровень угрозы 1. */
     get chinY (): number
     {
-        return this.baseY - (KING_ART.height - KING_ART.chinY) * this.scale;
+        return this.artY(HERO_LINES.chin);
     }
 
-    /** Линия носа в координатах мира: уровень угрозы 1. */
-    get noseY (): number
-    {
-        return this.baseY - (KING_ART.height - KING_ART.noseY) * this.scale;
-    }
-
-    /** Точка в координатах мира по точке рисунка короля (200×260, без учёта наклона и дыхания). */
+    /** Точка в координатах мира по точке рисунка мишки (единицы heroArt: 0 — ступни, вверх — минус; без дыхания и наклона). */
     artX (x: number): number
     {
-        return this.baseX + (x * KING_ART.width / 200 - KING_ART.width / 2) * this.scale;
+        return this.baseX + x * HERO_ART.unit * this.scale;
     }
 
     artY (y: number): number
     {
-        return this.baseY - (KING_ART.height - y * KING_ART.height / 260) * this.scale;
+        return this.baseY + y * HERO_ART.unit * this.scale;
     }
 
-    get current (): KingState
+    get current (): HeroState
     {
         return this.state ?? 'calm';
     }
 
-    setState (state: KingState): void
+    setState (state: HeroState): void
     {
         if (state === this.state)
         {
@@ -118,7 +118,7 @@ export class KingView
         }
 
         this.state = state;
-        this.sprite.setTexture(TEXTURE_BY_STATE[state]);
+        this.sprite.setTexture(heroTextureKey(this.outfit, state));
 
         this.loop?.stop();
         this.hopElapsed = -1;
@@ -269,7 +269,7 @@ export class KingView
                 continue;
             }
 
-            d.img.setPosition(d.x + this.sweatDrift(d) * k, d.y + k * k * 46 * this.scale)
+            d.img.setPosition(d.x + this.sweatDrift(d) * k, d.y + k * k * 70 * this.scale)
                 .setAlpha(k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
         }
 
@@ -296,9 +296,9 @@ export class KingView
         this.sweatSide = -this.sweatSide;
         drop.active = true;
         drop.elapsed = 0;
-        // С висков (над ушами), поочерёдно слева и справа.
-        drop.x = this.artX(100 + this.sweatSide * 50);
-        drop.y = this.artY(70);
+        // С висков, поочерёдно слева и справа.
+        drop.x = this.artX(this.sweatSide * (HERO_LINES.headRx - 4));
+        drop.y = this.artY(HERO_LINES.headY - 22);
         drop.img.setScale(this.scale * 1.6).setFlipX(this.sweatSide < 0).setPosition(drop.x, drop.y).setAlpha(1).setVisible(true);
     }
 

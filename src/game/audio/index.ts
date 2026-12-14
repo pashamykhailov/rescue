@@ -4,7 +4,7 @@ import { Sfx } from './Sfx';
 
 export { AudioEngine } from './AudioEngine';
 export type { MusicWorld } from './Music';
-export type { KingVoice } from './Sfx';
+export type { HeroVoice } from './Sfx';
 
 /** Звук игры: движок, эффекты и музыка (один экземпляр на игру, см. src/game/services.ts). */
 export class GameAudio

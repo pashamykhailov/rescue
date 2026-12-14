@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
+import type { HeroOutfit } from '../../core/level';
+import { DEFAULT_HERO_OUTFIT, HERO_OUTFITS } from '../../core/level';
 import type { TextureEntry } from './manifest';
-import { TEXTURE_MANIFEST } from './manifest';
+import { heroTextureEntries, TEXTURE_MANIFEST } from './manifest';
 
 /** Ставит в очередь загрузчика все текстуры-файлы из манифеста. Вызывать в preload(). */
 export function queueManifestFiles (scene: Phaser.Scene): void
@@ -48,6 +50,40 @@ export async function generateManifestTextures (scene: Phaser.Scene, onProgress?
     }
 
     onProgress?.(1);
+    g.destroy();
+}
+
+/**
+ * Текстуры мишки в образе outfit: рисуются при первом показе (~десятки мс) и остаются в памяти.
+ * Образы других уровней (кроме образа по умолчанию — он в меню) освобождаются: в памяти не больше двух образов.
+ */
+export function ensureHeroTextures (scene: Phaser.Scene, outfit: HeroOutfit): void
+{
+    for (const other of HERO_OUTFITS)
+    {
+        if (other === outfit || other === DEFAULT_HERO_OUTFIT)
+        {
+            continue;
+        }
+
+        for (const entry of heroTextureEntries(other))
+        {
+            if (scene.textures.exists(entry.key))
+            {
+                scene.textures.remove(entry.key);
+            }
+        }
+    }
+
+    const entries = heroTextureEntries(outfit);
+
+    if (entries.every((e) => scene.textures.exists(e.key)))
+    {
+        return;
+    }
+
+    const g = scene.make.graphics({}, false);
+    entries.forEach((e) => generateEntry(scene, g, e));
     g.destroy();
 }
 

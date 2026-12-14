@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLevel } from '../../src/core/level';
+import { DEFAULT_HERO_OUTFIT, HERO_OUTFITS, parseLevel } from '../../src/core/level';
 import { ThreatMeter } from '../../src/core/threat';
 
 describe('ThreatMeter', () =>
@@ -38,7 +38,19 @@ describe('parseLevel', () =>
 
     it('принимает корректный уровень', () =>
     {
-        expect(parseLevel(valid)).toEqual(valid);
+        expect(parseLevel({ ...valid, hero: 'pirate' })).toEqual({ ...valid, hero: 'pirate' });
+    });
+
+    it('без поля hero берёт образ по умолчанию', () =>
+    {
+        expect(parseLevel(valid).hero).toBe(DEFAULT_HERO_OUTFIT);
+        expect(HERO_OUTFITS).toContain(DEFAULT_HERO_OUTFIT);
+    });
+
+    it('отклоняет неизвестный образ героя с понятной ошибкой', () =>
+    {
+        expect(() => parseLevel({ ...valid, hero: 'king' }, 'level-99.json')).toThrow(/level-99\.json: "hero" must be one of diver/);
+        expect(() => parseLevel({ ...valid, hero: 3 })).toThrow(/hero/);
     });
 
     it('отклоняет неизвестный тип угрозы и цвет', () =>

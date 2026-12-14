@@ -346,7 +346,7 @@ function drawToyText (scene: Phaser.Scene, key: string, text: string, size: numb
 // ---------- фон мира и панели-коробки ----------
 
 /** Фон мира: заливка с широкими диагональными полосами (как вокруг лотка уровня) на всю видимую область. */
-export function drawWorldBackground (scene: Phaser.Scene, theme: BoardTheme, vis: Phaser.Geom.Rectangle, depth = -10): Phaser.GameObjects.Graphics
+export function drawWorldBackground (scene: Phaser.Scene, theme: Pick<BoardTheme, 'bg' | 'bgStripe'>, vis: Phaser.Geom.Rectangle, depth = -10): Phaser.GameObjects.Graphics
 {
     const g = scene.add.graphics().setDepth(depth);
     const l = vis.left - 40;
@@ -434,22 +434,6 @@ export function makeToyPanel (scene: Phaser.Scene, x: number, y: number, width: 
     };
 }
 
-/**
- * Кубики «А К Б», на которых стоит король (как в комнате уровня). floorY — низ кубиков.
- * Возвращает точку «ноги» короля (верх кубика «К»).
- */
-export function addKingBlocks (scene: Phaser.Scene, kx: number, floorY: number, scale: number, depth = 0): number
-{
-    const bw = ROOM.blockWidth * scale;
-    const bh = ROOM.blockHeight * scale;
-
-    scene.add.image(kx - bw * 1.5 - 3, floorY - bh, TEX.roomBlockA).setOrigin(0).setScale(scale).setDepth(depth);
-    scene.add.image(kx + bw * 0.5 + 3, floorY - bh, TEX.roomBlockB).setOrigin(0).setScale(scale).setDepth(depth + 0.01);
-    scene.add.image(kx - bw / 2, floorY - bh, TEX.roomBlockK).setOrigin(0).setScale(scale).setDepth(depth + 0.02);
-
-    return floorY - bh + 8 * scale;
-}
-
 
 // ---------- звук и вибрация нажатий, выключатели настроек ----------
 
@@ -475,17 +459,22 @@ export interface SettingToggleOptions
     readonly gap?: number;
     /** Кнопки столбиком (по умолчанию — в ряд). */
     readonly vertical?: boolean;
+    /** Вид желе во включённом и выключенном состоянии (по умолчанию мята / крем; в меню — крем / приглушённый). */
+    readonly onKind?: JellyKind;
+    readonly offKind?: JellyKind;
 }
 
 /**
  * Выключатель настройки — квадратное желе со значком: включено — мята, выключено — крем, значок бледный
  * и перечёркнут. Срабатывает на отпускание над кнопкой, без твинов (работает и на паузе). Меняет настройку сразу.
  */
-export function makeSettingToggle (scene: Phaser.Scene, x: number, y: number, key: SettingKey, size = 84): Phaser.GameObjects.Container
+export function makeSettingToggle (
+    scene: Phaser.Scene, x: number, y: number, key: SettingKey, size = 84, onKind: JellyKind = 'mint', offKind: JellyKind = 'cream'
+): Phaser.GameObjects.Container
 {
     const opts = { width: size, faceHeight: size, fontSize: 20 };
-    const on = new JellyPill(scene, 0, 0, '', { ...opts, kind: 'mint' });
-    const off = new JellyPill(scene, 0, 0, '', { ...opts, kind: 'cream' });
+    const on = new JellyPill(scene, 0, 0, '', { ...opts, kind: onKind });
+    const off = new JellyPill(scene, 0, 0, '', { ...opts, kind: offKind });
     const iconScale = (size * 0.62) / 56;
     const icon = scene.add.image(0, 0, SETTING_ICONS[key]).setScale(iconScale);
     const slash = scene.add.image(0, 0, TEX.uiSlash).setScale(iconScale);
@@ -560,7 +549,7 @@ export function makeSettingsToggles (scene: Phaser.Scene, x: number, y: number, 
     {
         const d = (i - 1) * gap;
 
-        return makeSettingToggle(scene, options.vertical ? 0 : d, options.vertical ? d : 0, k, size);
+        return makeSettingToggle(scene, options.vertical ? 0 : d, options.vertical ? d : 0, k, size, options.onKind, options.offKind);
     });
 
     return scene.add.container(x, y, items).setName('settings-toggles');

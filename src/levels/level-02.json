@@ -4,6 +4,7 @@
     "rows": 8,
     "colors": 4,
     "threatType": "water",
+    "hero": "pirate",
     "targetColor": "red",
     "timeLimitSec": 90,
     "startThreat": 0.38,

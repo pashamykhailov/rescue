@@ -2,12 +2,13 @@ import Phaser from 'phaser';
 import type { RoomTheme } from '../../config/gameConfig';
 import { FEEL, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
+import { DEFAULT_HERO_OUTFIT } from '../../core/level';
 import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
 import { audio, haptics, progress } from '../services';
-import { KingView } from '../view/KingView';
+import { HeroView } from '../view/HeroView';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
-import { addKingBlocks, CREAM_CSS, drawWorldBackground, fadeIn, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
+import { CREAM_CSS, drawWorldBackground, fadeIn, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
 import type { ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
@@ -19,24 +20,24 @@ const R = {
     panelH: 600,
     titleY: 110,
     floorY: 510,
-    kingScale: 0.5,
+    heroScale: 0.7,
     infoY: 678,
     noteY: 746,
     primaryY: 852,
     secondaryY: 972
 } as const;
 
-/** Глубины внутри сцены: коробка, кубики, король, жидкость перед ним, эффекты. */
-const D = { blocks: 1, king: 2, liquid: 3, fx: 4 } as const;
+/** Глубины внутри сцены: мишка, жидкость перед ним, эффекты. */
+const D = { hero: 2, liquid: 3, fx: 4 } as const;
 
 /**
- * Экран результата в коробке мира уровня. Победа — король прыгает, конфетти, оставшееся время и рекорд.
- * Провал — смешной: в воде король промок по колено (капли, пузыри), в лаве — закопчён и дымится.
+ * Экран результата в коробке мира уровня, мишка — в образе уровня. Победа — мишка прыгает, конфетти,
+ * оставшееся время и рекорд. Провал — смешной: в воде мишка промок (капли, пузыри), в лаве — закопчён и дымится.
  */
 export class Result extends Phaser.Scene
 {
     private data_!: ResultSceneData;
-    private king: KingView | null = null;
+    private hero: HeroView | null = null;
 
     constructor ()
     {
@@ -55,7 +56,8 @@ export class Result extends Phaser.Scene
         audio.music.stop();
 
         const { levelId, won, timeLeftSec, reason } = this.data_;
-        const theme = roomThemeFor(getLevel(levelId)?.threatType ?? 'water');
+        const level = getLevel(levelId);
+        const theme = roomThemeFor(level?.threatType ?? 'water');
         const cx = SAFE_AREA.width / 2;
         const next = getNextLevel(levelId);
         const vis = visibleRect(this);
@@ -74,14 +76,14 @@ export class Result extends Phaser.Scene
 
         makeToyText(this, cx, R.titleY + dy, won ? STRINGS.won : STRINGS.lost, { size: won ? 66 : 76 }).setDepth(D.fx);
 
-        const feetY = addKingBlocks(this, cx, R.floorY + dy, 1, D.blocks);
-        this.king = new KingView(this, cx, feetY, D.king, R.kingScale);
+        const hero = new HeroView(this, level?.hero ?? DEFAULT_HERO_OUTFIT, cx, R.floorY + dy - 4, D.hero, R.heroScale);
+        this.hero = hero;
         // Подписи под коробкой — на фоне мира: на мятном тёмные, на винном кремовые.
         const noteColor = theme.id === 'lava' ? CREAM_CSS : STYLE_COLORS.inkCss;
 
         if (won)
         {
-            this.king.setState('saved');
+            hero.setState('saved');
             this.celebrate(R.floorY + dy - 120);
 
             const timePill = makeJellyPill(this, cx, R.infoY + dy, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 62, fontSize: 32 }).setDepth(D.fx);
@@ -95,15 +97,15 @@ export class Result extends Phaser.Scene
         }
         else
         {
-            this.king.setState('panic');
+            hero.setState('panic');
 
             if (theme.id === 'lava')
             {
-                this.sooty(cx, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
+                this.sooty(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
             }
             else
             {
-                this.soaked(cx, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
+                this.soaked(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
             }
 
             makeJellyPill(this, cx, R.infoY + dy, STRINGS.lostComic[theme.id], { kind: 'cream', faceHeight: 62, fontSize: 30 }).setDepth(D.fx);
@@ -126,13 +128,13 @@ export class Result extends Phaser.Scene
 
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
         {
-            this.king = null;
+            this.hero = null;
         });
     }
 
     override update (_time: number, delta: number): void
     {
-        this.king?.update(delta);
+        this.hero?.update(delta);
     }
 
     /**
@@ -205,8 +207,8 @@ export class Result extends Phaser.Scene
         this.time.delayedCall(800, () => confetti.explode(40, SAFE_AREA.width * 0.75, y + 40));
     }
 
-    /** Вода: король стоит по колено в луже, с короны капает, всплывают пузырьки. */
-    private soaked (cx: number, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
+    /** Вода: мишка стоит по колено в луже, с макушки капает, всплывают пузырьки. */
+    private soaked (hero: HeroView, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
     {
         const top = floorY - 46;
         const water = this.add.graphics().setDepth(D.liquid);
@@ -233,10 +235,10 @@ export class Result extends Phaser.Scene
         // Вода чуть колышется.
         this.tweens.add({ targets: water, y: 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
-        // Капли с короны и мантии.
+        // Капли с головы и ушей.
         this.add.particles(0, 0, TEX.fxSweat, {
-            x: { min: cx - 60, max: cx + 60 },
-            y: { min: floorY - 250, max: floorY - 150 },
+            x: { min: hero.artX(-60), max: hero.artX(60) },
+            y: { min: hero.artY(-170), max: hero.artY(-110) },
             speedY: { min: 40, max: 90 },
             gravityY: 520,
             lifespan: 700,
@@ -257,12 +259,13 @@ export class Result extends Phaser.Scene
         }).setDepth(D.liquid + 0.1);
     }
 
-    /** Лава: король закопчён и дымится, внизу светится остывающая лава, летят угольки. */
-    private sooty (cx: number, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
+    /** Лава: мишка закопчён и дымится, внизу светится остывающая лава, летят угольки. */
+    private sooty (hero: HeroView, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
     {
-        // Закопчён: король темнее, с него сыплются хлопья сажи (вместо капель пота).
-        this.king?.sprite.setTint(0x7c6c6e);
-        this.king?.setSweatTint(0x3a2a30);
+        const cx = hero.artX(0);
+        // Закопчён: мишка темнее, с него сыплются хлопья сажи (вместо капель пота).
+        hero.sprite.setTint(0x7c6c6e);
+        hero.setSweatTint(0x3a2a30);
 
         const top = floorY - 30;
         const lava = this.add.graphics().setDepth(D.liquid);
@@ -280,10 +283,10 @@ export class Result extends Phaser.Scene
         lava.strokePoints(pts.slice(0, -2), false);
         this.add.image(cx, top + 4, TEX.glowDot).setDisplaySize(right - left, 90).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setDepth(D.liquid + 0.1);
 
-        // Дым над короной: облачка поднимаются, растут и тают.
+        // Дым над макушкой: облачка поднимаются, растут и тают.
         this.add.particles(0, 0, TEX.uiPuff, {
             x: { min: cx - 40, max: cx + 40 },
-            y: floorY - 250,
+            y: hero.artY(-185),
             speedY: { min: -70, max: -40 },
             speedX: { min: -20, max: 20 },
             lifespan: 1500,

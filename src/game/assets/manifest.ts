@@ -1,8 +1,10 @@
 import type Phaser from 'phaser';
-import { JELLY_KINDS, KING_ART, LEVEL_NODE_COLORS, MOTION, ROOM, ROOM_THEMES, STYLE_COLORS } from '../../config/gameConfig';
-import { MAX_COLORS } from '../../core/level';
+import { HERO_ART, JELLY_KINDS, LEVEL_NODE_COLORS, MOTION, ROOM_THEMES, STYLE_COLORS } from '../../config/gameConfig';
+import type { HeroOutfit } from '../../core/level';
+import { DEFAULT_HERO_OUTFIT, MAX_COLORS } from '../../core/level';
+import { drawHero, drawHeroBlink, HERO_BLINK } from './heroArt';
 import * as P from './placeholders';
-import { hudTextureKeys, jellyTextureKeys, levelNodeTextureKeys, roomAlarmFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
+import { heroTextureKey, hudTextureKeys, jellyTextureKeys, levelNodeTextureKeys, roomAlarmFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
 
 /**
  * Источник текстуры:
@@ -80,6 +82,7 @@ function uiEntries (): TextureEntry[]
     const out: TextureEntry[] = [
         canvas(TEX.uiLock, 52, 62, P.drawUiLock),
         canvas(TEX.uiCheck, 48, 48, P.drawUiCheck),
+        canvas(TEX.uiSpotlight, P.SPOTLIGHT_SIZE, P.SPOTLIGHT_SIZE, P.drawUiSpotlight),
         canvas(TEX.uiPuff, 48, 48, P.drawUiPuff),
         canvas(TEX.uiSound, P.SETTING_ICON, P.SETTING_ICON, P.drawUiSound),
         canvas(TEX.uiMusic, P.SETTING_ICON, P.SETTING_ICON, P.drawUiMusic),
@@ -108,11 +111,28 @@ function uiEntries (): TextureEntry[]
 }
 
 /**
+ * Мишка Лапикс в одном образе: три состояния и кусок-моргание.
+ * Образ по умолчанию рисуется при загрузке (он в меню), остальные — когда уровень с ними открывается
+ * (ensureHeroTextures в loadTextures.ts), чтобы загрузка не росла с числом образов.
+ */
+export function heroTextureEntries (outfit: HeroOutfit): TextureEntry[]
+{
+    const { width: w, height: h, unit } = HERO_ART;
+
+    return [
+        canvas(heroTextureKey(outfit, 'calm'), w, h, (g) => drawHero(g, outfit, 'calm')),
+        canvas(heroTextureKey(outfit, 'panic'), w, h, (g) => drawHero(g, outfit, 'panic')),
+        canvas(heroTextureKey(outfit, 'saved'), w, h, (g) => drawHero(g, outfit, 'saved')),
+        canvas(heroTextureKey(outfit, 'blink'), HERO_BLINK.width * unit, HERO_BLINK.height * unit, (g) => drawHeroBlink(g, outfit))
+    ];
+}
+
+/**
  * Единый манифест всех текстур игры.
  *
  * Чтобы заменить заглушку настоящей графикой, положите файл в public/assets/
  * и замените запись, например:
- *   { key: TEX.kingCalm, source: { kind: 'image', url: 'assets/king-calm.png' } }
+ *   { key: TEX.roomFlag, source: { kind: 'image', url: 'assets/room-flag.png' } }
  * Ключ остаётся прежним, поэтому игровой код менять не нужно.
  */
 export const TEXTURE_MANIFEST: readonly TextureEntry[] = [
@@ -124,7 +144,6 @@ export const TEXTURE_MANIFEST: readonly TextureEntry[] = [
     canvas(TEX.fxRing, 96, 96, P.drawRing),
     canvas(TEX.fxVignette, 128, 128, P.drawVignette),
     canvas(TEX.fxSweat, 24, 32, P.drawSweatDrop),
-    canvas(TEX.kingBlink, P.KING_BLINK.width, P.KING_BLINK.height, P.drawKingBlink),
     canvas(TEX.roomFlag, 40, 40, P.drawRoomFlag),
 
     gen(TEX.particleDot, 16, 16, P.drawParticleDot),
@@ -133,14 +152,9 @@ export const TEXTURE_MANIFEST: readonly TextureEntry[] = [
     gen(TEX.particleStar, 32, 32, P.drawParticleStar),
     gen(TEX.fxBeam, 64, 64, P.drawBeam),
 
-    canvas(TEX.kingCalm, KING_ART.width, KING_ART.height, (g) => P.drawKing(g, 'calm')),
-    canvas(TEX.kingPanic, KING_ART.width, KING_ART.height, (g) => P.drawKing(g, 'panic')),
-    canvas(TEX.kingSaved, KING_ART.width, KING_ART.height, (g) => P.drawKing(g, 'saved')),
+    ...heroTextureEntries(DEFAULT_HERO_OUTFIT),
     canvas(TEX.roomFrame, P.ROOM_FRAME.width, P.ROOM_FRAME.height, (g) => P.drawRoomFrame(g, ROOM_THEMES.water)),
     canvas(TEX.roomFrameLava, P.ROOM_FRAME.width, P.ROOM_FRAME.height, (g) => P.drawRoomFrame(g, ROOM_THEMES.lava)),
-    canvas(TEX.roomBlockA, ROOM.blockWidth, ROOM.blockHeight, (g) => P.drawRoomBlock(g, 'А', '#C42446')),
-    canvas(TEX.roomBlockB, ROOM.blockWidth, ROOM.blockHeight, (g) => P.drawRoomBlock(g, 'Б', '#1A55C4')),
-    canvas(TEX.roomBlockK, ROOM.blockWidth, ROOM.blockHeight, (g) => P.drawRoomBlock(g, 'К', '#C42446')),
     canvas(TEX.wallTopShade, 4, 64, P.drawWallTopShade),
     canvas(TEX.wallWash, 4, 64, P.drawWallWash),
     canvas(TEX.waterBubble, 24, 24, P.drawWaterBubble),

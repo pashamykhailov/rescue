@@ -16,16 +16,16 @@ export interface RoomGeometry
     readonly floorY: number;
     /** Верх рамки (над ним на вытянутых экранах помещается HUD). */
     readonly frameTop: number;
-    /** Ноги короля (верх кубика «К»). */
-    readonly kingFeetY: number;
+    /** Ступни мишки (он стоит на полу комнаты). */
+    readonly heroFeetY: number;
     /** true — вытянутый экран: строка HUD над рамкой; false — HUD внутри комнаты (9:16, планшеты). */
     readonly tall: boolean;
     /** Центр строки HUD (уровень, таймер, пауза). */
     readonly hudY: number;
-    /** Во сколько раз комната выше, чем на 9:16 (1..ROOM.growMax): во столько крупнее король, кубики и цифра. */
+    /** Во сколько раз комната выше, чем на 9:16 (1..ROOM.growMax): во столько крупнее мишка и цифра. */
     readonly grow: number;
-    /** Множитель масштаба короля: на вытянутых экранах = grow, при HUD внутри комнаты — чуть меньше (корона не упирается в таймер). */
-    readonly kingScale: number;
+    /** Множитель масштаба мишки: на вытянутых экранах = grow, при HUD внутри комнаты — чуть меньше (шапки не упираются в HUD). */
+    readonly heroScale: number;
     /** Тревожная рамка поверх обычной (прозрачна, пока нет паники) и виньетка по краям стены. */
     readonly alarmFrame: Phaser.GameObjects.NineSlice;
     readonly vignette: Phaser.GameObjects.Image;
@@ -53,7 +53,7 @@ const BG_PHASE = -720;
 
 /**
  * Комната-коробка из макета dir-mix: толстая скруглённая рамка с толщиной, обои в полоску,
- * гирлянда (флажки днём, лампочки вечером), кубики «А К Б» под королём. Рисуется один раз;
+ * гирлянда (флажки днём, лампочки вечером), мишка стоит на полу. Рисуется один раз;
  * цвета и гирлянда берутся из темы (RoomTheme выбирается по типу угрозы).
  * Снаружи коробки (поля по бокам и сверху) — фон мира с диагональными полосами: он же закрывает
  * досыпающиеся сверху фишки.
@@ -196,19 +196,7 @@ export function buildRoom (scene: Phaser.Scene, vis: Phaser.Geom.Rectangle, them
         }
     }
 
-    // ---------- кубики «А Б К» под королём ----------
-    const bw = ROOM.blockWidth * grow;
-    const bh = ROOM.blockHeight * grow;
-    const kx = ROOM.kingX;
-    const blockDepth = DEPTH.rescue + 1.5;
-
-    // Один ряд: король стоит на «К», по бокам «А» и «Б». Так он ниже и вода к середине угрозы
-    // доходит до мантии, как в макете (угроза 1 = подбородок).
-    scene.add.image(kx - bw * 1.5 - 3, floorY - bh, TEX.roomBlockA).setOrigin(0).setScale(grow).setDepth(blockDepth);
-    scene.add.image(kx + bw * 0.5 + 3, floorY - bh, TEX.roomBlockB).setOrigin(0).setScale(grow).setDepth(blockDepth + 0.01);
-    scene.add.image(kx - bw / 2, floorY - bh, TEX.roomBlockK).setOrigin(0).setScale(grow).setDepth(blockDepth + 0.02);
-
-    // ---------- виньетка паники (над жидкостью и королём, под рамкой) ----------
+    // ---------- виньетка паники (над жидкостью и мишкой, под рамкой) ----------
     const vignette = scene.add.image(innerLeft - 4, innerTop - 4, TEX.fxVignette)
         .setOrigin(0)
         .setDisplaySize(innerRight - innerLeft + 8, floorY - innerTop + 8)
@@ -252,11 +240,11 @@ export function buildRoom (scene: Phaser.Scene, vis: Phaser.Geom.Rectangle, them
         innerTop,
         floorY,
         frameTop,
-        kingFeetY: floorY - bh + 8 * grow,
+        heroFeetY: floorY - ROOM.heroFloorLift * grow,
         tall,
         hudY,
         grow,
-        kingScale: tall ? grow : ROOM.compactKingScale,
+        heroScale: tall ? Math.min(grow, ROOM.tallHeroGrowMax) : ROOM.compactHeroScale,
         alarmFrame,
         vignette
     };
