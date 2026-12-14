@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "phaser-core": {
+      "commit": "badbc5682364339aa7976984c8348c8a754c2671",
+      "computedHash": "354769846f70b82ab7ee5806613a921c9414693d71e0249c097706dd9d5b3ea3",
+      "skillPath": "skills/web-engines/phaser-core/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
