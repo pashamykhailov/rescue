@@ -54,19 +54,23 @@ export const TEX = {
     uiVibrate: 'ui-vibrate',
     uiSlash: 'ui-slash',
     /** Мягкое белое пятно света (за мишкой в меню), красится tint-ом. */
-    uiSpotlight: 'ui-spotlight'
+    uiSpotlight: 'ui-spotlight',
+    /** Карта уровней: звезда счёта, стрелка «к текущему», полоса затемнения у краёв экрана (белая, tint). */
+    mapStar: 'map-star',
+    mapArrow: 'map-arrow',
+    mapFade: 'map-fade'
 } as const;
+
+/** Узел карты уровней: пройден (с 1–3 звёздами), закрыт или текущий — по миру главы. */
+export function mapNodeTextureKey (world: 'water' | 'lava', state: 'done' | 'locked' | 'current', stars = 0): string
+{
+    return state === 'done' ? `map-node-done-${world}-${stars}` : `map-node-${state}-${world}`;
+}
 
 /** Слои кнопки-желе по виду (JELLY_KINDS): основа с толщиной и лицо, которое проседает при нажатии. */
 export function jellyTextureKeys (kind: string): { base: string; face: string }
 {
     return { base: `ui-jelly-${kind}-base`, face: `ui-jelly-${kind}-face` };
-}
-
-/** Слои узла уровня на карте меню по миру и состоянию (LEVEL_NODE_COLORS). */
-export function levelNodeTextureKeys (world: string, state: string): { base: string; face: string }
-{
-    return { base: `ui-node-${world}-${state}-base`, face: `ui-node-${world}-${state}-face` };
 }
 
 /** Тревожная рамка комнаты (цвета паники), проявляется поверх обычной при пульсе. */

@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import type { RoomTheme } from '../../config/gameConfig';
 import { FEEL, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
-import { DEFAULT_HERO_OUTFIT } from '../../core/level';
 import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
 import { audio, haptics, progress } from '../services';
@@ -57,8 +56,9 @@ export class Result extends Phaser.Scene
 
         const { levelId, won, timeLeftSec, reason } = this.data_;
         const level = getLevel(levelId);
-        const theme = roomThemeFor(level?.threatType ?? 'water');
+        const theme = roomThemeFor(level.threatType);
         const cx = SAFE_AREA.width / 2;
+        // Уровни бесконечные: после победы следующий уровень есть всегда.
         const next = getNextLevel(levelId);
         const vis = visibleRect(this);
         const insets = safeInsets(this);
@@ -76,7 +76,7 @@ export class Result extends Phaser.Scene
 
         makeToyText(this, cx, R.titleY + dy, won ? STRINGS.won : STRINGS.lost, { size: won ? 66 : 76 }).setDepth(D.fx);
 
-        const hero = new HeroView(this, level?.hero ?? DEFAULT_HERO_OUTFIT, cx, R.floorY + dy - 4, D.hero, R.heroScale);
+        const hero = new HeroView(this, level.hero, cx, R.floorY + dy - 4, D.hero, R.heroScale);
         this.hero = hero;
         // Подписи под коробкой — на фоне мира: на мятном тёмные, на винном кремовые.
         const noteColor = theme.id === 'lava' ? CREAM_CSS : STYLE_COLORS.inkCss;
@@ -112,7 +112,7 @@ export class Result extends Phaser.Scene
             makeHeavyText(this, cx, R.noteY + dy, reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 26, noteColor).setDepth(D.fx);
         }
 
-        if (won && next)
+        if (won)
         {
             makeJellyButton(this, cx, R.primaryY + dy, STRINGS.next, () => this.go(SceneKeys.Level, { levelId: next.id }),
                 { kind: 'mint', width: 420, name: 'btn-primary' });

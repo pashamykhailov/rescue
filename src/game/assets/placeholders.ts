@@ -432,12 +432,6 @@ export function drawBeam (g: G): void
 
 // ---------- общие фигуры canvas ----------
 
-function ellPath (ctx: Ctx, x: number, y: number, rx: number, ry: number): void
-{
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-}
-
 function sweatDropPath (ctx: Ctx, x: number, y: number, r: number): void
 {
     ctx.beginPath();
@@ -635,45 +629,6 @@ export function drawJellyFace (ctx: Ctx, face: number): void
     ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.28)';
     rrectPath(ctx, 16, 10, s - 32, 18, 9);
-    ctx.fill();
-}
-
-/** Узел уровня на карте меню: круглый леденец (лицо + основа, как у кнопки). */
-export const LEVEL_NODE = { size: 112, outline: 4, thickness: 12 } as const;
-
-export function drawNodeBase (ctx: Ctx, dark: number): void
-{
-    const { size: s, outline: o } = LEVEL_NODE;
-
-    ctx.fillStyle = css(STYLE_COLORS.ink);
-    circlePath(ctx, s / 2, s / 2, s / 2);
-    ctx.fill();
-    ctx.fillStyle = css(dark);
-    circlePath(ctx, s / 2, s / 2, s / 2 - o);
-    ctx.fill();
-}
-
-export function drawNodeFace (ctx: Ctx, face: number): void
-{
-    const { size: s, outline: o } = LEVEL_NODE;
-    const c = s / 2;
-
-    ctx.fillStyle = css(STYLE_COLORS.ink);
-    circlePath(ctx, c, c, c);
-    ctx.fill();
-    const g = ctx.createLinearGradient(0, o, 0, s - o);
-    g.addColorStop(0, css(shade(face, 1.14)));
-    g.addColorStop(0.55, css(face));
-    g.addColorStop(1, css(shade(face, 0.86)));
-    ctx.fillStyle = g;
-    circlePath(ctx, c, c, c - o);
-    ctx.fill();
-    // Блик-полумесяц сверху.
-    ctx.fillStyle = 'rgba(255,255,255,0.34)';
-    ellPath(ctx, c - 8, c - 30, 30, 12);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    circlePath(ctx, c + 30, c - 22, 4.5);
     ctx.fill();
 }
 

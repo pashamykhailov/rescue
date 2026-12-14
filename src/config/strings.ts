@@ -11,6 +11,29 @@ export const STRINGS = {
         lava: 'Лава'
     },
     level: (n: number) => `Уровень ${n}`,
+    /** Карта уровней (стартовый экран). */
+    map: {
+        chapter: (n: number) => `Глава ${n}`,
+        start: 'Старт',
+        moreTitle: 'Дальше — новые главы',
+        moreHint: 'проходи уровни — карта растёт',
+        /** Подпись под «Играть»: номер уровня и образ Лапикса. */
+        playSub: (n: number, outfit: string) => `Уровень ${n} · ${outfit}`,
+        locked: (n: number) => `Уровень ${n} пока закрыт`
+    },
+    /** Образы Лапикса (поле hero уровня). */
+    outfit: {
+        diver: 'Водолаз',
+        pirate: 'Пират',
+        astronaut: 'Космонавт',
+        agent: 'Агент',
+        superhero: 'Супергерой',
+        firefighter: 'Пожарный',
+        wizard: 'Волшебник',
+        detective: 'Детектив',
+        rockstar: 'Рок-звезда',
+        ninja: 'Ниндзя'
+    },
     collect: 'Собирай:',
     percent: (n: number) => `${n}%`,
     threat: {
@@ -52,6 +75,5 @@ export const STRINGS = {
     },
     timeLeft: (sec: number) => `Осталось: ${sec} с`,
     best: (sec: number) => `Лучший результат: ${sec} с`,
-    allDone: 'Все уровни пройдены!',
     resetProgress: 'Сбросить прогресс'
 } as const;

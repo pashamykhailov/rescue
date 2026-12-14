@@ -480,27 +480,6 @@ export const JELLY_BUTTON = {
 } as const;
 
 /**
- * Узлы уровней на карте меню по миру: открыт (цвет мира), следующий (яркий солнечный — «играй меня»),
- * пройден (кремовый с мятной галочкой, тёмная цифра), закрыт (приглушённый).
- */
-export const LEVEL_NODE_COLORS = {
-    water: {
-        open: { face: 0x22b8e0, dark: 0x0d6f9c },
-        next: { face: 0xffb230, dark: 0xd06a0c },
-        done: { face: 0xfff3da, dark: 0xd9b98a },
-        locked: { face: 0xc9bfae, dark: 0x9a8e7c }
-    },
-    lava: {
-        open: { face: 0xff7a2e, dark: 0xb8340f },
-        next: { face: 0xffd84a, dark: 0xd08a10 },
-        done: { face: 0xfff3da, dark: 0xd9b98a },
-        locked: { face: 0x8e6178, dark: 0x5a3149 }
-    }
-} as const;
-
-export type LevelNodeState = 'open' | 'next' | 'done' | 'locked';
-
-/**
  * Главное меню: тёплый персиково-кремовый фон (как обои водной комнаты), чтобы мятный мишка не терялся;
  * мята — только акцентом. За мишкой — мягкое пятно света и лучи, под ним — кремовый подиум.
  */

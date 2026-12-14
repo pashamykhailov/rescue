@@ -1,8 +1,9 @@
 import type { LevelData } from '../core/level';
 import { parseLevel } from '../core/level';
+import { generateLevel } from '../core/levelGen';
 
-// Все уровни подхватываются автоматически: каждый *.json в src/levels/ — один уровень.
-// Чтобы добавить уровень, достаточно положить туда новый файл; порядок задаётся полем id.
+// Ручные уровни подхватываются автоматически: каждый *.json в src/levels/ — один уровень (порядок — по полю id).
+// Уровни бесконечные: всё, чего нет в JSON, создаёт generateLevel (src/core/levelGen.ts).
 const modules = import.meta.glob('../levels/*.json', { eager: true, import: 'default' });
 
 function buildRegistry (): LevelData[]
@@ -23,15 +24,21 @@ function buildRegistry (): LevelData[]
     return levels.sort((a, b) => a.id - b.id);
 }
 
+/** Ручные уровни из JSON (только они; остальные генерируются). */
 export const LEVELS: readonly LevelData[] = buildRegistry();
 
-export function getLevel (id: number): LevelData | undefined
+const byId = new Map(LEVELS.map((l) => [ l.id, l ]));
+
+/** Уровень с любым номером ≥ 1: ручной из JSON или сгенерированный. */
+export function getLevel (id: number | undefined): LevelData
 {
-    return LEVELS.find((l) => l.id === id);
+    const n = Math.max(1, Math.floor(id ?? 1));
+
+    return byId.get(n) ?? generateLevel(n);
 }
 
-/** Следующий уровень по порядку id (id могут идти с пропусками). */
-export function getNextLevel (id: number): LevelData | undefined
+/** Следующий уровень — всегда есть (уровни бесконечные). */
+export function getNextLevel (id: number): LevelData
 {
-    return LEVELS.find((l) => l.id > id);
+    return getLevel(id + 1);
 }

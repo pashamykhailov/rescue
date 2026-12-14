@@ -1,10 +1,11 @@
 import type Phaser from 'phaser';
-import { HERO_ART, JELLY_KINDS, LEVEL_NODE_COLORS, MOTION, ROOM_THEMES, STYLE_COLORS } from '../../config/gameConfig';
+import { HERO_ART, JELLY_KINDS, MOTION, ROOM_THEMES, STYLE_COLORS } from '../../config/gameConfig';
 import type { HeroOutfit } from '../../core/level';
 import { DEFAULT_HERO_OUTFIT, MAX_COLORS } from '../../core/level';
 import { drawHero, drawHeroBlink, HERO_BLINK } from './heroArt';
 import * as P from './placeholders';
-import { heroTextureKey, hudTextureKeys, jellyTextureKeys, levelNodeTextureKeys, roomAlarmFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
+import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
+import { heroTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
 
 /**
  * Источник текстуры:
@@ -74,11 +75,10 @@ function hudEntries (): TextureEntry[]
     return out;
 }
 
-/** Меню, пауза, результат: слои кнопок-желе, узлы уровней по мирам, значки. */
+/** Меню, пауза, результат: слои кнопок-желе, значки. */
 function uiEntries (): TextureEntry[]
 {
     const J = P.JELLY.size;
-    const N = P.LEVEL_NODE.size;
     const out: TextureEntry[] = [
         canvas(TEX.uiLock, 52, 62, P.drawUiLock),
         canvas(TEX.uiCheck, 48, 48, P.drawUiCheck),
@@ -97,14 +97,30 @@ function uiEntries (): TextureEntry[]
         out.push(canvas(keys.face, J, J, (g) => P.drawJellyFace(g, c.face)));
     }
 
-    for (const [ world, states ] of Object.entries(LEVEL_NODE_COLORS))
+
+    return out;
+}
+
+/** Карта уровней: узлы по мирам (пройден с 0–3 звёздами, закрыт, текущий) и значки HUD карты. */
+function mapEntries (): TextureEntry[]
+{
+    const sm = MAP_NODE_TEX.small;
+    const cur = MAP_NODE_TEX.current;
+    const out: TextureEntry[] = [
+        canvas(TEX.mapStar, 48, 48, drawStarIcon),
+        canvas(TEX.mapArrow, 48, 48, drawArrowIcon),
+        canvas(TEX.mapFade, 8, 128, (g) => drawFadeStrip(g, 8, 128))
+    ];
+
+    for (const world of [ 'water', 'lava' ] as const)
     {
-        for (const [ state, c ] of Object.entries(states))
+        for (let stars = 0; stars <= 3; stars++)
         {
-            const keys = levelNodeTextureKeys(world, state);
-            out.push(canvas(keys.base, N, N, (g) => P.drawNodeBase(g, c.dark)));
-            out.push(canvas(keys.face, N, N, (g) => P.drawNodeFace(g, c.face)));
+            out.push(canvas(mapNodeTextureKey(world, 'done', stars), sm.width, sm.height, (g) => drawDoneNode(g, world, stars)));
         }
+
+        out.push(canvas(mapNodeTextureKey(world, 'locked'), sm.width, sm.height, (g) => drawLockedNode(g, world)));
+        out.push(canvas(mapNodeTextureKey(world, 'current'), cur.width, cur.height, (g) => drawCurrentNode(g, world)));
     }
 
     return out;
@@ -164,5 +180,7 @@ export const TEXTURE_MANIFEST: readonly TextureEntry[] = [
 
     ...hudEntries(),
 
-    ...uiEntries()
+    ...uiEntries(),
+
+    ...mapEntries()
 ];

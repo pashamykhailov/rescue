@@ -1,131 +1,259 @@
 import Phaser from 'phaser';
-import type { LevelNodeState } from '../../config/gameConfig';
-import { MENU_THEME, ROOM_THEMES, roomThemeFor, SAFE_AREA, STYLE_COLORS, UNLOCK_ALL_LEVELS } from '../../config/gameConfig';
+import { STYLE_COLORS, UNLOCK_ALL_LEVELS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
-import type { LevelData } from '../../core/level';
-import { DEFAULT_HERO_OUTFIT } from '../../core/level';
-import { LEVEL_NODE, SPOTLIGHT_SIZE } from '../assets/placeholders';
-import { levelNodeTextureKeys, TEX } from '../assets/textureKeys';
-import { LEVELS } from '../levelRegistry';
-import { audio, progress } from '../services';
-import { HeroView } from '../view/HeroView';
+import { TEX } from '../assets/textureKeys';
+import { getLevel } from '../levelRegistry';
+import { audio, haptics, progress } from '../services';
+import type { MapWorld } from '../view/map/layout';
+import { levelY, MAP_K, MAP_WIDTH, worldOfChapter } from '../view/map/layout';
+import { chapterLabel, MAT } from '../view/map/mapArt';
+import { MapView } from '../view/map/MapView';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
-import { CREAM_CSS, drawWorldBackground, fadeIn, FONT_HEAVY, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText, uiPressFeedback } from '../view/ui';
+import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, makeSettingsToggles, makeToyText, uiPressFeedback } from '../view/ui';
 import { SceneKeys } from './keys';
 
-/** Раскладка меню в координатах безопасной области 720×1280 (на вытянутых экранах верх и низ раздвигаются). */
-const M = {
-    titleY: 86,
-    titleGap: 94,
-    taglineY: 254,
-    /** Мишка (образ по умолчанию): ступни и масштаб. */
-    heroFeetY: 556,
-    heroScale: 0.62,
-    /** Центр пятна света и лучей за мишкой, их размер; подиум под ступнями. */
-    glowY: 436,
-    glowSize: 460,
-    raysRadius: 300,
-    raysCount: 14,
-    podiumW: 250,
-    podiumH: 42,
-    podiumThickness: 10,
-    /** Раз в сколько мс мишка радостно подпрыгивает. */
-    heroHopEveryMs: 2600,
-    panelW: 664,
-    panelH: 218,
-    panelY: [ 704, 948 ],
-    nodeSize: 100,
-    nodeStep: 122,
-    /** Цвет кольца-«пинга» вокруг следующего уровня: на светлых обоях воды — оранжевый, на тёмной лаве — золотой. */
-    pingColor: { water: 0xff7a1a, lava: 0xffe27a },
-    playY: 1158,
-    resetY: 1238,
-    /** Выключатели звука, музыки и вибрации: столбик справа от мишки. */
-    togglesX: 646,
-    togglesY: 420,
-    toggleSize: 62,
-    toggleGap: 88
+const K = MAP_K;
+
+/** Раскладка HUD карты (пиксели игры; макет map-a.html × MAP_K). */
+const HUD = {
+    /** Отступ от краёв карты и от «чёлки». */
+    side: 26,
+    top: 26,
+    /** Плашка звёзд и выключатели: высота лица, шаг выключателей. */
+    barH: 80,
+    toggleGap: 94,
+    /** Плашка главы под верхней строкой. */
+    chapterGap: 24,
+    chapterH: 60,
+    /** «Играть»: размер и отступ от низа. */
+    playW: 484,
+    playH: 128,
+    playBottom: 44,
+    /** «К текущему»: размер и высота над низом. */
+    toCurSize: 96,
+    toCurAbovePlay: 64,
+    /** Затемнения у краёв экрана: высота. */
+    topFadeH: 300,
+    bottomFadeH: 330,
+    /** Ниже/выше этой полосы (от краёв экрана) текущий узел считается ушедшим с экрана. */
+    offscreen: 150 * K,
+    /** Название игры и сброс под «Стартом» (от уровня 1 вниз). */
+    titleY: 340,
+    titleGap: 76,
+    resetY: 600
 } as const;
 
-/** Мир на карте уровней: вода (1–5) и лава (6–10) — по типу угрозы уровня. */
-type World = 'water' | 'lava';
+/** Цвета затемнений и плашки главы по миру. */
+const WORLD_HUD: Readonly<Record<MapWorld, { fade: number; fadeAlpha: number; chip: number; chipDark: number; dot: number }>> = {
+    water: { fade: 0xffd3a8, fadeAlpha: 1, chip: 0x0f4a50, chipDark: 0x08292d, dot: 0x46c8ea },
+    lava: { fade: 0x2e0d1f, fadeAlpha: 0.97, chip: 0x5a2140, chipDark: 0x2e0d1f, dot: 0xff8a3a }
+};
 
-/** Главное меню: название игрушечными буквами, мишка Лапикс, карта уровней по мирам, «Играть». */
+interface MenuData
+{
+    /** Прокрутка карты (при пересоздании сцены после смены размера экрана). */
+    readonly scroll?: number;
+}
+
+/**
+ * Стартовый экран — бесконечная карта уровней «Игровой коврик»: коврик-пазл, мятная дорожка, игрушки по краям,
+ * главы вода/лава. Сверху — звёзды, выключатели и плашка главы; снизу — «Играть» и «к текущему».
+ */
 export class Menu extends Phaser.Scene
 {
-    private hero: HeroView | null = null;
+    private map: MapView | null = null;
+    private current = 1;
+    private readonly stars = new Map<number, number>();
+    private shownChapter = -1;
+    private viewTop = 0;
+    private viewH = 1280;
+
+    // HUD.
+    private bg!: Phaser.GameObjects.Rectangle;
+    private topFade!: Phaser.GameObjects.Image;
+    private bottomFade!: Phaser.GameObjects.Image;
+    private chip!: Phaser.GameObjects.Graphics;
+    private chipTitle!: Phaser.GameObjects.Text;
+    private chipWorld!: Phaser.GameObjects.Text;
+    private chipY = 0;
+    private toCur!: JellyPill;
+    private toCurArrow!: Phaser.GameObjects.Image;
+    private toCurShown = false;
+    private toast!: Phaser.GameObjects.Container;
+    private toastText!: Phaser.GameObjects.Text;
+    private toastBg!: Phaser.GameObjects.Graphics;
+    private toastTween: Phaser.Tweens.TweenChain | Phaser.Tweens.Tween | null = null;
 
     constructor ()
     {
         super(SceneKeys.Menu);
     }
 
-    create (): void
+    create (data: MenuData = {}): void
     {
         fitCameraToSafeArea(this);
         fadeIn(this);
 
+        this.stars.clear();
+        this.shownChapter = -1;
+        this.toCurShown = false;
+        this.current = this.findCurrentLevel();
+
         const vis = visibleRect(this);
         const insets = safeInsets(this);
-        const cx = SAFE_AREA.width / 2;
+        this.viewTop = vis.y;
+        this.viewH = vis.height;
+        const level = getLevel(this.current);
 
-        // На вытянутых экранах заголовок поднимается, кнопки опускаются (середина — по центру),
-        // но не заходят под «чёлку» и полосу «домой».
-        const extraTop = Math.max(0, -vis.top);
-        const extraBottom = Math.max(0, vis.bottom - SAFE_AREA.height);
-        const topDy = Math.max(-extraTop * 0.45, vis.top + insets.top + 30 - (M.titleY - 56));
-        const bottomDy = Math.min(extraBottom * 0.45, vis.bottom - insets.bottom - 30 - (M.resetY + 20));
+        // Фон за картой (на широких экранах коврик уже экрана).
+        this.bg = this.add.rectangle(vis.centerX, vis.centerY, vis.width + 4, vis.height + 4, 0xffd3a8).setDepth(-20);
 
-        // Тёплый персиковый фон: мятный мишка на нём сразу виден (мята — только акцент).
-        drawWorldBackground(this, MENU_THEME, vis);
+        const map = new MapView(this, {
+            current: this.current,
+            outfit: level.hero,
+            starsOf: (n) => this.starsOf(n),
+            onTapLevel: (n) => this.onTapLevel(n)
+        });
+        this.map = map;
+        map.setViewport(vis.y, vis.height);
+        this.createMapFooter(map);
 
-        // ---------- название и мишка ----------
-        const t1 = makeToyText(this, cx, M.titleY + topDy, STRINGS.brand[0], { size: 106 });
-        const t2 = makeToyText(this, cx + 18, M.titleY + M.titleGap + topDy, STRINGS.brand[1], { size: 88 });
-        // Буквы чуть покачиваются, как игрушки на полке.
-        this.tweens.add({ targets: t1, angle: { from: -1.5, to: 1.5 }, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        this.tweens.add({ targets: t2, angle: { from: 1.2, to: -1.2 }, duration: 2100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-
-        makeJellyPill(this, cx, M.taglineY + topDy * 0.5, STRINGS.title, { kind: 'water', faceHeight: 58, fontSize: 30 })
-            .setDepth(2);
-
-        // Сцена для мишки: медленно вращающиеся лучи, мягкое пятно света и кремовый подиум.
-        this.createHeroStage(cx);
-        // Мишка дышит, моргает (HeroView) и время от времени подпрыгивает.
-        const hero = new HeroView(this, DEFAULT_HERO_OUTFIT, cx, M.heroFeetY, 1, M.heroScale);
-        this.hero = hero;
-        this.time.addEvent({ delay: M.heroHopEveryMs, loop: true, callback: () => hero.hop() });
-
-        makeSettingsToggles(this, M.togglesX, M.togglesY, {
-            size: M.toggleSize, gap: M.toggleGap, vertical: true, onKind: 'cream', offKind: 'muted'
-        }).setDepth(3);
-
-        // Спокойная музыка мира воды (зазвучит после первого касания — так требует браузер).
-        audio.music.play('water', 0);
-
-        // ---------- карта уровней: два мира ----------
-        const ids = LEVELS.map((l) => l.id);
-        const next = this.firstPlayableLevel(ids);
-        const worlds: World[] = [ 'water', 'lava' ];
-
-        worlds.forEach((world, wi) =>
+        if (data.scroll !== undefined)
         {
-            const levels = LEVELS.filter((l) => (roomThemeFor(l.threatType).id === world));
-            this.createWorld(world, levels, M.panelY[wi], ids, next);
+            map.setScroll(data.scroll);
+        }
+        else if (levelY(this.current) - map.layout.scrollBounds(vis.height).max > vis.height * 0.3)
+        {
+            // Начало карты: текущий узел и так хорошо виден у самого низа — показываем и название игры.
+            map.setScroll(map.layout.scrollBounds(vis.height).max);
+        }
+        else
+        {
+            map.jumpToLevel(this.current);
+        }
+
+        this.createHud(vis, insets.top, insets.bottom, level.hero);
+
+        // Музыка мира текущего уровня (зазвучит после первого касания — так требует браузер).
+        audio.music.play(map.worldOfLevel(this.current), 0);
+
+        // Смена размера экрана (поворот, окно браузера) — пересобрать экран на том же месте карты.
+        let resizeTimer: Phaser.Time.TimerEvent | null = null;
+        const onResize = () =>
+        {
+            resizeTimer?.remove();
+            resizeTimer = this.time.delayedCall(150, () => this.scene.restart({ scroll: this.map?.scrollPos }));
+        };
+        this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
+
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+        {
+            this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
+            this.map?.destroy();
+            this.map = null;
+            this.toastTween = null;
         });
 
-        // ---------- «Играть» и сброс ----------
-        makeJellyButton(this, cx, M.playY + bottomDy, next ? STRINGS.play : STRINGS.allDone, () =>
+        if (import.meta.env.DEV)
         {
-            this.startLevel((next ?? LEVELS[0]).id);
-        }, { kind: 'mint', minWidth: next ? 340 : 0, faceHeight: 96, fontSize: next ? 46 : 36, name: 'btn-play' });
+            Object.assign(window as unknown as Record<string, unknown>, { __map: { view: map, current: this.current, scene: this } });
+        }
 
-        const reset = makeHeavyText(this, cx, M.resetY + bottomDy, STRINGS.resetProgress, 26, STYLE_COLORS.inkCss)
-            .setAlpha(0.6)
+        this.updateHud();
+    }
+
+    override update (_time: number, delta: number): void
+    {
+        if (!this.map)
+        {
+            return;
+        }
+
+        this.map.update(delta);
+        this.updateHud();
+    }
+
+    // ---------- прогресс ----------
+
+    /** Текущий уровень — первый непройденный открытый (ProgressStore). */
+    private findCurrentLevel (): number
+    {
+        return Math.max(1, progress.currentLevel());
+    }
+
+    /** Звёзды уровня (0 — не пройден); считаются один раз. */
+    private starsOf (n: number): number
+    {
+        let s = this.stars.get(n);
+
+        if (s === undefined)
+        {
+            s = progress.isCompleted(n) ? Math.max(1, progress.starsOf(n, getLevel(n).timeLimitSec)) : 0;
+            this.stars.set(n, s);
+        }
+
+        return s;
+    }
+
+    /** Сумма звёзд по пройденным уровням (до самого дальнего пройденного — уровни могут быть пройдены вразнобой). */
+    private totalStars (): number
+    {
+        let total = 0;
+
+        for (let n = 1; n <= progress.maxCompleted(); n++)
+        {
+            total += this.starsOf(n);
+        }
+
+        return total;
+    }
+
+    private isUnlocked (n: number): boolean
+    {
+        return UNLOCK_ALL_LEVELS || progress.isCompleted(n) || progress.isUnlocked(n);
+    }
+
+    // ---------- действия ----------
+
+    private onTapLevel (n: number): void
+    {
+        if (this.isUnlocked(n))
+        {
+            uiPressFeedback();
+            this.startLevel(n);
+
+            return;
+        }
+
+        audio.sfx.invalid();
+        haptics.invalid();
+        this.map?.shakeNode(n);
+        this.showToast(STRINGS.map.locked(n));
+    }
+
+    private startLevel (levelId: number): void
+    {
+        this.input.enabled = false;
+        fadeTo(this, () => this.scene.start(SceneKeys.Level, { levelId }));
+    }
+
+    // ---------- низ карты: название и сброс прогресса ----------
+
+    private createMapFooter (map: MapView): void
+    {
+        const cx = MAP_WIDTH / 2;
+        const y1 = levelY(1);
+        const t1 = makeToyText(this, cx - 6, y1 + HUD.titleY, STRINGS.brand[0], { size: 74 });
+        const t2 = makeToyText(this, cx + 14, y1 + HUD.titleY + HUD.titleGap, STRINGS.brand[1], { size: 62 });
+        const tag = makeJellyPill(this, cx, y1 + HUD.titleY + HUD.titleGap * 2 + 4, STRINGS.title, {
+            kind: 'water', faceHeight: 46, fontSize: 24
+        });
+
+        const reset = makeHeavyText(this, cx, y1 + HUD.resetY, STRINGS.resetProgress, 22, STYLE_COLORS.inkCss)
+            .setAlpha(0.5)
             .setName('btn-reset')
             .setInteractive({ useHandCursor: true });
-        // Подчёркивание «ссылки».
-        this.add.rectangle(cx, M.resetY + bottomDy + 19, reset.width, 3, STYLE_COLORS.ink, 0.35);
+        const line = this.add.rectangle(cx, y1 + HUD.resetY + 16, reset.width, 2, STYLE_COLORS.ink, 0.3);
         reset.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, async () =>
         {
             uiPressFeedback();
@@ -133,212 +261,230 @@ export class Menu extends Phaser.Scene
             this.scene.restart();
         });
 
-        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+        map.overlay.add([ t1, t2, tag, reset, line ]);
+    }
+
+    // ---------- HUD ----------
+
+    private createHud (vis: Phaser.Geom.Rectangle, insetTop: number, insetBottom: number, outfit: keyof typeof STRINGS.outfit): void
+    {
+        const left = HUD.side;
+        const right = MAP_WIDTH - HUD.side;
+        const barY = vis.y + insetTop + HUD.top + HUD.barH / 2;
+
+        // Затемнения у краёв: карта мягко уходит под HUD.
+        this.topFade = this.add.image(vis.centerX, vis.y, TEX.mapFade).setOrigin(0.5, 0).setFlipY(true)
+            .setDisplaySize(vis.width + 4, insetTop + HUD.topFadeH).setDepth(5);
+        this.bottomFade = this.add.image(vis.centerX, vis.bottom, TEX.mapFade).setOrigin(0.5, 1)
+            .setDisplaySize(vis.width + 4, insetBottom + HUD.bottomFadeH).setDepth(5);
+
+        // Звёзды за все уровни.
+        const total = this.totalStars();
+        const pill = makeJellyPill(this, 0, barY, String(total), { kind: 'cream', faceHeight: HUD.barH, fontSize: 40, minWidth: 150 });
+        pill.setX(left + pill.pillWidth / 2).setDepth(10).setName('stars-total');
+        const star = this.add.image(-pill.pillWidth / 2 + 38, 0, TEX.mapStar).setScale(0.95);
+        pill.label.setX(18);
+        pill.add(star);
+
+        makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap, barY, {
+            size: HUD.barH, gap: HUD.toggleGap, onKind: 'cream', offKind: 'muted'
+        }).setDepth(10);
+
+        // Плашка главы (меняется при прокрутке).
+        this.chipY = barY + HUD.barH / 2 + 14 + HUD.chapterGap + HUD.chapterH / 2;
+        this.chip = this.add.graphics().setDepth(10);
+        this.chipTitle = this.add.text(left + 62, this.chipY, '', {
+            fontFamily: FONT_HEAVY, fontSize: '28px', fontStyle: '900', color: CREAM_CSS
+        }).setOrigin(0, 0.5).setDepth(10);
+        this.chipWorld = this.add.text(0, this.chipY + 1, '', {
+            fontFamily: FONT_FAMILY, fontSize: '25px', fontStyle: 'bold', color: CREAM_CSS
+        }).setOrigin(0, 0.5).setAlpha(0.8).setDepth(10);
+
+        // «Играть»: номер уровня и образ Лапикса.
+        const playY = vis.bottom - insetBottom - HUD.playBottom - HUD.playH / 2 - 14;
+        this.createPlayButton(MAP_WIDTH / 2, playY, STRINGS.map.playSub(this.current, STRINGS.outfit[outfit]));
+
+        // «К текущему»: появляется, когда текущий узел ушёл с экрана.
+        const toCurY = playY - HUD.playH / 2 - HUD.toCurAbovePlay - HUD.toCurSize / 2;
+        this.toCur = new JellyPill(this, right - HUD.toCurSize / 2, toCurY, '', {
+            kind: 'cream', width: HUD.toCurSize, faceHeight: HUD.toCurSize, name: 'btn-to-current'
+        }).setDepth(10);
+        this.toCurArrow = this.add.image(0, 0, TEX.mapArrow).setScale(1.05);
+        this.toCur.add(this.toCurArrow);
+        this.toCur.setVisible(false).setScale(0.6).setAlpha(0);
+        this.bindPress(this.toCur, [ this.toCurArrow ], () =>
         {
-            this.hero = null;
+            uiPressFeedback();
+            this.map?.glideToLevel(this.current);
         });
+
+        // Всплывающая подсказка («Уровень N пока закрыт»).
+        this.toastBg = this.add.graphics();
+        this.toastText = this.add.text(0, 0, '', { fontFamily: FONT_FAMILY, fontSize: '28px', fontStyle: 'bold', color: CREAM_CSS }).setOrigin(0.5);
+        this.toast = this.add.container(MAP_WIDTH / 2, this.chipY + 110, [ this.toastBg, this.toastText ]).setDepth(20).setAlpha(0);
     }
 
-    override update (_time: number, delta: number): void
+    private createPlayButton (x: number, y: number, sub: string): void
     {
-        this.hero?.update(delta);
+        const button = new JellyPill(this, x, y, STRINGS.play, {
+            kind: 'mint', width: HUD.playW, faceHeight: HUD.playH, fontSize: 60, name: 'btn-play'
+        }).setDepth(10);
+        button.label.setY(-14);
+        const subText = makeHeavyText(this, 0, 38, sub, 26, STYLE_COLORS.inkCss).setAlpha(0.85);
+        button.add(subText);
+        this.bindPress(button, [ subText ], () =>
+        {
+            uiPressFeedback();
+            this.startLevel(this.current);
+        }, -14);
     }
 
-    /** Лучи-«солнышко», пятно света и подиум за мишкой — чтобы он выделялся на фоне. */
-    private createHeroStage (cx: number): void
+    /** Кнопка-желе с дополнительными подписями: просадка лица вместе с ними, срабатывает на отпускание. */
+    private bindPress (button: JellyPill, extra: Phaser.GameObjects.Components.Transform[], onClick: () => void, labelY = 1): void
     {
-        // Лучи и свет — позади заголовка и плашки (фон на глубине -10).
-        const rays = this.add.graphics({ x: cx, y: M.glowY }).setDepth(-5);
-        rays.fillStyle(MENU_THEME.rays, MENU_THEME.raysAlpha);
-        const half = Math.PI / M.raysCount / 2;
-
-        for (let i = 0; i < M.raysCount; i++)
+        const rest = extra.map((o) => o.y);
+        const press = (on: boolean) =>
         {
-            const a = (i / M.raysCount) * Math.PI * 2;
-            rays.fillTriangle(0, 0,
-                Math.cos(a - half) * M.raysRadius, Math.sin(a - half) * M.raysRadius,
-                Math.cos(a + half) * M.raysRadius, Math.sin(a + half) * M.raysRadius);
-        }
-
-        this.tweens.add({ targets: rays, angle: 360, duration: 60000, repeat: -1 });
-
-        this.add.image(cx, M.glowY, TEX.uiSpotlight)
-            .setScale(M.glowSize / SPOTLIGHT_SIZE)
-            .setTint(MENU_THEME.spotlight)
-            .setAlpha(MENU_THEME.spotlightAlpha)
-            .setDepth(-5);
-
-        // Подиум: кремовая «шайба» с толщиной и тёмным контуром, как у кнопок-желе.
-        const w = M.podiumW;
-        const h = M.podiumH;
-        const th = M.podiumThickness;
-        const y = M.heroFeetY - 4;
-        const podium = this.add.graphics();
-        podium.fillStyle(STYLE_COLORS.ink, 0.14);
-        podium.fillEllipse(cx, y + th + 8, w + 16, h + 8);
-        podium.fillStyle(STYLE_COLORS.ink, 1);
-        podium.fillEllipse(cx, y + th, w + 8, h + 8);
-        podium.fillRect(cx - w / 2 - 4, y, w + 8, th);
-        podium.fillEllipse(cx, y, w + 8, h + 8);
-        podium.fillStyle(MENU_THEME.podiumDark, 1);
-        podium.fillEllipse(cx, y + th, w, h);
-        podium.fillRect(cx - w / 2, y, w, th);
-        podium.fillStyle(MENU_THEME.podium, 1);
-        podium.fillEllipse(cx, y, w, h);
-        // Мятный ободок по лицу подиума — акцент цвета игры.
-        podium.lineStyle(5, STYLE_COLORS.mint, 1);
-        podium.strokeEllipse(cx, y, w - 26, h - 14);
-    }
-
-    /** Первый открытый, но не пройденный уровень. */
-    private firstPlayableLevel (ids: number[]): LevelData | undefined
-    {
-        return LEVELS.find((l) => progress.isUnlocked(l.id, ids) && !progress.isCompleted(l.id));
-    }
-
-    /** Панель-коробка мира с тегом и узлами уровней на «тропинке». */
-    private createWorld (world: World, levels: LevelData[], y: number, ids: number[], next: LevelData | undefined): void
-    {
-        if (levels.length === 0)
-        {
-            return;
-        }
-
-        const cx = SAFE_AREA.width / 2;
-        const theme = ROOM_THEMES[world];
-        const panel = makeToyPanel(this, cx, y, M.panelW, M.panelH, theme);
-        const midY = (panel.innerTop + panel.innerBottom) / 2 + 12;
-        const count = levels.length;
-        const step = Math.min(M.nodeStep, (panel.innerRight - panel.innerLeft - M.nodeSize) / Math.max(1, count - 1));
-        const x0 = cx - step * (count - 1) / 2;
-        const nodeY = (i: number) => midY + (i % 2 ? -12 : 12);
-
-        // Тропинка между узлами: пунктир цвета гирлянды мира.
-        const path = this.add.graphics();
-        const dot = world === 'water' ? STYLE_COLORS.ink : 0xffd27a;
-        path.fillStyle(dot, world === 'water' ? 0.28 : 0.55);
-
-        for (let i = 0; i < count - 1; i++)
-        {
-            for (let k = 1; k < 5; k++)
-            {
-                const u = k / 5;
-                path.fillCircle(x0 + step * (i + u), nodeY(i) + (nodeY(i + 1) - nodeY(i)) * u, 4);
-            }
-        }
-
-        levels.forEach((level, i) => this.createLevelNode(level, world, x0 + step * i, nodeY(i), ids, level === next));
-
-        // Тег мира на верхней кромке коробки.
-        makeJellyPill(this, panel.innerLeft + 92, y - M.panelH / 2 + 4, STRINGS.world[world], {
-            kind: world === 'water' ? 'cream' : 'lava', faceHeight: 52, fontSize: 28, minWidth: 150
-        });
-    }
-
-    private createLevelNode (level: LevelData, world: World, x: number, y: number, ids: number[], isNext: boolean): void
-    {
-        const done = progress.isCompleted(level.id);
-        // Пройденный уровень всегда открыт (даже если прогресс по соседним сброшен вручную).
-        const unlocked = UNLOCK_ALL_LEVELS || done || progress.isUnlocked(level.id, ids);
-        const state: LevelNodeState = !unlocked ? 'locked' : done ? 'done' : isNext ? 'next' : 'open';
-        const keys = levelNodeTextureKeys(world, state);
-        const scale = M.nodeSize / LEVEL_NODE.size;
-        const th = LEVEL_NODE.thickness * scale;
-
-        const base = this.add.image(0, th, keys.base).setScale(scale);
-        const face = this.add.image(0, 0, keys.face).setScale(scale);
-        const parts: Phaser.GameObjects.GameObject[] = [ base, face ];
-
-        // Следующий уровень зовёт: тёплое пятно под узлом и расходящееся кольцо-«пинг».
-        if (state === 'next')
-        {
-            const glow = this.add.image(0, th / 2, TEX.uiSpotlight)
-                .setScale((M.nodeSize * 1.55) / SPOTLIGHT_SIZE)
-                .setTint(0xfff0a0);
-            // Кольцо текстуры fxRing — диаметр 80 из 96.
-            const ringScale = M.nodeSize / 80;
-            const ring = this.add.image(0, th / 2, TEX.fxRing)
-                .setScale(ringScale)
-                .setTint(M.pingColor[world]);
-            parts.unshift(glow, ring);
-            this.tweens.add({ targets: glow, alpha: { from: 1, to: 0.5 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-            this.tweens.add({ targets: ring, scale: { from: ringScale, to: ringScale * 1.55 }, alpha: { from: 0.95, to: 0 }, duration: 1300, repeat: -1, ease: 'Cubic.easeOut' });
-        }
-        const content: Phaser.GameObjects.Components.Transform[] = [ face ];
-
-        if (state === 'locked')
-        {
-            const lock = this.add.image(0, -2, TEX.uiLock).setScale(0.82).setAlpha(0.95);
-            parts.push(lock);
-            content.push(lock);
-        }
-        else
-        {
-            const num = this.add.text(0, 1, String(level.id), {
-                fontFamily: FONT_HEAVY,
-                fontSize: '50px',
-                fontStyle: '900',
-                // Пройденный — тёмная цифра на кремовом, остальные — кремовая цифра в тёмном контуре.
-                color: done ? STYLE_COLORS.inkCss : CREAM_CSS,
-                stroke: done ? CREAM_CSS : STYLE_COLORS.inkCss,
-                strokeThickness: done ? 0 : 9
-            }).setOrigin(0.5);
-            parts.push(num);
-            content.push(num);
-        }
-
-        if (done)
-        {
-            const check = this.add.image(34, -34, TEX.uiCheck).setScale(0.82);
-            parts.push(check);
-            content.push(check);
-        }
-
-        const node = this.add.container(x, y, parts).setName(`level-node-${level.id}`);
-        node.setSize(M.nodeSize, M.nodeSize + th);
-
-        // Следующий уровень зовёт: узел подпрыгивает.
-        if (state === 'next')
-        {
-            this.tweens.add({ targets: node, y: y - 8, scaleX: 1.04, scaleY: 1.04, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        }
-
-        if (!unlocked)
-        {
-            return;
-        }
-
-        // Нажатие = просадка лица на толщину (без твинов).
-        const rest = content.map((o) => o.y);
-        const press = (on: boolean) => content.forEach((o, i) => o.setY(rest[i] + (on ? th * 0.8 : 0)));
-
+            button.press(on ? 1 : 0);
+            button.label.setY(labelY + (on ? button.thickness * 0.8 : 0));
+            extra.forEach((o, i) => o.setY(rest[i] + (on ? button.thickness * 0.8 : 0)));
+        };
         let down = false;
-        node.setInteractive({ useHandCursor: true });
-        node.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () =>
+
+        button.setInteractive({
+            hitArea: new Phaser.Geom.Rectangle(0, button.thickness / 2, button.pillWidth, button.faceHeight + button.thickness),
+            hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+            useHandCursor: true
+        });
+        button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () =>
         {
             down = true;
             press(true);
-            uiPressFeedback();
         });
-        node.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () =>
+        button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () =>
         {
             down = false;
             press(false);
         });
-        node.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () =>
+        button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () =>
         {
             press(false);
 
             if (down)
             {
                 down = false;
-                this.startLevel(level.id);
+                onClick();
             }
         });
     }
 
-    private startLevel (levelId: number): void
+    /** Плашка главы, затемнения и фон — по главе посередине экрана; «к текущему» — по месту текущего узла. */
+    private updateHud (): void
     {
-        fadeTo(this, () => this.scene.start(SceneKeys.Level, { levelId }));
+        const map = this.map;
+
+        if (!map)
+        {
+            return;
+        }
+
+        const ch = map.chapterAtView(0.55);
+
+        if (ch !== this.shownChapter)
+        {
+            this.shownChapter = ch;
+            this.drawChip(ch);
+        }
+
+        // Верхнее затемнение — по главе у верха экрана, нижнее — у низа.
+        const topWorld = worldOfChapter(map.chapterAtView(0.1));
+        const bottomWorld = worldOfChapter(map.chapterAtView(0.9));
+        this.tintFade(this.topFade, topWorld, 0.85);
+        this.tintFade(this.bottomFade, bottomWorld, 1);
+        const bgColor = Phaser.Display.Color.HexStringToColor(MAT[worldOfChapter(ch)].a).color;
+
+        if (this.bg.fillColor !== bgColor)
+        {
+            this.bg.setFillStyle(bgColor);
+        }
+
+        const cy = map.screenY(levelY(this.current)) - this.viewTop;
+        const off = cy < HUD.offscreen || cy > this.viewH - HUD.offscreen * 1.6;
+
+        if (off !== this.toCurShown)
+        {
+            this.toCurShown = off;
+            this.tweens.killTweensOf(this.toCur);
+
+            if (off)
+            {
+                this.toCur.setVisible(true);
+            }
+
+            this.tweens.add({
+                targets: this.toCur,
+                alpha: off ? 1 : 0,
+                scale: off ? 1 : 0.6,
+                duration: 200,
+                ease: off ? 'Back.easeOut' : 'Quad.easeIn',
+                onComplete: () => this.toCur.setVisible(off)
+            });
+        }
+
+        this.toCurArrow.setAngle(cy > this.viewH / 2 ? 180 : 0);
+    }
+
+    private tintFade (img: Phaser.GameObjects.Image, world: MapWorld, alpha: number): void
+    {
+        const c = WORLD_HUD[world];
+
+        if (img.tintTopLeft !== c.fade)
+        {
+            img.setTint(c.fade);
+        }
+
+        img.setAlpha(alpha * c.fadeAlpha);
+    }
+
+    private drawChip (ch: number): void
+    {
+        const info = chapterLabel(ch);
+        const c = WORLD_HUD[info.lava ? 'lava' : 'water'];
+        this.chipTitle.setText(info.title);
+        this.chipWorld.setText(info.world).setX(this.chipTitle.x + this.chipTitle.width + 14);
+        const x = HUD.side;
+        const w = this.chipWorld.x + this.chipWorld.width + 24 - x;
+        const h = HUD.chapterH;
+        const y = this.chipY - h / 2;
+        const g = this.chip;
+        g.clear();
+        g.fillStyle(c.chipDark, 1);
+        g.fillRoundedRect(x, y + 7, w, h, 22);
+        g.fillStyle(c.chip, 1);
+        g.fillRoundedRect(x, y, w, h, 22);
+        g.fillStyle(0xffffff, 0.18);
+        g.fillCircle(x + 32, this.chipY, 17);
+        g.fillStyle(c.dot, 1);
+        g.fillCircle(x + 32, this.chipY, 12);
+    }
+
+    private showToast (message: string): void
+    {
+        this.toastText.setText(message);
+        const w = this.toastText.width + 56;
+        const h = 64;
+        this.toastBg.clear();
+        this.toastBg.fillStyle(STYLE_COLORS.ink, 0.94);
+        this.toastBg.fillRoundedRect(-w / 2, -h / 2, w, h, 24);
+        this.toastTween?.stop();
+        this.toast.setAlpha(0).setY(this.chipY + 96);
+        this.toastTween = this.tweens.chain({
+            targets: this.toast,
+            tweens: [
+                { alpha: 1, y: this.chipY + 110, duration: 200, ease: 'Quad.easeOut' },
+                { alpha: 0, duration: 250, delay: 1300 }
+            ]
+        });
     }
 }
+

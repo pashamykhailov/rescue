@@ -3,7 +3,7 @@ import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, ST
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, LevelData, Pos } from '../../core';
 import { Board, colorIndexOf, ThreatMeter } from '../../core';
-import { getLevel, LEVELS } from '../levelRegistry';
+import { getLevel } from '../levelRegistry';
 import { cascadeEscalation } from '../audio/tuning';
 import { audio, haptics, progress } from '../services';
 import { BoardInput } from '../view/BoardInput';
@@ -56,7 +56,7 @@ export class Level extends Phaser.Scene
 
     init (data: LevelSceneData): void
     {
-        this.level = getLevel(data?.levelId) ?? LEVELS[0];
+        this.level = getLevel(data?.levelId);
         this.targetColor = colorIndexOf(this.level.targetColor);
         this.state = 'playing';
         this.lossReason = undefined;
