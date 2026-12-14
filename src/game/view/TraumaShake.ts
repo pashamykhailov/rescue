@@ -41,7 +41,10 @@ export class TraumaShake
         scene.events.on(Phaser.Scenes.Events.UPDATE, this.update, this);
         scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
         {
-            this.stop();
+            // Камеру не трогаем: при закрытии сцены Phaser убирает камеры раньше этого обработчика
+            // (обращение к ней роняло выход из уровня). Новая сцена всё равно ставит камеру заново.
+            this.trauma = 0;
+            this.applied = { x: 0, y: 0 };
             byScene.delete(scene);
             scene.events.off(Phaser.Scenes.Events.UPDATE, this.update, this);
         });
@@ -103,7 +106,16 @@ export class TraumaShake
 
     private apply (x: number, y: number): void
     {
-        const cam = this.scene.cameras.main;
+        const cam = this.scene.cameras?.main;
+
+        // Сцена закрывается — камеры уже нет, сдвигать нечего.
+        if (!cam)
+        {
+            this.applied = { x: 0, y: 0 };
+
+            return;
+        }
+
         cam.scrollX += x - this.applied.x;
         cam.scrollY += y - this.applied.y;
         this.applied = { x, y };

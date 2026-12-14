@@ -1,0 +1,250 @@
+// Дымовая проверка переходов между экранами: `npm run smoke`.
+// Сам запускает дев-сервер (порт 5199), открывает игру в системном Chrome «как iPhone» (390×844, плотность ×3)
+// и проходит все выходы из уровня, нажимая настоящие кнопки. Любая ошибка в браузере или зависший переход —
+// проверка падает (код выхода 1). Запускать после КАЖДОЙ правки, а не только «самописной» (CLAUDE.md).
+// Chrome ищется по стандартному пути Windows; другой путь — переменная CHROME_PATH.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+
+const PORT = 5199;
+const URL = `http://localhost:${PORT}/`;
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+
+const failures = [];
+const errors = [];
+
+function startServer ()
+{
+    const server = spawn('npx', [ 'vite', '--config', 'vite/config.dev.mjs', '--port', String(PORT), '--strictPort' ], { shell: true, stdio: 'pipe' });
+
+    return new Promise((resolve, reject) =>
+    {
+        const timer = setTimeout(() => reject(new Error('дев-сервер не запустился за 60 с')), 60000);
+        server.stdout.on('data', (d) =>
+        {
+            if (String(d).includes(`${PORT}`))
+            {
+                clearTimeout(timer);
+                resolve(server);
+            }
+        });
+        server.on('exit', (code) => reject(new Error(`дев-сервер завершился (код ${code})`)));
+    });
+}
+
+/** Закрыть дев-сервер (со всеми дочерними процессами) и дождаться этого — иначе порт останется занят. */
+function stopServer (server)
+{
+    return new Promise((resolve) =>
+    {
+        if (process.platform === 'win32')
+        {
+            spawn('taskkill', [ '/pid', String(server.pid), '/T', '/F' ], { shell: true, stdio: 'ignore' }).on('exit', () => resolve());
+        }
+        else
+        {
+            server.once('exit', () => resolve());
+            server.kill('SIGTERM');
+        }
+    });
+}
+
+async function main ()
+{
+    const server = await startServer();
+
+    try
+    {
+        await run();
+    }
+    finally
+    {
+        await stopServer(server);
+    }
+}
+
+async function run ()
+{
+    // На Windows — настоящая видеокарта: программное рисование при плотности ×3 даёт ~5 кадров/с,
+    // и победная анимация не успевает доиграть. Без видеокарты (Linux/CI) — программный WebGL.
+    const gpu = process.platform === 'win32' ? [ '--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist' ] : [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ];
+    const browser = await chromium.launch({ executablePath: CHROME, args: gpu });
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })).newPage();
+
+    page.on('pageerror', (e) => errors.push(`ошибка: ${e.message}`));
+    page.on('console', (m) =>
+    {
+        if (m.type() === 'error' && !/GL Driver|GPU stall|GL_INVALID|Automatic fallback/.test(m.text()))
+        {
+            errors.push(`console.error: ${m.text()}`);
+        }
+    });
+
+    const activeIs = (key, ms = 10000) => page.waitForFunction((k) => window.__game?.scene.isActive(k), key, { timeout: ms }).then(() => true, () => false);
+    const scenes = () => page.evaluate(() => window.__game.scene.getScenes(true).map((s) => s.scene.key).join(', ') || '(нет)');
+
+    /** Нажать кнопку по имени в активной сцене sceneKey — настоящим касанием по экрану. */
+    const tap = async (sceneKey, name) =>
+    {
+        const p = await page.evaluate(({ sceneKey, name }) =>
+        {
+            const s = window.__game.scene.getScene(sceneKey);
+            const all = [];
+            const walk = (list) => list.forEach((o) => { all.push(o); if (o.list) walk(o.list); });
+            walk(s.children.list);
+            const o = all.find((x) => x.name === name);
+
+            if (!o)
+            {
+                return null;
+            }
+
+            const m = o.getWorldTransformMatrix();
+            const cam = s.cameras.main;
+            const sc = s.scale.displayScale;
+            const r = s.game.canvas.getBoundingClientRect();
+            const z = window.__render.zoom();
+
+            return { x: r.left + (m.tx - cam.scrollX) * z / sc.x, y: r.top + (m.ty - cam.scrollY) * z / sc.y };
+        }, { sceneKey, name });
+
+        if (!p)
+        {
+            throw new Error(`кнопка ${name} не найдена в ${sceneKey}`);
+        }
+
+        await page.mouse.click(p.x, p.y);
+    };
+
+    const startLevel = async (id) =>
+    {
+        await page.evaluate((id) =>
+        {
+            const g = window.__game;
+            // Ссылка на прошлый уровень, иначе проверка «объявит победу» уже закрытому уровню.
+            window.__level = undefined;
+            g.scene.getScenes(true).forEach((x) => g.scene.stop(x.scene.key));
+            g.scene.start('Level', { levelId: id });
+        }, id);
+        await activeIs('Level');
+        // Ждём конца заставки: пока уровень не начался, победа/проигрыш не засчитываются.
+        await page.waitForFunction(() => window.__level?.debugInfo?.().state === 'playing' && !window.__level.debugInfo().busy, null, { timeout: 20000 });
+        await page.waitForTimeout(300);
+    };
+
+    const step = async (title, fn) =>
+    {
+        const before = errors.length;
+
+        try
+        {
+            const ok = await fn();
+
+            if (ok === false || errors.length > before)
+            {
+                failures.push(`${title}: ${ok === false ? `переход не случился (активны: ${await scenes()})` : errors.slice(before).join(' | ')}`);
+            }
+            else
+            {
+                console.log(`  ✓ ${title}`);
+            }
+        }
+        catch (e)
+        {
+            failures.push(`${title}: ${e.message}`);
+        }
+    };
+
+    await page.goto(URL);
+    await step('загрузка → карта уровней', () => activeIs('Menu', 60000));
+
+    await step('уровень: пауза → «Меню»', async () =>
+    {
+        await startLevel(12);
+        await page.evaluate(() => window.__level.setPaused(true));
+        await page.waitForTimeout(400);
+        await tap('Level', 'btn-menu');
+
+        return activeIs('Menu');
+    });
+
+    await step('уровень: тряска и сразу пауза → «Заново»', async () =>
+    {
+        await startLevel(5);
+        await page.evaluate(() => { window.__level.view.shake(450, 0.026, 0.012); window.__level.setPaused(true); });
+        await page.waitForTimeout(400);
+        await tap('Level', 'btn-restart');
+        await page.waitForTimeout(1500);
+
+        return page.evaluate(() => window.__game.scene.isActive('Level') && window.__level.level.id === 5);
+    });
+
+    await step('5 перезапусков подряд', async () =>
+    {
+        for (let i = 0; i < 5; i++)
+        {
+            await page.evaluate(() => window.__level.scene.restart({ levelId: 5 }));
+            await page.waitForTimeout(600);
+        }
+
+        return activeIs('Level');
+    });
+
+    await step('победа во время тряски → результат → «Меню»', async () =>
+    {
+        await startLevel(3);
+        await page.evaluate(() => { window.__level.view.shake(450, 0.026, 0.012); window.__level.finish('won'); });
+
+        if (!await activeIs('Result', 20000))
+        {
+            return false;
+        }
+
+        await page.waitForTimeout(2500);
+        await tap('Result', 'btn-menu');
+
+        return activeIs('Menu');
+    });
+
+    await step('проигрыш → результат → главная кнопка', async () =>
+    {
+        await startLevel(7);
+        await page.evaluate(() => window.__level.finish('lost'));
+
+        if (!await activeIs('Result', 20000))
+        {
+            return false;
+        }
+
+        await page.waitForTimeout(2000);
+        await tap('Result', 'btn-primary');
+
+        return activeIs('Level');
+    });
+
+    await step('уровень → карта напрямую', async () =>
+    {
+        await page.evaluate(() => window.__level.scene.start('Menu'));
+
+        return activeIs('Menu');
+    });
+
+    await browser.close();
+}
+
+main().then(() =>
+{
+    if (failures.length > 0)
+    {
+        console.error(`\nПРОВАЛ (${failures.length}):`);
+        failures.forEach((f) => console.error(`  ✗ ${f}`));
+        process.exit(1);
+    }
+
+    console.log('\nВсе переходы между экранами работают.');
+    process.exit(0);
+}, (e) =>
+{
+    console.error('Проверка не запустилась:', e.message);
+    process.exit(1);
+});
