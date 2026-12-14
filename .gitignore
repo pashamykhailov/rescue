@@ -25,3 +25,5 @@ dist-ssr
 
 # Скилы Claude (ставятся локально, см. CLAUDE.md)
 .claude/skills/
+
+.vercel

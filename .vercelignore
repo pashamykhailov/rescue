@@ -1,0 +1,8 @@
+# Не загружать на Vercel: скилы Claude, макеты, отчёты, локальные сборки
+.claude
+node_modules
+dist
+design-demos
+reports
+research_notes
+*.log
