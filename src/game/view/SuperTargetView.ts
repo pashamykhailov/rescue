@@ -4,6 +4,7 @@ import { STRINGS } from '../../config/strings';
 import type { Rect } from './BoardView';
 import { visibleRect } from './safeArea';
 import { FONT_HEAVY, makeText } from './ui';
+import { flashAlpha } from './comfortFx';
 
 /**
  * Режим выбора цвета супер-приёма и «большие» эффекты удара:
@@ -114,7 +115,7 @@ export class SuperTargetView
     playStrike (): void
     {
         this.scene.tweens.killTweensOf([ this.flash, this.title ]);
-        this.flash.setVisible(true).setAlpha(SUPER.flashAlpha);
+        this.flash.setVisible(true).setAlpha(flashAlpha(SUPER.flashAlpha));
         this.scene.tweens.add({ targets: this.flash, alpha: 0, duration: SUPER.flashMs, ease: 'Quad.easeOut', onComplete: () => this.flash.setVisible(false) });
 
         this.title.setVisible(true).setAlpha(1).setScale(0.3).setAngle(-4);

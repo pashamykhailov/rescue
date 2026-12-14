@@ -64,15 +64,6 @@ export function applyRenderZoom (cam: Phaser.Cameras.Scene2D.Camera): void
     cam.setOrigin(0, 0).setZoom(zoom);
 }
 
-/**
- * Сила тряски камеры с поправкой на приближение: Phaser считает смещение от ширины камеры
- * и ещё раз умножает на zoom, поэтому без поправки тряска выросла бы в zoom² раз.
- */
-export function shakeIntensity (value: number): number
-{
-    return value / (zoom * zoom);
-}
-
 /** Не мерить скорость кадров какое-то время (старт сцены, запекание текстур). */
 export function settleRenderGovernor (): void
 {

@@ -728,7 +728,7 @@ export class Level extends Phaser.Scene
         const resume = makeJellyButton(this, 0, top + 262, STRINGS.resume, () => this.setPaused(false), { kind: 'mint', width: 400, name: 'btn-resume' });
         const restart = makeJellyButton(this, 0, top + 386, STRINGS.restart, () => this.scene.restart({ levelId: this.level.id }), { kind: 'cream', width: 400, name: 'btn-restart' });
         const menu = makeJellyButton(this, 0, top + 510, STRINGS.menu, () => this.scene.start(SceneKeys.Menu), { kind: theme.id, width: 400, name: 'btn-menu' });
-        // Выключатели звуков, музыки и вибрации — срабатывают сразу.
+        // Выключатели звуков, музыки, вибрации, тряски и вспышек — срабатывают сразу.
         const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 112 });
         const box = this.add.container(cx, cy, [ panel.container, title, tag, resume, restart, menu, toggles ]);
 

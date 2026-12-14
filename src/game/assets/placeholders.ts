@@ -957,6 +957,49 @@ export function drawUiVibrate (ctx: Ctx): void
     }
 }
 
+/** Значок «тряска и вспышки»: звёздочка-удар (вспышка) и дуги по бокам (тряска). */
+export function drawUiEffects (ctx: Ctx): void
+{
+    const cx = 28;
+    const cy = 28;
+    ctx.fillStyle = css(STYLE_COLORS.ink);
+    ctx.beginPath();
+
+    for (let i = 0; i < 16; i++)
+    {
+        const a = -Math.PI / 2 + (i * Math.PI) / 8;
+        const r = i % 2 === 0 ? 20 : 9;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+
+        if (i === 0)
+        {
+            ctx.moveTo(x, y);
+        }
+        else
+        {
+            ctx.lineTo(x, y);
+        }
+    }
+
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = css(STYLE_COLORS.cream);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = css(STYLE_COLORS.ink);
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+
+    for (const side of [ -1, 1 ])
+    {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 25.5, side < 0 ? Math.PI * 0.8 : -Math.PI * 0.2, side < 0 ? Math.PI * 1.2 : Math.PI * 0.2);
+        ctx.stroke();
+    }
+}
+
 /** Перечёркивание «выключено»: коралловая черта в тёмном контуре. */
 export function drawUiSlash (ctx: Ctx): void
 {

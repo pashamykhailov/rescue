@@ -1,11 +1,13 @@
 import type { KeyValueStorage } from './KeyValueStorage';
 
-/** Настройки игрока: звуки, музыка, вибрация. */
+/** Настройки игрока: звуки, музыка, вибрация, тряска и вспышки. */
 export interface Settings
 {
     readonly sfx: boolean;
     readonly music: boolean;
     readonly vibration: boolean;
+    /** Тряска экрана и яркие вспышки. Выкл. — спокойный режим: без тряски, вспышки — мягким оттенком. */
+    readonly effects: boolean;
 }
 
 export type SettingKey = keyof Settings;
@@ -16,7 +18,7 @@ interface SettingsData extends Settings
 }
 
 /** По умолчанию всё включено. */
-export const DEFAULT_SETTINGS: Settings = { sfx: true, music: true, vibration: true };
+export const DEFAULT_SETTINGS: Settings = { sfx: true, music: true, vibration: true, effects: true };
 
 /**
  * Настройки хранятся так же, как прогресс (через KeyValueStorage, асинхронно).
@@ -100,7 +102,8 @@ function parseSettings (raw: string | null): Settings
         {
             const pick = (k: SettingKey): boolean => (typeof parsed[k] === 'boolean' ? parsed[k] as boolean : DEFAULT_SETTINGS[k]);
 
-            return { sfx: pick('sfx'), music: pick('music'), vibration: pick('vibration') };
+            // Новые пункты (effects) в старых сохранениях отсутствуют — берутся по умолчанию.
+            return { sfx: pick('sfx'), music: pick('music'), vibration: pick('vibration'), effects: pick('effects') };
         }
     }
     catch

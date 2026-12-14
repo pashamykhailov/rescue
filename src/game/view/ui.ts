@@ -6,6 +6,10 @@ import { jellyTextureKeys, roomFrameTextureKey, TEX } from '../assets/textureKey
 import type { SettingKey } from '../../storage/SettingsStore';
 import { audio, haptics, settings } from '../services';
 import { addHiResCanvas } from './renderScale';
+import { sceneShaker } from './TraumaShake';
+
+/** Пробная тряска при включении настройки «Тряска и вспышки». */
+const EFFECTS_PREVIEW_SHAKE = { duration: 320, x: 0.012, y: 0.008 } as const;
 
 // Только системные шрифты (внешних нет): Windows — Segoe UI, iOS/macOS — системный San Francisco
 // (system-ui / -apple-system), Android — Roboto. Жирность задаётся отдельно (bold / 900).
@@ -442,7 +446,8 @@ export function uiPressFeedback (): void
 const SETTING_ICONS: Readonly<Record<SettingKey, string>> = {
     sfx: TEX.uiSound,
     music: TEX.uiMusic,
-    vibration: TEX.uiVibrate
+    vibration: TEX.uiVibrate,
+    effects: TEX.uiEffects
 };
 
 export interface SettingToggleOptions
@@ -524,6 +529,12 @@ export function makeSettingToggle (
         // Сначала меняем настройку — включённый звук/вибрация сразу отзываются на это же нажатие.
         void settings.toggle(key);
         uiPressFeedback();
+
+        // Включили «тряску и вспышки» — экран легонько вздрагивает: видно, за что отвечает кнопка.
+        if (key === 'effects' && settings.values.effects)
+        {
+            sceneShaker(scene).add(EFFECTS_PREVIEW_SHAKE.duration, EFFECTS_PREVIEW_SHAKE.x, EFFECTS_PREVIEW_SHAKE.y);
+        }
     });
 
     // Настройку могли поменять в другом месте — значок следует за ней.
@@ -533,15 +544,16 @@ export function makeSettingToggle (
     return box;
 }
 
-/** Ряд (или столбик) из трёх выключателей: звуки, музыка, вибрация. Центр — в (x, y). */
+/** Ряд (или столбик) из четырёх выключателей: звуки, музыка, вибрация, тряска и вспышки. Центр — в (x, y). */
 export function makeSettingsToggles (scene: Phaser.Scene, x: number, y: number, options: SettingToggleOptions = {}): Phaser.GameObjects.Container
 {
     const size = options.size ?? 84;
     const gap = options.gap ?? size + 24;
-    const keys: SettingKey[] = [ 'sfx', 'music', 'vibration' ];
+    const keys: SettingKey[] = [ 'sfx', 'music', 'vibration', 'effects' ];
     const items = keys.map((k, i) =>
     {
-        const d = (i - 1) * gap;
+        // Ряд по центру x: (i − середина) · шаг.
+        const d = (i - (keys.length - 1) / 2) * gap;
 
         return makeSettingToggle(scene, options.vertical ? 0 : d, options.vertical ? d : 0, k, size, options.onKind, options.offKind);
     });

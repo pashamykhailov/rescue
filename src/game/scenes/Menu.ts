@@ -288,7 +288,8 @@ export class Menu extends Phaser.Scene
         pill.label.setX(18);
         pill.add(star);
 
-        makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap, barY, {
+        // Четыре выключателя (звук, музыка, вибрация, тряска и вспышки), правый — у края.
+        makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap * 1.5, barY, {
             size: HUD.barH, gap: HUD.toggleGap, onKind: 'cream', offKind: 'muted'
         }).setDepth(10);
 

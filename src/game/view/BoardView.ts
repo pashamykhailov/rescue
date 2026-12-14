@@ -8,7 +8,9 @@ import { TEX, tileTextureKey } from '../assets/textureKeys';
 import { cascadeEscalation } from '../audio/tuning';
 import { progressAsync, tweenAsync, waitAsync } from './async';
 import { ObjectPool } from './ObjectPool';
-import { shakeIntensity } from './renderScale';
+import { flashAlpha, hitStopMs } from './comfortFx';
+import type { TraumaShake } from './TraumaShake';
+import { sceneShaker } from './TraumaShake';
 
 type Image = Phaser.GameObjects.Image;
 
@@ -114,7 +116,8 @@ export class BoardView
     /** Вспышка лотка (луч линии, бомба). */
     private readonly trayFlash: Phaser.GameObjects.Graphics;
     /** Затухание тряски камеры: базовая сила по x / y. */
-    private readonly shakeBase = new Phaser.Math.Vector2();
+    /** Плавная тряска по «травме» (game-feel) вместо дребезжащей cam.shake. */
+    private readonly shaker: TraumaShake;
     /** Режим выбора цвета супер-приёма: фишки покачиваются и светятся; выделенный цвет — ярче. */
     private targeting = false;
     private targetClock = 0;
@@ -185,6 +188,8 @@ export class BoardView
 
         this.gloss = scene.add.image(0, 0, TEX.fxGloss, '0').setDepth(DEPTH.tiles + 0.6).setVisible(false);
         this.boltG = scene.add.graphics().setDepth(DEPTH.overlay - 3);
+
+        this.shaker = sceneShaker(scene);
 
         // Вспышка лотка: белая плашка по размеру поля, обычно прозрачная.
         const b = this.bounds;
@@ -384,6 +389,8 @@ export class BoardView
     /** Пауза: частицы замирают (твины и таймеры останавливает сцена, кадровые анимации — Level.update). */
     setPaused (paused: boolean): void
     {
+        this.shaker.setPaused(paused);
+
         if (paused)
         {
             this.burst.pause();
@@ -1131,23 +1138,16 @@ export class BoardView
     /** Затухающая тряска камеры: сила убывает квадратично к концу. */
     private shake (duration: number, x: number, y: number): void
     {
-        const cam = this.scene.cameras.main;
-        // Поправка на приближение камеры (renderScale.ts), иначе на телефонах тряска сильнее задуманной.
-        this.shakeBase.set(shakeIntensity(x), shakeIntensity(y));
-        cam.shake(duration, this.shakeBase.clone(), true, this.onShakeUpdate, this);
-    }
-
-    private onShakeUpdate (cam: Phaser.Cameras.Scene2D.Camera, progress: number): void
-    {
-        const d = (1 - progress) * (1 - progress);
-        cam.shakeEffect.intensity.set(this.shakeBase.x * d, this.shakeBase.y * d);
+        // Спокойный режим (настройка «Тряска и вспышки» выкл.) TraumaShake пропускает сам.
+        this.shaker.add(duration, x, y);
     }
 
     /** Вспышка лотка: белая плашка мигает и гаснет. */
     private flashTray (alpha: number, duration: number): void
     {
         this.scene.tweens.killTweensOf(this.trayFlash);
-        this.trayFlash.setAlpha(alpha);
+        // Не чаще 3 ярких вспышек в секунду; в спокойном режиме — мягкий оттенок (comfortFx.ts).
+        this.trayFlash.setAlpha(flashAlpha(alpha));
         this.scene.tweens.add({ targets: this.trayFlash, alpha: 0, duration, ease: 'Quad.easeOut' });
     }
 
@@ -1173,8 +1173,17 @@ export class BoardView
         }
 
         const bs = this.baseScale;
+        // Сила по событию (FEEL_TIERS): бомба или комбо из нескольких спецфишек — сильный удар, линия — средний.
+        const large = step.activated.length > 1 || step.activated.some((act) => act.tile.special === 'colorBomb');
+        // Стоп-кадры подряд (длинный каскад со спецфишками) затухают, чтобы игра не «подвисала».
+        const ms = hitStopMs(large ? FEEL.hitStopLargeMs : FEEL.hitStopMs);
 
-        await progressAsync(this.scene, FEEL.hitStopMs, (k) =>
+        if (ms <= 0)
+        {
+            return;
+        }
+
+        await progressAsync(this.scene, ms, (k) =>
         {
             for (const s of sprites)
             {

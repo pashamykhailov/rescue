@@ -52,6 +52,8 @@ export const TEX = {
     uiSound: 'ui-sound',
     uiMusic: 'ui-music',
     uiVibrate: 'ui-vibrate',
+    /** Значок «тряска и вспышки»: звёздочка-удар с волнами. */
+    uiEffects: 'ui-effects',
     uiSlash: 'ui-slash',
     /** Мягкое белое пятно света (за мишкой в меню), красится tint-ом. */
     uiSpotlight: 'ui-spotlight',

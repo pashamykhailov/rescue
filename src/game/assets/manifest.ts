@@ -91,6 +91,7 @@ function uiEntries (): TextureEntry[]
         canvas(TEX.uiSound, P.SETTING_ICON, P.SETTING_ICON, P.drawUiSound),
         canvas(TEX.uiMusic, P.SETTING_ICON, P.SETTING_ICON, P.drawUiMusic),
         canvas(TEX.uiVibrate, P.SETTING_ICON, P.SETTING_ICON, P.drawUiVibrate),
+        canvas(TEX.uiEffects, P.SETTING_ICON, P.SETTING_ICON, P.drawUiEffects),
         canvas(TEX.uiSlash, P.SETTING_ICON, P.SETTING_ICON, P.drawUiSlash)
     ];
 

@@ -75,6 +75,28 @@ export const TIMING = {
  * «Сочность» (game feel): задержка падения по столбцам, нарастание каскада, микропауза перед спецфишкой,
  * ударная волна, замедление на победном ходе, «на волоске».
  */
+/**
+ * Уровни силы отклика (скил game-feel): чем важнее событие, тем сильнее тряска, дольше стоп-кадр
+ * и больше искр. Самое сильное — только редким событиям, иначе обычные ходы утомляют и прячут удары.
+ * - small — обычный сбор 3 камушков (бывает постоянно): без тряски и стоп-кадра, мало искр;
+ * - medium — линия (частая спецфишка): средняя тряска, короткий стоп-кадр;
+ * - large — бомба, комбо спецфишек, супер-приём: полная тряска, долгий стоп-кадр.
+ * shake — доля самой сильной тряски maxShake (доля ширины/высоты 720×1280), shakeMs — сколько гаснет.
+ */
+export const FEEL_TIERS = {
+    maxShake: { x: 0.028, y: 0.016 },
+    small: { shake: 0, shakeMs: 0, hitStopMs: 0, particlesPerTile: 4 },
+    medium: { shake: 0.5, shakeMs: 380, hitStopMs: 55 },
+    large: { shake: 1, shakeMs: 500, hitStopMs: 120 }
+} as const;
+
+/** Тряска уровня силы tier в формате { duration, x, y }. */
+const tierShake = (tier: { readonly shake: number; readonly shakeMs: number }) => ({
+    duration: tier.shakeMs,
+    x: FEEL_TIERS.maxShake.x * tier.shake,
+    y: FEEL_TIERS.maxShake.y * tier.shake
+});
+
 export const FEEL = {
     /** Задержка старта падения на каждый следующий столбец (мс) и её потолок — полное досыпание не затягивается. */
     columnStaggerMs: 24,
@@ -85,8 +107,9 @@ export const FEEL = {
     cascadePopBoost: 0.16,
     cascadeParticlesBoost: 6,
     cascadeFlashBoost: 0.25,
-    /** Микропауза (hit-stop) перед срабатыванием спецфишки, мс: поле замирает, спецфишка набухает. */
-    hitStopMs: 70,
+    /** Микропауза (hit-stop) перед срабатыванием спецфишки, мс: линия — средний уровень, бомба и комбо — сильный. */
+    hitStopMs: FEEL_TIERS.medium.hitStopMs,
+    hitStopLargeMs: FEEL_TIERS.large.hitStopMs,
     /** Ударная волна от спецфишки: радиус (в клетках), сдвиг соседей (доля клетки), время «туда» (мс; обратно — столько же). */
     shockRadius: 2.6,
     shockPush: 0.12,
@@ -108,6 +131,18 @@ export const FEEL = {
     stampFromScale: 2.4,
     stampSquash: 0.14,
     stampShake: { duration: 160, intensity: 0.006 }
+} as const;
+
+/**
+ * Комфорт эффектов (скил game-feel). Настройка «Тряска и вспышки» (settings.effects) и правила,
+ * которые действуют всегда: яркие вспышки — не чаще 3 в секунду (WCAG 2.3.1), стоп-кадры в серии затухают.
+ */
+export const COMFORT = {
+    flash: { windowMs: 1000, maxBright: 3, brightAlpha: 0.3, softAlpha: 0.15 },
+    /** Спокойный режим (эффекты выкл.): любая вспышка не ярче этого — просто мягкий оттенок. */
+    calmFlashAlpha: 0.12,
+    /** Стоп-кадры: удар в течение chainMs после прошлого — короче в decay раз; короче minMs — без замирания. */
+    hitStop: { chainMs: 450, decay: 0.5, minMs: 25 }
 } as const;
 
 /**
@@ -133,7 +168,7 @@ export const SUPER = {
     wiggleDeg: 5,
     wiggleRate: 0.011,
     /** Удар: пауза после выбора (хит-стоп), промежуток между молниями, жизнь одной молнии, изломы. */
-    hitStopMs: 110,
+    hitStopMs: FEEL_TIERS.large.hitStopMs,
     boltStaggerMs: 38,
     boltMs: 300,
     boltSegment: 34,
@@ -141,7 +176,7 @@ export const SUPER = {
     /** Вспышка экрана и тряска камеры при ударе. */
     flashAlpha: 0.42,
     flashMs: 360,
-    shake: { duration: 520, x: 0.028, y: 0.016 },
+    shake: tierShake(FEEL_TIERS.large),
     /** Надпись «СУПЕРХОД!»: сколько держится. */
     titleMs: 1100
 } as const;
@@ -154,14 +189,15 @@ export const INPUT = {
 
 /** Визуальные эффекты. */
 export const FX = {
-    particlesPerTile: 7,
+    /** Искр на исчезнувшую фишку (уровень small; на каскаде прибавляется cascadeParticlesBoost). */
+    particlesPerTile: FEEL_TIERS.small.particlesPerTile,
     particleReserve: 400,
     /**
-     * Тряска камеры при срабатывании спецфишек: длительность (мс) и сила по x / y (доля экрана).
-     * Сила затухает к концу (квадратично), как в макете dir-1: «луч + тряска ~0.4 с».
+     * Тряска камеры при срабатывании спецфишек — по уровням силы FEEL_TIERS (линия — средний, бомба — сильный).
+     * Плавная, гаснет квадратично (TraumaShake).
      */
-    shakeLine: { duration: 400, x: 0.02, y: 0.008 },
-    shakeBomb: { duration: 450, x: 0.026, y: 0.012 },
+    shakeLine: tierShake(FEEL_TIERS.medium),
+    shakeBomb: tierShake(FEEL_TIERS.large),
     /** Сколько лучей очистки линии держать в пуле (на луч — два: ореол и белая сердцевина). */
     beamPool: 12,
     /** Луч линии: рост от фишки к краям, общее время, вспышка лотка. */

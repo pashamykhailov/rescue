@@ -1,10 +1,45 @@
 {
   "skills": {
+    "appstore-review": {
+      "commit": "c470b35375e8831d6298dda8722a8503fed47409",
+      "computedHash": "27f43731154938885f78bd1f4d2741509607f91508432a3ca1e67e48956b3105",
+      "skillPath": "skills/appstore-review/SKILL.md",
+      "source": "devsemih/appstore-review-skill",
+      "sourceType": "github"
+    },
+    "capacitor-app-store": {
+      "commit": "425277d1cb93c3d1af7d8430bab84ebe958e0305",
+      "computedHash": "1bfcb6125179e11880c453bd9773ee9786ac49443c31506687f94f65b2f464b3",
+      "skillPath": "skills/capacitor-app-store/SKILL.md",
+      "source": "Cap-go/capgo-skills",
+      "sourceType": "github"
+    },
+    "game-feel": {
+      "commit": "badbc5682364339aa7976984c8348c8a754c2671",
+      "computedHash": "313577a7f9c68e466a0156f3c553d246625d0e031a6af8fc4e4be0312c8f639a",
+      "skillPath": "skills/disciplines/game-feel/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
     "phaser-core": {
       "commit": "badbc5682364339aa7976984c8348c8a754c2671",
       "computedHash": "354769846f70b82ab7ee5806613a921c9414693d71e0249c097706dd9d5b3ea3",
       "skillPath": "skills/web-engines/phaser-core/SKILL.md",
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "playstore-review": {
+      "commit": "c470b35375e8831d6298dda8722a8503fed47409",
+      "computedHash": "b7a317db2c1bfab983b99066a32e8daf3965b6b6e4f73a25e94d9d5815c89485",
+      "skillPath": "skills/playstore-review/SKILL.md",
+      "source": "devsemih/appstore-review-skill",
+      "sourceType": "github"
+    },
+    "revenuecat": {
+      "commit": "1a5b21fe6831b25cb2cc1545de7abd639f8c6fa3",
+      "computedHash": "e8f33463a4c39a0b6d3081081d96e050f8707c1e58c34e9fe8315a5524ac6829",
+      "skillPath": "revenuecat/skills/revenuecat/SKILL.md",
+      "source": "RevenueCat/ai-toolkit",
       "sourceType": "github"
     }
   },

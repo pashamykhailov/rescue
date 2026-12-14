@@ -9,7 +9,7 @@ describe('SettingsStore', () =>
         const store = new SettingsStore(new MemoryStorage());
         await store.load();
         expect(store.values).toEqual(DEFAULT_SETTINGS);
-        expect(store.values).toEqual({ sfx: true, music: true, vibration: true });
+        expect(store.values).toEqual({ sfx: true, music: true, vibration: true, effects: true });
     });
 
     it('сохраняет изменения с версией и читает их заново', async () =>
@@ -25,7 +25,7 @@ describe('SettingsStore', () =>
 
         const b = new SettingsStore(storage);
         await b.load();
-        expect(b.values).toEqual({ sfx: true, music: false, vibration: false });
+        expect(b.values).toEqual({ sfx: true, music: false, vibration: false, effects: true });
     });
 
     it('сообщает подписчикам сразу; отписка работает', async () =>
@@ -50,7 +50,7 @@ describe('SettingsStore', () =>
 
         await storage.set('minty.settings', JSON.stringify({ version: 1, sfx: 'yes', music: false }));
         await a.load();
-        expect(a.values).toEqual({ sfx: true, music: false, vibration: true });
+        expect(a.values).toEqual({ sfx: true, music: false, vibration: true, effects: true });
 
         await storage.set('minty.settings', JSON.stringify({ version: 7, sfx: false }));
         await a.load();
