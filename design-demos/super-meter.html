@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Суперход · шкала заряда · 3 направления</title>
+<!-- Макет шкалы суперхода. Три направления: A «Молния-трубка», B «Грозовая тучка», C «Лапка-батарейка».
+     Фон телефонов — настоящие снимки экрана уровня из игры (shots/ref/, сделаны на дев-сервере; на «-nohud»
+     спрятаны плашки «Уровень» и таймер — макет рисует их в компактном виде). Сама шкала и все эффекты — кодом (SVG),
+     без фильтров размытия: свечение — радиальные градиенты, как запечённая текстура в Phaser.
+     Параметры адреса: ?still=1 — без анимации; ?t=8.6 — все телефоны в один момент цикла (0–12 c);
+     ?only=a|b|c — одно направление; ?rm=1 — режим «меньше движения»; ?zones=1 — показать зоны нажатия. -->
+<style>
+:root{--ink:#0B2E33;--cream:#FFF3DA;--mint:#3BDDB0;--mintD:#1BA584;--sun:#FFE14D}
+*{box-sizing:border-box}
+html,body{margin:0;background:#13232A;color:var(--cream);font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+.top{padding:30px 44px 6px}
+.top h1{font:900 40px/1.05 'Segoe UI Black','Arial Black',sans-serif;margin:0}
+.top p{max-width:1180px;color:#CFE3DF;font-size:16px;line-height:1.5;margin:10px 0 0}
+.top .cycle{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.top .cycle span{background:#1C343B;border-radius:12px;padding:6px 12px;font:800 13px 'Segoe UI',sans-serif;color:#CFE3DF}
+.top .cycle span b{color:var(--sun)}
+section.dir,section.map,section.moves{margin:26px 44px 34px;padding:26px 28px 30px;border-radius:34px;background:#182C33}
+.head{display:flex;align-items:baseline;gap:16px;margin-bottom:18px}
+.head b.letter{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--sun);color:var(--ink);font:900 26px 'Segoe UI Black','Arial Black',sans-serif;box-shadow:0 5px 0 #C98A12;align-self:center;flex:none}
+.head h2{font:900 32px 'Segoe UI Black','Arial Black',sans-serif;margin:0;white-space:nowrap}
+.head span{color:#CFE3DF;font-size:16px;line-height:1.45;max-width:1100px}
+.row{display:flex;gap:26px;align-items:flex-start}
+.ph{display:flex;flex-direction:column;gap:12px;align-items:center;flex:none}
+.ph .cap{font:800 14px 'Segoe UI',sans-serif;color:#CFE3DF;text-align:center;max-width:390px}
+.phone{border-radius:46px;overflow:hidden;background:#000;flex:none;box-shadow:0 0 0 10px #0A1418,0 0 0 12px #2A3A40,0 30px 60px rgba(0,0,0,.5)}
+.phone.short{border-radius:14px}
+.phone svg{display:block}
+.meta{background:#10242A;border-radius:22px;padding:14px 18px;font-size:14px;line-height:1.45;color:#CFE3DF;width:400px;flex:none}
+.meta h3{margin:0 0 6px;font:900 13px 'Segoe UI Black','Arial Black',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--sun)}
+.meta ul{margin:0 0 12px;padding-left:18px}
+.meta li{margin:3px 0}
+.meta b{color:var(--cream)}
+.diff{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--cream);margin:2px 0 8px}
+.diff i{display:inline-block;width:14px;height:14px;border-radius:4px;background:#2A454C;margin-right:3px}
+.diff i.on{background:var(--sun)}
+.states{margin-top:22px}
+.states h3{margin:0 0 10px;font:900 13px 'Segoe UI Black','Arial Black',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#8FB2AD}
+.strip{display:flex;gap:12px;margin-bottom:14px}
+.frame{display:flex;flex-direction:column;gap:6px;align-items:center}
+.frame .lab{font:800 13px 'Segoe UI',sans-serif;color:#CFE3DF}
+.frame .lab b{color:var(--sun)}
+.frame svg{display:block;border-radius:16px;box-shadow:0 0 0 3px #0A1418}
+.map .row{gap:30px}
+.map .txt{font-size:15px;line-height:1.55;color:#CFE3DF;max-width:560px}
+.map .txt b{color:var(--cream)}
+.map table{border-collapse:collapse;font-size:14px;margin:8px 0 14px}
+.map td,.map th{padding:4px 10px;border-bottom:1px solid #24404A;text-align:left}
+.map th{color:#8FB2AD;font-weight:800}
+.leg{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.moves table{border-collapse:separate;border-spacing:0 8px;width:100%;font-size:15px;line-height:1.45;color:#CFE3DF}
+.moves td{background:#10242A;padding:12px 16px;vertical-align:top}
+.moves td:first-child{border-radius:16px 0 0 16px;width:250px}
+.moves td:last-child{border-radius:0 16px 16px 0}
+.moves td b{color:var(--cream)}
+.moves .name{font:900 17px 'Segoe UI Black','Arial Black',sans-serif;color:var(--sun)}
+.moves .pro{color:#8BF0C9}.moves .con{color:#FFB3A8}
+.moves tr.best td{background:#173E3A}
+.moves .tag{display:inline-block;background:var(--sun);color:var(--ink);font:900 11px 'Segoe UI Black',sans-serif;border-radius:8px;padding:2px 7px;margin-left:6px;vertical-align:2px}
+.box2{display:flex;gap:22px;margin-top:10px}
+.box2>div{flex:1;background:#0F3A3F;border-radius:24px;padding:18px 22px;font-size:15px;line-height:1.55;color:#CFE3DF}
+.box2 h3{margin:0 0 8px;font:900 20px 'Segoe UI Black','Arial Black',sans-serif;color:var(--cream)}
+.box2 b{color:var(--cream)}
+.box2 ul{margin:4px 0;padding-left:20px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<!-- общие градиенты (без фильтров: в Phaser это запечённые текстуры) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="g-elec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF6B8"/><stop offset=".3" stop-color="#FFFFFF"/><stop offset=".58" stop-color="#FFE14D"/><stop offset="1" stop-color="#F2A400"/></linearGradient>
+  <radialGradient id="g-glow"><stop offset="0" stop-color="#FFFBE0" stop-opacity="1"/><stop offset=".35" stop-color="#FFE14D" stop-opacity=".55"/><stop offset="1" stop-color="#FFC21A" stop-opacity="0"/></radialGradient>
+  <radialGradient id="g-orb"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".3" stop-color="#FFF6B8"/><stop offset=".6" stop-color="#FFE14D" stop-opacity=".6"/><stop offset="1" stop-color="#FFC21A" stop-opacity="0"/></radialGradient>
+  <linearGradient id="g-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1B0"/><stop offset=".55" stop-color="#FFD23A"/><stop offset="1" stop-color="#FFB915"/></linearGradient>
+  <linearGradient id="g-cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF3DA"/></linearGradient>
+  <linearGradient id="g-plum" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6B2A5E"/><stop offset="1" stop-color="#4A1D45"/></linearGradient>
+  <linearGradient id="g-mint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A8F3DC"/><stop offset=".5" stop-color="#3BDDB0"/><stop offset="1" stop-color="#22B98F"/></linearGradient>
+  <linearGradient id="g-cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBFAFF"/><stop offset="1" stop-color="#D6D0EE"/></linearGradient>
+  <linearGradient id="g-storm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9893C2"/><stop offset="1" stop-color="#5F5A8C"/></linearGradient>
+  <linearGradient id="g-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
+</defs></svg>
+
+<div class="top">
+  <h1>Шкала суперхода · 3 направления</h1>
+  <p>Шкала заряжается, когда собираешь плитки нужного цвета. Полная — искрит жёлто-белой молнией и просит «Жми!». Нажал — срабатывает суперход (какой именно — решим потом, варианты внизу), шкала пустеет. Фон телефонов — настоящие снимки экрана уровня из игры (19.5:9 с «чёлкой» iPhone и короткий 9:16), шкала и эффекты нарисованы кодом поверх. Все телефоны крутят один цикл 12 секунд:</p>
+  <div class="cycle"><span><b>0 с</b> пусто</span><span><b>1–4 с</b> собираем плитки → искры летят в шкалу</span><span><b>≈5.4 с</b> 40 %</span><span><b>≈6.9 с</b> почти полная</span><span><b>7.8 с</b> ПОЛНАЯ, «Жми!»</span><span><b>10 с</b> нажатие → суперход</span><span><b>11 с</b> снова пусто</span></div>
+</div>
+
+<!-- ================= Карта свободного места ================= -->
+<section class="map" id="map">
+  <div class="head"><b class="letter" style="background:var(--mint);box-shadow:0 5px 0 var(--mintD)">↔</b><h2>Где есть место</h2>
+    <span>Замерено в игре (дев-сервер): рамки плашек, цифры, колбы, плашки «60 %» и верх шапок всех 10 образов. Над мишкой места мало: на iPhone с «чёлкой» колпак волшебника доходит до 154 px, на 9:16 шапки почти упираются в строку HUD. Пунктиром показаны места для шкалы в трёх направлениях.</span></div>
+  <div class="row">
+    <div class="ph"><div class="phone" style="border-radius:30px"><svg id="map-tall" width="390" height="480" viewBox="0 0 390 480"></svg></div><div class="cap">19.5:9 · 390×844 · «чёлка» 47 px · уровень 7 (волшебник)</div></div>
+    <div class="ph"><div class="phone short" style="border-radius:20px"><svg id="map-short" width="360" height="300" viewBox="0 0 360 300"></svg></div><div class="cap">9:16 · 360×640 · уровень 7</div></div>
+    <div class="txt">
+      <table>
+        <tr><th></th><th>19.5:9, px экрана</th><th>9:16</th></tr>
+        <tr><td>Строка HUD</td><td>y 52–99</td><td>y 4–48</td></tr>
+        <tr><td>Рамка комнаты (верх)</td><td>y 112</td><td>за краем экрана</td></tr>
+        <tr><td>«Собирай»</td><td>x 21–149, y 129–171</td><td>x 19–138, y 55–93</td></tr>
+        <tr><td>Плашка «60 %» над колбой</td><td>x 326–378, y 161–189</td><td>x 301–349, y 55–80</td></tr>
+        <tr><td>Огромная цифра</td><td>x 20–257, y 255–352</td><td>x 18–237, y 116–205</td></tr>
+        <tr><td>Верх шапок: волшебник / космонавт / пират / остальные</td><td>154 / 170 / 182 / 195–199</td><td>42 / 57 / 68 / 76–80</td></tr>
+        <tr><td>Масштаб: 88 единиц игры (минимум для пальца)</td><td>48 px</td><td>44 px</td></tr>
+      </table>
+      <b>Вывод.</b> Безопасное место на <b>всех</b> экранах — только строка HUD: если плашку «Уровень 7» сжать до значка «УР. 7», между таймером и паузой освобождается окно ≈ 135 px. Там стоят A и C. Над головой мишки (B) тучка помещается только на высоких экранах, на 9:16 она «садится» в то же окно HUD.
+      <div style="margin-top:10px"><span class="leg" style="background:#FFB020"></span>A — трубка в HUD &nbsp; <span class="leg" style="background:#7FD3FF"></span>B — тучка над головой &nbsp; <span class="leg" style="background:#FF7FB6"></span>C — батарейка на месте плашки уровня</div>
+    </div>
+  </div>
+</section>
+
+<section class="dir" id="dir-a" data-dir="a">
+  <div class="head"><b class="letter">A</b><h2>Молния-трубка</h2>
+    <span>Стеклянная желейная трубка в строке HUD, между таймером и паузой. Внутри — жёлто-белая «электрическая жидкость» с ползущими искорками и делениями на 5 частей. На конце — круглая кнопка-молния: пока шкала не полная, она тёмная, полная — становится золотой желейной кнопкой. Плашка уровня сжата до «УР. 7».</span></div>
+  <div class="row"><div class="phones row"></div>
+    <div class="meta">
+      <h3>Где и какого размера</h3>
+      <ul><li>Одно место на всех экранах: окно HUD x 186–321 (19.5:9) / 165–297 (9:16). Не задевает шапки, цифру, колбу, «Собирай».</li>
+        <li>Зона нажатия — вся трубка с кнопкой: 135×60 px = <b>250×110</b> единиц игры (норма ≥ 88).</li>
+        <li>Молнии суперхода идут к полю по стенам комнаты (слева над цифрой, справа между мишкой и колбой) — мордочку не закрывают.</li></ul>
+      <h3>Полная шкала</h3>
+      <ul><li>Жидкость мерцает, внутри надпись <b>«ЖМИ!»</b>, по краю трубки бегут молнии, вылетают искры, кнопка пульсирует, лапка-подсказка «тыкает» в неё.</li></ul>
+      <h3>Перенос в Phaser 4</h3>
+      <div class="diff">Сложность <span><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+      <ul><li>Корпус, стекло и деления — одна запечённая текстура; заливка — картинка-градиент с <b>setCrop</b> по ширине.</li>
+        <li>Искорки и молнии по краю — Graphics, перерисовка ~12 раз в секунду (2–3 ломаные). Искры — эмиттер частиц, свечение — готовая текстура <b>fx-glow-dot</b>.</li>
+        <li>Кнопка — желейная кнопка из ui.ts. Размытия нет.</li></ul>
+      <h3>Меньше движения</h3>
+      <ul><li>Молнии не мерцают (одна неподвижная), нет вспышки экрана, кнопка не пульсирует — светится ровно, «ЖМИ!» остаётся.</li></ul>
+    </div>
+  </div>
+  <div class="states"></div>
+</section>
+
+<section class="dir" id="dir-b" data-dir="b">
+  <div class="head"><b class="letter">B</b><h2>Грозовая тучка</h2>
+    <span>Маленькая желейная тучка парит над головой мишки и наполняется светом слева направо. Пустая — спит («z»), заряжается — открывает глаза, полная — сияет, под ней мерцают молнии, на ней написано «ЖМИ!». Нажал — тучка хмурится, темнеет и бьёт молниями. На 9:16 над головой места нет, поэтому тучка «садится» в строку HUD.</span></div>
+  <div class="row"><div class="phones row"></div>
+    <div class="meta">
+      <h3>Где и какого размера</h3>
+      <ul><li>19.5:9: в комнате над головой, x 166–306, y 114–154 (справа от «Собирай»). Кончик колпака волшебника касается низа тучки — безопасно только потому, что это шапка, а не мордочка.</li>
+        <li>9:16: в окне HUD (как A). Получаются <b>два разных места</b> — игроку чуть сложнее привыкнуть.</li>
+        <li>Зона нажатия: 140×50 px = <b>258×92</b> единицы (едва проходит норму 88; на 9:16 — 132×52 px = 264×104).</li></ul>
+      <h3>Полная шкала</h3>
+      <ul><li>Тучка светится, качается чаще, под ней короткие молнии (вбок, не вниз на мишку), надпись «ЖМИ!», лапка-подсказка.</li></ul>
+      <h3>Перенос в Phaser 4</h3>
+      <div class="diff">Сложность <span><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span></div>
+      <ul><li>Две запечённые тучки (серая и светящаяся), светящаяся показывается через <b>setCrop</b> — дёшево. Тёмная «грозовая» — третья текстура.</li>
+        <li>Мордочки тучки — 4 маленькие картинки. Молнии под ней — Graphics.</li>
+        <li>Минус: своё место в комнате на высоких экранах и в HUD на 9:16 — нужна логика раскладки и проверка по всем образам.</li></ul>
+      <h3>Меньше движения</h3>
+      <ul><li>Тучка не качается, молнии под ней неподвижны, нет вспышки.</li></ul>
+    </div>
+  </div>
+  <div class="states"></div>
+</section>
+
+<section class="dir" id="dir-c" data-dir="c">
+  <div class="head"><b class="letter">C</b><h2>Лапка-батарейка</h2>
+    <span>Батарейка-капсула на месте плашки «Уровень» в HUD: слева мятная кнопка-лапка (наш знак, подушечка-сердечко), дальше 5 ячеек, которые зажигаются по одной. Полная — ячейки сливаются в одну сияющую полосу «ЖМИ!», по корпусу бегает молния, лапка золотая и «штампует». Нажал — ячейки разряжаются справа налево, и каждая выпускает свою молнию.</span></div>
+  <div class="row"><div class="phones row"></div>
+    <div class="meta">
+      <h3>Где и какого размера</h3>
+      <ul><li>Одно место на всех экранах: слева в HUD, x 13–176 (19.5:9) / 12–160 (9:16). Номер уровня уходит в меню паузы и заставку «Уровень 7» в начале.</li>
+        <li>Зона нажатия: 163×60 px = <b>300×110</b> единиц — самая крупная из трёх.</li>
+        <li>5 ячеек = 5 молний суперхода: видно, «сколько осталось», и это легко подогнать под правило заряда.</li></ul>
+      <h3>Полная шкала</h3>
+      <ul><li>Ячейки → одна полоса с «ЖМИ!», молнии по краю капсулы, искры, золотая лапка подпрыгивает, лапка-подсказка.</li></ul>
+      <h3>Перенос в Phaser 4</h3>
+      <div class="diff">Сложность <span><i class="on"></i><i></i><i></i><i></i><i></i></span></div>
+      <ul><li>Корпус — желейная плашка (как hud-pill), 5 ячеек — 5 картинок, у каждой setCrop по ширине. Лапка — уже есть paw() в heroArt.ts.</li>
+        <li>Молнии по капсуле — Graphics (2 ломаные вдоль контура). Свечение — fx-glow-dot. Место фиксированное — никакой новой раскладки.</li></ul>
+      <h3>Меньше движения</h3>
+      <ul><li>Лапка не прыгает, молния по краю одна и неподвижная, вспышки нет.</li></ul>
+    </div>
+  </div>
+  <div class="states"></div>
+</section>
+
+<section class="moves" id="moves">
+  <div class="head"><b class="letter" style="background:var(--mint);box-shadow:0 5px 0 var(--mintD)">⚡</b><h2>Каким может быть суперход</h2>
+    <span>Шкала и эффект нажатия от выбора не зависят — во всех макетах показано общее «молнии бьют в поле». Ниже — варианты на выбор.</span></div>
+  <table>
+    <tr class="best"><td><div class="name">1. Молния по цели <span class="tag">совет</span></div></td><td><b>Что делает:</b> 5 молний бьют в 5 плиток нужного цвета; они собираются (угроза падает как от 5 плиток, ≈ 15–17 %), сверху падают новые — часто начинается каскад.<br><span class="pro">+ Прямо про молнию и про цель уровня; яркий, мгновенный, всегда понятный; использует готовую логику сбора и каскадов.</span><br><span class="con">− Если нужных плиток на поле мало — бить в ближайшие другие (или сначала перекрасить). Сила зависит от reliefPerTile уровня.</span></td></tr>
+    <tr><td><div class="name">2. Разряд: −25 % угрозы</div></td><td><b>Что делает:</b> вода/лава сразу опускается на четверть (молния в насос / охладитель).<br><span class="pro">+ Проще всего понять и сделать; спасает из паники.</span><br><span class="con">− Поле не трогает — мало зрелища; легко «сломать» баланс (одно нажатие = много секунд игры).</span></td></tr>
+    <tr><td><div class="name">3. Стоп-время</div></td><td><b>Что делает:</b> на 8 секунд угроза не растёт (таймер и вода «замерли», всё в электрическом свечении).<br><span class="pro">+ Даёт спокойно собрать комбо; тактический выбор «когда нажать».</span><br><span class="con">− Эффект невидимый и пассивный, не «бах»; в казуальной игре его часто жмут не вовремя.</span></td></tr>
+    <tr><td><div class="name">4. Гром-крест</div></td><td><b>Что делает:</b> после нажатия игрок тапает плитку — молния выжигает её строку и столбец (как линия+линия).<br><span class="pro">+ Игрок выбирает сам; готовая анимация креста.</span><br><span class="con">− Лишний шаг (прицеливание) — медленнее и непонятнее на телефоне; можно промахнуться мимо цели.</span></td></tr>
+    <tr><td><div class="name">5. Заряженные плитки</div></td><td><b>Что делает:</b> 3 плитки нужного цвета становятся линиями-спецплитками.<br><span class="pro">+ Использует наши спецплитки и комбо; растит мастерство.</span><br><span class="con">− Награда не сразу — после нажатия «ничего не произошло», пока не сделаешь ход.</span></td></tr>
+  </table>
+  <div class="box2">
+    <div><h3>Правило заряда (совет)</h3>
+      <ul><li><b>+1</b> за каждую плитку нужного цвета (по тем же правилам, что понижают угрозу).</li>
+        <li><b>+2</b> за созданную спецплитку, <b>+1</b> за каждый шаг каскада, начиная со второго.</li>
+        <li>Полная шкала = <b>24 очка</b> (5 ячеек ≈ по 5 очков). На уровне 4 нужно собрать минимум ~8 целевых плиток, обычный игрок собирает ~30–40 → в среднем <b>1 суперход за уровень</b>, хороший игрок — 2.</li>
+        <li>Пока шкала полная, заряд не копится (стимул нажать), между уровнями не переносится. Число 24 подогнать ботом (симулятор уже есть): цель — медиана 1 раз, 80 % игроков успевают зарядить до конца.</li></ul></div>
+    <div><h3>Моя рекомендация</h3>
+      <b>C «Лапка-батарейка» + суперход «Молния по цели».</b> Батарейка — единственная, у которой одно место на всех экранах и никаких конфликтов с шапками (они меняются каждый уровень), самая крупная зона нажатия, проще всего перенести в Phaser, и в ней наша лапка. 5 ячеек = 5 молний — игрок сразу понимает, что получит. Из A стоит взять «жидкость» с искорками внутри ячеек, из B — милую реакцию (лапка «просыпается» и подмигивает, когда полная).
+      <br><br>Если хочется именно «над головой мишки» — B, но тогда на 9:16 она всё равно уходит в HUD, а для высоких колпаков (волшебник) придётся подвигать тучку под образ.</div>
+  </div>
+</section>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const RM = Q.get('rm') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FIXT = Q.has('t') ? +Q.get('t') : null;
+const STILL = Q.get('still') === '1' || FIXT !== null;
+const ONLY = Q.get('only');
+const ZONES = Q.get('zones') === '1';
+const HEAVY = `font-family="'Segoe UI Black','Arial Black',sans-serif" font-weight="900"`;
+const BOLD = `font-family="'Segoe UI',Tahoma,sans-serif" font-weight="800"`;
+const TAU = Math.PI * 2;
+const f1 = (v) => (+v).toFixed(1);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const easeOut = (k) => 1 - Math.pow(1 - k, 3);
+const easeBack = (k) => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function rng (seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- цвета миров (сняты пипеткой со снимков игры) ----------
+const WC = {
+  water: { face: '#0F4A50', top: '#447276', shade: '#08292D', ink: '#0B2E33', glass: '#06262A', light: false },
+  lava: { face: '#5A2140', top: '#7E526A', shade: '#2E0D1F', ink: '#2A0F22', glass: '#24091A', light: true }
+};
+
+// ---------- цикл ----------
+const LOOP = 12, POP = 0.14, FLY = 0.55, STAG = 0.07, T_TAP = 10.0;
+const STEPS = [ 0.14, 0.27, 0.40, 0.62, 0.86, 1 ];
+const EV_T = [ 1.0, 2.2, 3.4, 5.0, 6.0, 7.0 ];
+// посадки искр: каждая из 3 искр события добавляет треть шага
+const LANDINGS = [];
+{ let prev = 0; EV_T.forEach((t, i) => { for (let j = 0; j < 3; j++) { const to = prev + (STEPS[i] - prev) * (j + 1) / 3; LANDINGS.push({ time: t + POP + j * STAG + FLY, from: j ? prev + (STEPS[i] - prev) * j / 3 : prev, to, ev: i, j }); } prev = STEPS[i]; }); }
+const FULL_AT = LANDINGS[LANDINGS.length - 1].time + 0.05;
+
+function stateAt (t) {
+  const s = { t, c: 0, full: false, ft: 0, tap: -1, hit: 9, almost: false };
+  for (const L of LANDINGS) if (t >= L.time) { s.c = L.from + (L.to - L.from) * easeOut(clamp((t - L.time) / 0.2)); s.hit = t - L.time; }
+  if (t >= FULL_AT && t < T_TAP) { s.full = true; s.ft = t - FULL_AT; s.c = 1; }
+  if (t >= T_TAP) { s.tap = t - T_TAP; s.c = 1 - easeOut(clamp((s.tap - 0.15) / 0.8)); s.hit = 9; }
+  s.almost = !s.full && s.tap < 0 && s.c >= 0.8;
+  s.jf = RM ? 3 : Math.floor(t * 14);
+  return s;
+}
+
+// ---------- устройства и сцены (замеры из игры, px экрана) ----------
+const DEV = {
+  tall: { w: 390, h: 844, hud: [ 52, 99 ], cell: (c, r) => [ 45.5 + 50 * c, 414 + 50 * r ], tile: 44, gates: { L: [ [ 120, 108 ], [ 40, 300 ] ], R: [ [ 318, 118 ], [ 316, 300 ] ] }, mid: [ 195, 565 ], status: true },
+  short: { w: 360, h: 640, hud: [ 4, 48 ], cell: (c, r) => [ 42 + 46 * c, 258 + 46 * r ], tile: 40, gates: { L: [ [ 70, 100 ], [ 28, 190 ] ], R: [ [ 300, 96 ], [ 296, 200 ] ] }, mid: [ 180, 430 ], status: false }
+};
+const SCN = {
+  tw: { dev: 'tall', world: 'water', img: 'i14-l03', lvl: 3, cap: 'Вода · 19.5:9 · космонавт',
+    ev: [ [ [ 2, 0 ], [ 3, 0 ], [ 2, 1 ] ], [ [ 0, 3 ], [ 0, 4 ], [ 1, 2 ] ], [ [ 5, 0 ], [ 6, 0 ], [ 6, 2 ] ], [ [ 1, 5 ], [ 2, 5 ], [ 2, 4 ] ], [ [ 4, 5 ], [ 4, 6 ], [ 4, 2 ] ], [ [ 0, 6 ], [ 1, 6 ], [ 0, 7 ] ] ],
+    strikes: [ [ 0, 0 ], [ 1, 1 ], [ 5, 3 ], [ 6, 5 ], [ 6, 7 ] ] },
+  tl: { dev: 'tall', world: 'lava', img: 'i14-l07', lvl: 7, cap: 'Лава · 19.5:9 · волшебник (самая высокая шляпа)',
+    ev: [ [ [ 3, 1 ], [ 4, 1 ], [ 4, 0 ] ], [ [ 3, 3 ], [ 4, 3 ], [ 0, 3 ] ], [ [ 5, 5 ], [ 6, 5 ], [ 0, 6 ] ], [ [ 3, 1 ], [ 4, 1 ], [ 4, 0 ] ], [ [ 3, 3 ], [ 4, 3 ], [ 0, 3 ] ], [ [ 5, 5 ], [ 6, 5 ], [ 0, 6 ] ] ],
+    strikes: [ [ 0, 3 ], [ 0, 6 ], [ 4, 0 ], [ 3, 3 ], [ 6, 5 ] ] },
+  sl: { dev: 'short', world: 'lava', img: 's916-l07', lvl: 7, cap: 'Лава · 9:16 (360×640) · волшебник',
+    ev: [ [ [ 0, 2 ], [ 1, 2 ], [ 0, 3 ] ], [ [ 4, 7 ], [ 5, 7 ], [ 3, 5 ] ], [ [ 5, 0 ], [ 6, 1 ], [ 6, 2 ] ], [ [ 3, 2 ], [ 4, 4 ], [ 3, 5 ] ], [ [ 0, 2 ], [ 1, 2 ], [ 0, 3 ] ], [ [ 4, 7 ], [ 5, 7 ], [ 6, 2 ] ] ],
+    strikes: [ [ 1, 2 ], [ 0, 3 ], [ 5, 0 ], [ 6, 2 ], [ 4, 4 ] ] }
+};
+// где стоит шкала: slot = [x0, x1, y0, y1]
+const PLACE = {
+  a: { tall: { hud: 'compact', badge: [ 13, 70 ], timer: [ 77, 179 ], slot: [ 186, 321, 52, 99 ] }, short: { hud: 'compact', badge: [ 12, 58 ], timer: [ 64, 158 ], slot: [ 165, 297, 4, 48 ] } },
+  b: { tall: { hud: 'full', slot: [ 166, 306, 114, 154 ] }, short: { hud: 'compact', badge: [ 12, 58 ], timer: [ 64, 158 ], slot: [ 167, 297, 8, 48 ] } },
+  c: { tall: { hud: 'battery', timer: [ 183, 284 ], slot: [ 13, 176, 52, 99 ] }, short: { hud: 'battery', timer: [ 166, 259 ], slot: [ 12, 160, 4, 48 ] } }
+};
+
+// ---------- примитивы ----------
+const dPts = (P) => 'M' + P.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L');
+function zigPts (pts, amp, seg, r) {
+  const out = [ pts[0] ];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ ax, ay ] = pts[i], [ bx, by ] = pts[i + 1]; const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
+    const n = Math.max(1, Math.round(L / seg)), nx = -dy / L, ny = dx / L;
+    for (let k = 1; k <= n; k++) { const u = k / n; const o = (k === n) ? 0 : (r() * 2 - 1) * amp; out.push([ ax + dx * u + nx * o, ay + dy * u + ny * o ]); }
+  }
+  return out;
+}
+function boltSvg (P, w = 1, op = 1) {
+  const d = dPts(P);
+  return `<g opacity="${f1(op)}" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="#FFC21A" stroke-width="${f1(9 * w)}" opacity=".3"/><path d="${d}" stroke="#FFE14D" stroke-width="${f1(4.2 * w)}"/><path d="${d}" stroke="#FFFFFF" stroke-width="${f1(1.8 * w)}"/></g>`;
+}
+function star4 (cx, cy, r, fill, op = 1) {
+  const c = `${f1(cx)} ${f1(cy)}`;
+  return `<path d="M${f1(cx)} ${f1(cy - r)}Q${c} ${f1(cx + r)} ${f1(cy)}Q${c} ${f1(cx)} ${f1(cy + r)}Q${c} ${f1(cx - r)} ${f1(cy)}Q${c} ${f1(cx)} ${f1(cy - r)}Z" fill="${fill}" opacity="${f1(op)}"/>`;
+}
+function glow (cx, cy, r, op) { return op <= 0.01 ? '' : `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="url(#g-glow)" opacity="${f1(op)}"/>`; }
+function boltIcon (cx, cy, s, fill, stroke, sw = 0, op = 1) {
+  const P = [ [ 0.1, -0.5 ], [ -0.34, 0.08 ], [ -0.04, 0.08 ], [ -0.14, 0.5 ], [ 0.36, -0.12 ], [ 0.05, -0.12 ], [ 0.2, -0.5 ] ].map(([ x, y ]) => [ cx + x * s, cy + y * s ]);
+  return `<path d="${dPts(P)}Z" fill="${fill}" ${stroke ? `stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"` : ''} opacity="${f1(op)}"/>`;
+}
+function pill (x, y, w, h, r, face, shade, depth = 5, hl = 0.22) {
+  return `<rect x="${f1(x)}" y="${f1(y + depth)}" width="${f1(w)}" height="${f1(h)}" rx="${f1(r)}" fill="${shade}"/><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${f1(r)}" fill="${face}"/>` +
+    (hl ? `<rect x="${f1(x + r * 0.7)}" y="${f1(y + 3)}" width="${f1(w - r * 1.4)}" height="${f1(Math.min(7, h * 0.18))}" rx="3.5" fill="#fff" opacity="${hl}"/>` : '');
+}
+function capsulePts (x, y, w, h, r, step = 5) {
+  const pts = [];
+  const seg = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay); const n = Math.max(1, Math.round(L / step)); for (let k = 0; k < n; k++) pts.push([ ax + (bx - ax) * k / n, ay + (by - ay) * k / n ]); };
+  const arc = (cx, cy, a0, a1) => { const n = Math.max(2, Math.round(r * Math.abs(a1 - a0) / step)); for (let k = 0; k < n; k++) { const a = a0 + (a1 - a0) * k / n; pts.push([ cx + Math.cos(a) * r, cy + Math.sin(a) * r ]); } };
+  seg(x + r, y, x + w - r, y); arc(x + w - r, y + r, -Math.PI / 2, 0); seg(x + w, y + r, x + w, y + h - r); arc(x + w - r, y + h - r, 0, Math.PI / 2);
+  seg(x + w - r, y + h, x + r, y + h); arc(x + r, y + h - r, Math.PI / 2, Math.PI); seg(x, y + h - r, x, y + r); arc(x + r, y + r, Math.PI, Math.PI * 1.5);
+  return pts;
+}
+function crackle (per, n, len, amp, r, w = 0.55) {
+  let o = '';
+  for (let i = 0; i < n; i++) { const s = Math.floor(r() * per.length); const P = []; for (let k = 0; k < len; k++) { const p = per[(s + k) % per.length]; P.push([ p[0] + (r() * 2 - 1) * amp, p[1] + (r() * 2 - 1) * amp ]); } o += boltSvg(P, w); }
+  return o;
+}
+// искры: детерминированные частицы (одинаковые в анимации и на стоп-кадрах)
+function sparks (ft, n, seed, origin, life = 0.8) {
+  if (RM) return '';
+  let o = '';
+  for (let k = 0; k < n; k++) {
+    const ph = k * life / n, cyc = Math.floor((ft + ph) / life), age = (ft + ph) % life, r = rng(seed + k * 131 + cyc * 977);
+    const [ x, y, vx, vy ] = origin(r); const a = age / life;
+    o += star4(x + vx * age, y + vy * age + 50 * age * age, (2.6 + r() * 3) * (1 - a * 0.5), r() < 0.5 ? '#FFFFFF' : '#FFE14D', 1 - a);
+  }
+  return o;
+}
+// ЛАПКА Лапкинса (из paw-logo.html, вариант A): 4 пальчика + подушечка-сердечко, ширина ≈ 100
+function heartD (cx, cy, w, h) {
+  const p = [];
+  for (let i = 0; i < 40; i++) { const a = i / 40 * TAU, s = Math.sin(a); p.push([ cx + 16 * s * s * s * w / 32, cy + (-(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) - 2.5) * h / 29 ]); }
+  return dPts(p) + 'Z';
+}
+const TOES = [ [ -37, -8, 11, 13.5, -32 ], [ -14, -33, 11.5, 14, -10 ], [ 14, -33, 11.5, 14, 10 ], [ 37, -8, 11, 13.5, 32 ] ];
+function paw (x, y, s, rot = 0, toe = 'url(#g-cream)', toeD = '#D9BE90', pad = 'url(#g-plum)', padD = '#22091F', depth = 5) {
+  const H = heartD(0, 19, 58, 46);
+  const toes = (fill, dy = 0) => TOES.map(([ tx, ty, rx, ry, r ]) => `<ellipse cx="${tx}" cy="${ty + dy}" rx="${rx}" ry="${ry}" transform="rotate(${r} ${tx} ${ty + dy})" fill="${fill}"/>`).join('');
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(rot)}) scale(${s})">` + (depth ? toes(toeD, depth) + `<path d="${H}" fill="${padD}" transform="translate(0 ${depth})"/>` : '') +
+    toes(toe) + `<path d="${H}" fill="${pad}"/>` + TOES.map(([ tx, ty, , , r ]) => `<ellipse cx="${tx - 3}" cy="${ty - 6}" rx="4.5" ry="3" transform="rotate(${r} ${tx} ${ty})" fill="#fff" opacity=".7"/>`).join('') + '</g>';
+}
+
+// ---------- HUD: значок уровня и таймер (компактный вид) ----------
+function levelBadge (x0, x1, y0, y1, W, n) {
+  const C = WC[W], h = y1 - y0 - 5, w = x1 - x0, yc = y0 + h / 2;
+  return pill(x0, y0, w, h, 14, C.face, C.shade, 5, 0.18) +
+    `<text x="${f1(x0 + w * 0.36)}" y="${f1(yc + 4)}" text-anchor="middle" font-size="11" fill="#FFF3DA" opacity=".75" ${HEAVY}>УР.</text>` +
+    `<text x="${f1(x0 + w * 0.74)}" y="${f1(yc + 9)}" text-anchor="middle" font-size="26" fill="#FFF3DA" ${HEAVY}>${n}</text>`;
+}
+function timerPill (x0, x1, y0, y1, secs, ink) {
+  const h = y1 - y0 - 5, w = x1 - x0, yc = y0 + h / 2, ix = x0 + 22, fs = h > 40 ? 28 : 25;
+  const txt = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+  return pill(x0, y0, w, h, 14, '#FFF3DA', '#E2C79C', 5, 0.6) +
+    `<circle cx="${ix}" cy="${f1(yc + 2)}" r="9" fill="none" stroke="${ink}" stroke-width="3.4"/><rect x="${ix - 3}" y="${f1(yc - 12)}" width="6" height="4" rx="1.5" fill="${ink}"/><path d="M${ix} ${f1(yc + 2)}L${ix + 4} ${f1(yc - 2)}" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>` +
+    `<text x="${f1(ix + 14)}" y="${f1(yc + fs * 0.36)}" font-size="${fs}" fill="${ink}" ${HEAVY}>${txt}</text>`;
+}
+function statusBar (dark) {
+  const c = dark ? '#FFF3DA' : '#0B2E33';
+  return `<text x="42" y="32" font-size="16" fill="${c}" ${BOLD}>9:41</text><rect x="136" y="11" width="118" height="33" rx="16.5" fill="#000"/>` +
+    `<rect x="326" y="20" width="26" height="13" rx="4" fill="none" stroke="${c}" stroke-width="2"/><rect x="329" y="23" width="17" height="7" rx="1.5" fill="${c}"/><rect x="353" y="24" width="2.5" height="5" rx="1" fill="${c}"/>`;
+}
+
+// ================= A · МОЛНИЯ-ТРУБКА =================
+function makeA (G, X) {
+  const C = WC[X.world];
+  const [ x0, x1, y0, y1 ] = G; const fh = y1 - y0 - 5, yc = y0 + fh / 2;
+  const R = fh / 2 + 1, cx = x1 - R, cy = yc;
+  const th = Math.round(fh * 0.7), ty = yc - th / 2, tx0 = x0, tx1 = cx - 2;
+  const gx0 = tx0 + 5, gx1 = cx - R + 2, gy = ty + 4, gh = th - 8, glen = gx1 - gx0;
+  const id = X.id;
+  const per = capsulePts(tx0 - 1, ty - 1, tx1 - tx0 + 2, th + 2, th / 2 + 1, 5);
+  const capPer = []; for (let i = 0; i < 36; i++) { const a = i / 36 * TAU; capPer.push([ cx + Math.cos(a) * (R + 3), cy + Math.sin(a) * (R + 3) ]); }
+  return {
+    btn: [ cx, cy ], hit: [ x0 - 2, y0 - 6, x1 + 2, y1 + 8 ],
+    land: (c) => [ gx0 + glen * clamp(c), gy + gh / 2 ],
+    src: () => [ cx, cy + R * 0.6 ],
+    render (st) {
+      const r = rng(st.jf * 7 + 11);
+      let o = '';
+      const tapping = st.tap >= 0;
+      const sq = st.hit < 0.25 ? 1 + 0.16 * Math.sin(st.hit / 0.25 * Math.PI) : 1;
+      // корпус трубки
+      o += `<g transform="translate(0 ${f1(yc)}) scale(1 ${f1(sq)}) translate(0 ${f1(-yc)})">`;
+      if (st.full || st.almost) o += `<rect x="${tx0 - 6}" y="${f1(ty - 7)}" width="${f1(tx1 - tx0 + 12)}" height="${th + 14}" rx="${th / 2 + 7}" fill="#FFE14D" opacity="${f1(st.full ? 0.22 + (RM ? 0.1 : 0.12 * Math.sin(st.ft * 9)) : 0.12)}"/>`;
+      o += pill(tx0, ty, tx1 - tx0 + R * 0.6, th, th / 2, C.face, C.shade, 4, 0.16);
+      o += `<clipPath id="${id}-tube"><rect x="${gx0}" y="${f1(gy)}" width="${f1(glen)}" height="${f1(gh)}" rx="${f1(gh / 2)}"/></clipPath>`;
+      o += `<rect x="${gx0}" y="${f1(gy)}" width="${f1(glen)}" height="${f1(gh)}" rx="${f1(gh / 2)}" fill="${C.glass}"/>`;
+      const c = clamp(st.c);
+      let fx0 = gx0, fx1 = gx0 + glen * c;
+      if (tapping) { fx1 = gx1; fx0 = gx1 - glen * c; }
+      o += `<g clip-path="url(#${id}-tube)">`;
+      if (c > 0.001) {
+        o += `<rect x="${f1(fx0)}" y="${f1(gy)}" width="${f1(fx1 - fx0)}" height="${f1(gh)}" fill="url(#g-elec)"/>`;
+        o += `<rect x="${f1(fx0)}" y="${f1(gy + gh * 0.28)}" width="${f1(fx1 - fx0)}" height="${f1(gh * 0.16)}" fill="#fff" opacity=".85"/>`;
+        // искорки внутри жидкости
+        const arcs = st.full ? 3 : (c > 0.08 ? 2 : 0);
+        for (let i = 0; i < arcs; i++) {
+          const a = fx0 + 4 + r() * Math.max(1, fx1 - fx0 - 30), b = Math.min(fx1 - 3, a + 14 + r() * 26);
+          if (b - a < 8) continue;
+          const P = zigPts([ [ a, gy + gh * (0.25 + r() * 0.5) ], [ b, gy + gh * (0.25 + r() * 0.5) ] ], gh * 0.32, 5, r);
+          o += `<path d="${dPts(P)}" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" opacity=".95"/><path d="${dPts(P)}" fill="none" stroke="#F2A400" stroke-width="3.4" opacity=".25" stroke-linejoin="round"/>`;
+        }
+        // мениск-пузырь на конце заливки
+        if (!tapping && c < 1) o += `<ellipse cx="${f1(fx1)}" cy="${f1(gy + gh / 2)}" rx="4" ry="${f1(gh / 2)}" fill="#fff" opacity=".9"/>`;
+        if (st.full) o += `<rect x="${gx0}" y="${f1(gy)}" width="${f1(glen)}" height="${f1(gh)}" fill="#fff" opacity="${f1(RM ? 0.15 : 0.1 + r() * 0.35)}"/>`;
+      }
+      if (tapping && st.tap < 0.3) o += `<rect x="${gx0}" y="${f1(gy)}" width="${f1(glen)}" height="${f1(gh)}" fill="#fff" opacity="${f1(1 - st.tap / 0.3)}"/>`;
+      o += '</g>';
+      // деления на 5 частей
+      if (!st.full) for (let k = 1; k < 5; k++) { const x = gx0 + glen * k / 5; o += `<rect x="${f1(x - 1)}" y="${f1(gy + 2)}" width="2" height="${f1(gh - 4)}" rx="1" fill="${C.shade}" opacity=".55"/>`; }
+      // блик стекла
+      o += `<rect x="${gx0 + 7}" y="${f1(gy + 2)}" width="${f1(glen - 18)}" height="${f1(gh * 0.2)}" rx="2" fill="#fff" opacity=".3"/>`;
+      if (st.full) {
+        const k = clamp(st.ft / 0.25);
+        o += `<text x="${f1(gx0 + glen / 2)}" y="${f1(gy + gh / 2 + 5.5)}" text-anchor="middle" font-size="${f1(15 * (0.6 + 0.4 * easeBack(k)))}" fill="${WC.water.ink}" ${HEAVY} letter-spacing=".5">ЖМИ!</text>`;
+      }
+      o += '</g>';
+      // молнии по краю трубки
+      if (st.full) o += crackle(per, RM ? 1 : 2, 9, 3.2, r) + sparks(st.ft, 7, 901, (q) => [ tx0 + 10 + q() * (tx1 - tx0 - 20), q() < 0.5 ? ty : ty + th, (q() * 2 - 1) * 30, q() < 0.5 ? -40 - q() * 40 : 20 + q() * 30 ]);
+      else if (st.almost && st.jf % 3 === 0) o += crackle(per, 1, 5, 2.5, r, 0.45);
+      // кнопка-молния
+      const pulse = st.full && !RM ? 1 + 0.07 * Math.sin(st.ft * TAU * 1.5) : 1;
+      const press = tapping && st.tap < 0.14 ? 0.84 : 1;
+      const s = pulse * press;
+      if (st.full) o += glow(cx, cy, R * 2.3, RM ? 0.6 : 0.55 + 0.25 * Math.sin(st.ft * 6));
+      else if (st.almost) o += glow(cx, cy, R * 1.8, 0.35);
+      o += `<g transform="translate(${f1(cx)} ${f1(cy)}) scale(${f1(s)}) translate(${f1(-cx)} ${f1(-cy)})">`;
+      const lit = st.full || (tapping && st.tap < 0.35);
+      o += `<circle cx="${f1(cx)}" cy="${f1(cy + 4)}" r="${f1(R)}" fill="${lit ? '#C98A12' : C.shade}"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(R)}" fill="${lit ? 'url(#g-gold)' : C.face}"/>`;
+      o += `<ellipse cx="${f1(cx - R * 0.3)}" cy="${f1(cy - R * 0.55)}" rx="${f1(R * 0.42)}" ry="${f1(R * 0.18)}" fill="#fff" opacity="${lit ? 0.75 : 0.18}"/>`;
+      o += lit ? boltIcon(cx, cy + 1, R * 1.35, '#FFFFFF', WC.water.ink, 2.4) : boltIcon(cx, cy + 1, R * 1.25, '#FFE14D', null, 0, 0.25 + 0.55 * c);
+      o += '</g>';
+      if (st.full) o += crackle(capPer, 1, 8, 2.6, r, 0.5);
+      if (tapping && st.tap < 0.45) { const k = st.tap / 0.45; o += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(R + k * 40)}" fill="none" stroke="#FFF6B8" stroke-width="${f1(5 * (1 - k))}" opacity="${f1(1 - k)}"/>`; }
+      return o;
+    }
+  };
+}
+
+// ================= B · ГРОЗОВАЯ ТУЧКА =================
+function makeB (G, X) {
+  const C = WC[X.world];
+  const [ x0, x1, y0, y1 ] = G; const w = x1 - x0, h = y1 - y0;
+  const id = X.id;
+  const bumps = [ [ 0.2, 0.6, 0.36 ], [ 0.42, 0.44, 0.47 ], [ 0.66, 0.47, 0.42 ], [ 0.84, 0.64, 0.32 ] ];
+  const shape = (fill, dy = 0, grow = 0, extra = '') => {
+    let o = `<rect x="${f1(x0 + 5 - grow)}" y="${f1(y0 + h * 0.42 + dy - grow)}" width="${f1(w - 10 + grow * 2)}" height="${f1(h * 0.58 - 4 + grow * 2)}" rx="${f1((h * 0.58 - 4) / 2 + grow)}" fill="${fill}" ${extra}/>`;
+    for (const [ fx, fy, fr ] of bumps) o += `<circle cx="${f1(x0 + w * fx)}" cy="${f1(y0 + h * fy + dy)}" r="${f1(h * fr + grow)}" fill="${fill}" ${extra}/>`;
+    return o;
+  };
+  const clipShape = shape('#fff', 0, -3.5);
+  const fcx = x0 + w * 0.5, fcy = y0 + h * 0.62;
+  const outline = []; for (let i = 0; i < 48; i++) { const a = i / 48 * TAU; outline.push([ fcx + Math.cos(a) * (w * 0.52), fcy - 2 + Math.sin(a) * (h * 0.62) ]); }
+  return {
+    btn: [ fcx, fcy ], hit: [ x0 - 2, y0 - 6, x1 + 2, y1 + 6 ],
+    land: (c) => [ x0 + 6 + (w - 12) * clamp(c), fcy ],
+    src: (i) => [ x0 + w * (i % 2 ? 0.78 : 0.22), y1 - 3 ],
+    render (st) {
+      const r = rng(st.jf * 13 + 5);
+      const tapping = st.tap >= 0, storm = tapping && st.tap > 0.08 && st.tap < 1.0;
+      const bob = RM ? 0 : (st.full ? 2 : 1.4) * Math.sin(st.t * (st.full ? 5 : 2.2));
+      let sx = 1, sy = 1;
+      if (tapping && st.tap < 0.14) { sx = 1.08; sy = 0.86; }
+      if (st.hit < 0.22) { const k = Math.sin(st.hit / 0.22 * Math.PI); sx = 1 + 0.07 * k; sy = 1 - 0.07 * k; }
+      let o = '';
+      if (st.full) o += `<ellipse cx="${f1(fcx)}" cy="${f1(fcy - 2 + bob)}" rx="${f1(w * 0.78)}" ry="${f1(h * 1.15)}" fill="url(#g-glow)" opacity="${f1(RM ? 0.55 : 0.5 + 0.2 * Math.sin(st.ft * 7))}"/>`;
+      // молнии под тучкой (вбок, не на мордочку)
+      if (st.full || (storm && st.tap < 0.5)) {
+        for (let i = 0; i < 3; i++) {
+          if (!RM && r() > 0.62) continue;
+          const bx = x0 + w * (0.22 + 0.28 * i), dir = i === 0 ? -1 : i === 2 ? 1 : (r() < 0.5 ? -1 : 1);
+          const L = 12 + r() * 10;
+          o += boltSvg(zigPts([ [ bx, y1 - 4 + bob ], [ bx + dir * L * 0.7, y1 - 4 + L + bob ] ], 3.5, 5, r), 0.55);
+        }
+      } else if (st.almost && st.jf % 3 === 0) {
+        o += boltSvg(zigPts([ [ x0 + w * 0.3, y1 - 4 + bob ], [ x0 + w * 0.22, y1 + 8 + bob ] ], 2.5, 4, r), 0.4);
+      }
+      o += `<g transform="translate(${f1(fcx)} ${f1(y1 + bob)}) scale(${f1(sx)} ${f1(sy)}) translate(${f1(-fcx)} ${f1(-y1)})">`;
+      o += shape(C.ink, 4, 2.6) + shape(C.ink, 0, 2.6) + shape(storm ? '#3E3A66' : '#A39DC9', 4) + shape(storm ? 'url(#g-storm)' : 'url(#g-cloud)');
+      o += `<clipPath id="${id}-cl">${clipShape}</clipPath>`;
+      const c = clamp(st.c);
+      if (c > 0.001 && !storm) {
+        o += `<g clip-path="url(#${id}-cl)"><rect x="${f1(x0)}" y="${f1(y0 - 10)}" width="${f1(6 + (w - 12) * c)}" height="${f1(h + 14)}" fill="url(#g-elec)" opacity=".95"/>`;
+        if (c < 1) o += `<rect x="${f1(x0 + 2 + (w - 12) * c)}" y="${f1(y0 - 10)}" width="8" height="${f1(h + 14)}" fill="#fff" opacity=".85"/>`;
+        if (st.full) o += `<rect x="${x0}" y="${y0 - 10}" width="${w}" height="${h + 14}" fill="#fff" opacity="${f1(RM ? 0.12 : 0.08 + r() * 0.3)}"/>`;
+        o += '</g>';
+      }
+      if (tapping && st.tap < 0.25) o += `<g clip-path="url(#${id}-cl)"><rect x="${x0}" y="${y0 - 10}" width="${w}" height="${h + 14}" fill="#fff" opacity="${f1(1 - st.tap / 0.25)}"/></g>`;
+      // блик
+      o += `<ellipse cx="${f1(x0 + w * 0.36)}" cy="${f1(y0 + h * 0.18)}" rx="${f1(w * 0.12)}" ry="${f1(h * 0.09)}" fill="#fff" opacity=".8"/>`;
+      // мордочка тучки
+      const ink = WC.water.ink;
+      if (st.full) {
+        const k = clamp(st.ft / 0.25);
+        o += `<text x="${f1(fcx)}" y="${f1(fcy + 6)}" text-anchor="middle" font-size="${f1(17 * (0.6 + 0.4 * easeBack(k)))}" fill="${ink}" ${HEAVY}>ЖМИ!</text>`;
+      } else if (storm) {
+        o += `<path d="M${f1(fcx - 13)} ${f1(fcy - 5)}L${f1(fcx - 5)} ${f1(fcy - 1)}M${f1(fcx + 13)} ${f1(fcy - 5)}L${f1(fcx + 5)} ${f1(fcy - 1)}" stroke="#FFF3DA" stroke-width="2.6" stroke-linecap="round"/>`;
+        o += `<circle cx="${f1(fcx - 8)}" cy="${f1(fcy + 3)}" r="2.6" fill="#FFF3DA"/><circle cx="${f1(fcx + 8)}" cy="${f1(fcy + 3)}" r="2.6" fill="#FFF3DA"/>`;
+      } else if (c < 0.12) {
+        o += `<path d="M${f1(fcx - 13)} ${f1(fcy)}Q${f1(fcx - 9)} ${f1(fcy + 3.5)} ${f1(fcx - 5)} ${f1(fcy)}M${f1(fcx + 5)} ${f1(fcy)}Q${f1(fcx + 9)} ${f1(fcy + 3.5)} ${f1(fcx + 13)} ${f1(fcy)}" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>`;
+        const zt = RM ? 0.5 : (st.t * 0.6) % 1;
+        o += `<text x="${f1(x1 - 18 + zt * 6)}" y="${f1(y0 + 6 - zt * 8)}" font-size="${f1(10 + zt * 3)}" fill="${ink}" opacity="${f1(0.75 * (1 - zt * 0.6))}" ${HEAVY}>z</text>`;
+      } else {
+        const er = c >= 0.8 ? 3.3 : 2.6;
+        o += `<circle cx="${f1(fcx - 9)}" cy="${f1(fcy - 1)}" r="${er}" fill="${ink}"/><circle cx="${f1(fcx + 9)}" cy="${f1(fcy - 1)}" r="${er}" fill="${ink}"/>`;
+        o += `<circle cx="${f1(fcx - 8)}" cy="${f1(fcy - 2.2)}" r="1" fill="#fff"/><circle cx="${f1(fcx + 10)}" cy="${f1(fcy - 2.2)}" r="1" fill="#fff"/>`;
+        o += `<path d="M${f1(fcx - 4)} ${f1(fcy + 4)}Q${f1(fcx)} ${f1(fcy + (c >= 0.8 ? 9 : 7))} ${f1(fcx + 4)} ${f1(fcy + 4)}" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round"/>`;
+        o += `<ellipse cx="${f1(fcx - 17)}" cy="${f1(fcy + 4)}" rx="4" ry="2.4" fill="#FF8AA8" opacity=".55"/><ellipse cx="${f1(fcx + 17)}" cy="${f1(fcy + 4)}" rx="4" ry="2.4" fill="#FF8AA8" opacity=".55"/>`;
+      }
+      o += '</g>';
+      if (st.full) o += crackle(outline, RM ? 1 : 2, 7, 2.5, r, 0.5) + sparks(st.ft, 6, 377, (q) => [ x0 + 10 + q() * (w - 20), y0 + 4, (q() * 2 - 1) * 30, -30 - q() * 30 ]);
+      if (tapping && st.tap < 0.45) { const k = st.tap / 0.45; o += `<ellipse cx="${f1(fcx)}" cy="${f1(fcy)}" rx="${f1(w * 0.5 + k * 40)}" ry="${f1(h * 0.6 + k * 30)}" fill="none" stroke="#FFF6B8" stroke-width="${f1(5 * (1 - k))}" opacity="${f1(1 - k)}"/>`; }
+      return o;
+    }
+  };
+}
+
+// ================= C · ЛАПКА-БАТАРЕЙКА =================
+function makeC (G, X) {
+  const C = WC[X.world];
+  const [ x0, x1, y0, y1 ] = G; const fh = y1 - y0 - 5, yc = y0 + fh / 2;
+  const bx1 = x1 - 7; // конец корпуса (дальше — «плюсик» батарейки)
+  const er = fh / 2 - 4, ecx = x0 + fh / 2 + 1;
+  const xs = x0 + fh + 3, xe = bx1 - 6, n = 5, gap = 3.5, cw = (xe - xs - gap * (n - 1)) / n, chh = fh - 14, cy0 = yc - chh / 2;
+  const cellX = (i) => xs + i * (cw + gap);
+  const per = capsulePts(x0 - 2, y0 - 2, bx1 - x0 + 4, fh + 4, 14, 5);
+  return {
+    btn: [ (x0 + x1) / 2, yc ], hit: [ x0 - 2, y0 - 6, x1 + 2, y1 + 8 ],
+    land: (c) => { const i = Math.min(n - 1, Math.floor(clamp(c) * n)); return [ cellX(i) + cw / 2, yc ]; },
+    src: (i) => [ cellX(n - 1 - i) + cw / 2, yc + chh / 2 ],
+    render (st) {
+      const r = rng(st.jf * 17 + 3);
+      const tapping = st.tap >= 0;
+      let o = '';
+      if (st.full) o += `<rect x="${x0 - 7}" y="${y0 - 7}" width="${x1 - x0 + 14}" height="${fh + 14}" rx="20" fill="#FFE14D" opacity="${f1(RM ? 0.3 : 0.22 + 0.12 * Math.sin(st.ft * 9))}"/>`;
+      // корпус и «плюсик»
+      o += `<rect x="${bx1 - 2}" y="${f1(yc - fh * 0.2 + 4)}" width="9" height="${f1(fh * 0.4)}" rx="3" fill="${C.shade}"/><rect x="${bx1 - 2}" y="${f1(yc - fh * 0.2)}" width="9" height="${f1(fh * 0.4)}" rx="3" fill="${st.full ? '#FFD23A' : C.top}"/>`;
+      o += pill(x0, y0, bx1 - x0, fh, 14, C.face, C.shade, 5, 0.16);
+      // ячейки
+      const c = clamp(st.c);
+      const mergeK = st.full ? clamp(st.ft / 0.3) : 0;
+      for (let i = 0; i < n; i++) {
+        const x = cellX(i);
+        let f = clamp(c * n - i);
+        if (tapping) f = st.tap < 0.15 + (n - 1 - i) * 0.09 ? 1 : 0;
+        o += `<rect x="${f1(x)}" y="${f1(cy0)}" width="${f1(cw)}" height="${f1(chh)}" rx="4" fill="${C.glass}"/>`;
+        if (f > 0.001) {
+          const bump = (!tapping && st.hit < 0.25 && i === Math.min(n - 1, Math.floor((c - 1e-6) * n))) ? 1 + 0.18 * Math.sin(st.hit / 0.25 * Math.PI) : 1;
+          const hh = chh * bump, yy = yc - hh / 2;
+          if (f >= 1) o += `<rect x="${f1(x - 3)}" y="${f1(yy - 3)}" width="${f1(cw + 6)}" height="${f1(hh + 6)}" rx="6" fill="#FFE14D" opacity=".28"/>`;
+          o += `<rect x="${f1(x)}" y="${f1(yy)}" width="${f1(cw * f)}" height="${f1(hh)}" rx="${f1(Math.min(4, cw * f / 2))}" fill="url(#g-elec)"/>`;
+          o += `<rect x="${f1(x + 2)}" y="${f1(yy + hh * 0.26)}" width="${f1(Math.max(0, cw * f - 4))}" height="${f1(hh * 0.14)}" rx="1" fill="#fff" opacity=".9"/>`;
+          if (f < 1) o += `<rect x="${f1(x + cw * f - 2)}" y="${f1(yy)}" width="3" height="${f1(hh)}" rx="1.5" fill="#fff"/>`;
+        }
+      }
+      // полная: ячейки сливаются в одну полосу «ЖМИ!»
+      if (st.full) {
+        o += `<rect x="${f1(xs)}" y="${f1(cy0)}" width="${f1(xe - xs)}" height="${f1(chh)}" rx="5" fill="url(#g-elec)" opacity="${f1(mergeK)}"/>`;
+        o += `<rect x="${f1(xs)}" y="${f1(cy0)}" width="${f1(xe - xs)}" height="${f1(chh)}" rx="5" fill="#fff" opacity="${f1(mergeK * (RM ? 0.15 : 0.08 + r() * 0.3))}"/>`;
+        for (let i = 1; i < n; i++) o += `<rect x="${f1(cellX(i) - gap / 2 - 0.75)}" y="${f1(cy0 + 3)}" width="1.5" height="${f1(chh - 6)}" fill="#F2A400" opacity="${f1(0.35 * mergeK)}"/>`;
+        // искорки внутри полосы
+        for (let i = 0; i < (RM ? 1 : 2); i++) { const a = xs + 4 + r() * (xe - xs - 40), b = a + 18 + r() * 18; const P = zigPts([ [ a, cy0 + chh * (0.3 + r() * 0.4) ], [ b, cy0 + chh * (0.3 + r() * 0.4) ] ], chh * 0.3, 5, r); o += `<path d="${dPts(P)}" fill="none" stroke="#fff" stroke-width="1.4" opacity="${f1(0.9 * mergeK)}"/>`; }
+        const k = clamp(st.ft / 0.3);
+        o += `<text x="${f1((xs + xe) / 2)}" y="${f1(yc + 6)}" text-anchor="middle" font-size="${f1(17 * (0.6 + 0.4 * easeBack(k)))}" fill="${WC.water.ink}" ${HEAVY}>ЖМИ!</text>`;
+      }
+      // кнопка-лапка
+      const stamp = st.full && !RM ? (() => { const p = (st.ft % 1.1) / 1.1; return p < 0.12 ? 1 + 0.6 * p : p < 0.24 ? 1.072 - 0.9 * (p - 0.12) : 1 - 0.035 * Math.sin((p - 0.24) / 0.76 * Math.PI); })() : 1;
+      const press = tapping && st.tap < 0.14 ? 0.84 : 1;
+      const lit = st.full || (tapping && st.tap < 0.35);
+      if (st.full) o += glow(ecx, yc, er * 2.3, RM ? 0.6 : 0.6 + 0.2 * Math.sin(st.ft * 6));
+      else if (st.almost) o += glow(ecx, yc, er * 1.9, 0.4);
+      o += `<g transform="translate(${f1(ecx)} ${f1(yc)}) scale(${f1(stamp * press)}) translate(${f1(-ecx)} ${f1(-yc)})">`;
+      o += `<circle cx="${f1(ecx)}" cy="${f1(yc + 3)}" r="${f1(er)}" fill="${lit ? '#C98A12' : '#14876B'}"/><circle cx="${f1(ecx)}" cy="${f1(yc)}" r="${f1(er)}" fill="${lit ? 'url(#g-gold)' : 'url(#g-mint)'}"/>`;
+      o += paw(ecx, yc + 3, er * 0.0185, -8, 'url(#g-cream)', '#D9BE90', lit ? 'url(#g-plum)' : 'url(#g-plum)', '#22091F', 3);
+      o += '</g>';
+      if (st.full) o += crackle(per, RM ? 1 : 3, 9, 3, r) + sparks(st.ft, 7, 555, (q) => [ xs + q() * (xe - xs), q() < 0.5 ? y0 : y0 + fh, (q() * 2 - 1) * 35, q() < 0.5 ? -35 - q() * 35 : 25 + q() * 25 ]);
+      else if (st.almost && st.jf % 3 === 0) o += crackle(per, 1, 5, 2.5, r, 0.45);
+      if (tapping && st.tap < 0.45) { const k = st.tap / 0.45; o += `<rect x="${f1(x0 - k * 26)}" y="${f1(y0 - k * 16)}" width="${f1(x1 - x0 + k * 52)}" height="${f1(fh + k * 32)}" rx="${f1(14 + k * 16)}" fill="none" stroke="#FFF6B8" stroke-width="${f1(5 * (1 - k))}" opacity="${f1(1 - k)}"/>`; }
+      return o;
+    }
+  };
+}
+const MAKERS = { a: makeA, b: makeB, c: makeC };
+
+// ---------- общая анимация: сбор плиток, полёт искр, удар суперхода ----------
+function boardFx (sc, D, M, st) {
+  let o = '';
+  const t = st.t;
+  // сбор плиток: вспышка и кольцо
+  EV_T.forEach((et, i) => {
+    const tt = t - et; if (tt < 0 || tt > 0.42) return;
+    for (const [ cc, rr ] of sc.ev[i]) {
+      const [ x, y ] = D.cell(cc, rr), k = tt / 0.42, s = D.tile * (1 + 0.25 * k);
+      o += `<rect x="${f1(x - s / 2)}" y="${f1(y - s / 2)}" width="${f1(s)}" height="${f1(s)}" rx="12" fill="#FFFBE6" opacity="${f1(0.85 * (1 - k))}"/>`;
+      o += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(10 + k * 30)}" fill="none" stroke="#FFE14D" stroke-width="${f1(4 * (1 - k))}" opacity="${f1(1 - k)}"/>`;
+    }
+  });
+  // искры летят в шкалу
+  LANDINGS.forEach((L) => {
+    const t0 = L.time - FLY, p = (t - t0) / FLY; if (p < 0 || p > 1) return;
+    const [ ax, ay ] = D.cell(...sc.ev[L.ev][L.j]); const [ bx, by ] = M.land(L.from);
+    const g = ax < D.w / 2 ? D.gates.L : D.gates.R, gx = g[1][0] + (L.j - 1) * 6;
+    const c1 = [ gx, g[1][1] ], c2 = [ gx, g[0][1] ];
+    const at = (u) => { const v = 1 - u; return [ v * v * v * ax + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * bx, v * v * v * ay + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * by ]; };
+    const e = p * p * (3 - 2 * p);
+    for (let k = 4; k >= 1; k--) { const [ x, y ] = at(clamp(e - k * 0.045)); o += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(5 - k * 0.8)}" fill="#FFE14D" opacity="${f1(0.55 - k * 0.1)}"/>`; }
+    const [ x, y ] = at(e);
+    o += `<circle cx="${f1(x)}" cy="${f1(y)}" r="19" fill="url(#g-orb)"/><circle cx="${f1(x)}" cy="${f1(y)}" r="5.5" fill="#fff"/>`;
+  });
+  // вспышка в точке посадки
+  if (st.hit < 0.3) { const [ x, y ] = M.land(st.c); o += glow(x, y, 12 + st.hit * 70, 1 - st.hit / 0.3); }
+  // суперход: молнии по стенам к целевым плиткам
+  if (st.tap >= 0) {
+    sc.strikes.forEach(([ cc, rr ], i) => {
+      const s0 = 0.15 + i * 0.09, tt = st.tap - s0; if (tt < 0) return;
+      const [ tx, ty ] = D.cell(cc, rr);
+      if (tt < 0.34) {
+        const src = M.src(i), gate = tx < D.w / 2 ? D.gates.L : D.gates.R;
+        const r = rng((RM ? 1 : Math.floor(st.tap * 16)) * 31 + i * 7);
+        o += boltSvg(zigPts([ src, ...gate, [ tx, ty ] ], 7, 14, r), 1, tt < 0.26 ? 1 : 1 - (tt - 0.26) / 0.08);
+      }
+      if (tt < 0.6) {
+        const k = tt / 0.6, s = D.tile * (1 + 0.3 * k);
+        o += `<rect x="${f1(tx - s / 2)}" y="${f1(ty - s / 2)}" width="${f1(s)}" height="${f1(s)}" rx="12" fill="#FFFFFF" opacity="${f1(0.95 * (1 - k))}"/>`;
+        o += glow(tx, ty, 26 + k * 30, 1 - k);
+        for (let a = 0; a < 6; a++) { const ang = a / 6 * TAU + i, d = 14 + k * 34; o += star4(tx + Math.cos(ang) * d, ty + Math.sin(ang) * d, 5 * (1 - k * 0.6), a % 2 ? '#FFE14D' : '#FFFFFF', 1 - k); }
+      }
+    });
+    if (st.tap > 0.15 && st.tap < 0.45) o += `<rect width="${D.w}" height="${D.h}" fill="#FFFBE0" opacity="${f1((RM ? 0.1 : 0.32) * (1 - (st.tap - 0.15) / 0.3))}"/>`;
+    if (st.tap > 0.12 && st.tap < 1.6) {
+      const k = clamp((st.tap - 0.12) / 0.22), out = clamp((st.tap - 1.3) / 0.3), sc2 = (RM ? 1 : easeBack(k)) * (1 - out * 0.1);
+      const [ mx, my ] = D.mid, fs = D.w > 370 ? 46 : 40;
+      o += `<g opacity="${f1((RM ? k : 1) * (1 - out))}" transform="translate(${mx} ${my}) scale(${f1(Math.max(0.01, sc2))})">` +
+        `<text x="0" y="0" text-anchor="middle" font-size="${fs}" fill="url(#g-gold)" stroke="${WC.water.ink}" stroke-width="9" paint-order="stroke" stroke-linejoin="round" ${HEAVY}>СУПЕРХОД!</text>` +
+        `<text x="0" y="-${f1(fs * 0.36)}" text-anchor="middle" font-size="${fs}" fill="#fff" opacity=".35" ${HEAVY} clip-path="inset(0 0 60% 0)">СУПЕРХОД!</text>` + '</g>';
+    }
+  }
+  return o;
+}
+// лапка-подсказка «нажми»
+function pawHint (M, st) {
+  const [ bx, by ] = M.btn;
+  let show = 0, dy = 0, press = 1;
+  if (st.full && st.ft > 0.9) { show = clamp((st.ft - 0.9) / 0.3); const p = (st.ft % 1.0); dy = RM ? 0 : (p < 0.5 ? 7 * Math.sin(p / 0.5 * Math.PI) : 0); }
+  if (st.tap >= 0 && st.tap < 0.5) { show = 1 - clamp((st.tap - 0.25) / 0.25); press = st.tap < 0.14 ? 0.88 : 1; }
+  if (show <= 0) return '';
+  return `<g opacity="${f1(show)}">${paw(bx + 16, by + 24 + dy, 0.3 * press, -24, 'url(#g-cream)', '#D9BE90', 'url(#g-plum)', '#22091F', 4)}</g>`;
+}
+
+// ---------- сцена (один телефон или один стоп-кадр) ----------
+function makeScene (dir, key, { vb = null, scale = 1, t = null } = {}) {
+  const sc = SCN[key], D = DEV[sc.dev], P = PLACE[dir][sc.dev], W = sc.world;
+  const id = `${dir}${key}${Math.random().toString(36).slice(2, 7)}`;
+  const M = MAKERS[dir](P.slot, { world: W, id });
+  const [ vx, vy, vw, vh ] = vb || [ 0, 0, D.w, D.h ];
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`); svg.setAttribute('width', vw * scale); svg.setAttribute('height', vh * scale);
+  let stat = `<image href="shots/ref/${sc.img}${P.hud === 'full' ? '' : '-nohud'}.png" width="${D.w}" height="${D.h}"/>`;
+  if (D.status) stat += statusBar(W === 'lava');
+  if (P.hud === 'compact') stat += levelBadge(P.badge[0], P.badge[1], D.hud[0], D.hud[1], W, sc.lvl);
+  svg.innerHTML = stat + '<g class="dyn"></g>';
+  const dyn = svg.querySelector('.dyn');
+  const tm = P.timer || null;
+  const render = (tt) => {
+    const st = stateAt(tt);
+    let o = '';
+    if (tm) o += timerPill(tm[0], tm[1], D.hud[0], D.hud[1], 108 - Math.floor(tt), WC.water.ink);
+    o += M.render(st) + boardFx(sc, D, M, st) + pawHint(M, st);
+    if (ZONES) { const [ a, b, c, d ] = M.hit; o += `<rect x="${a}" y="${b}" width="${c - a}" height="${d - b}" fill="none" stroke="#FF3DA0" stroke-width="2" stroke-dasharray="5 4"/>`; }
+    dyn.innerHTML = o;
+  };
+  render(t !== null ? t : (FIXT !== null ? FIXT : 8.6));
+  return { svg, render, fixed: t !== null };
+}
+
+// ---------- сборка страницы ----------
+const live = [];
+const FRAMES = [ [ 0.5, 'Пусто', '' ], [ 5.42, 'Заряд', '≈40 %, искры летят' ], [ 6.95, 'Почти', '≈86 %' ], [ 8.6, 'ПОЛНАЯ', '«Жми!»' ], [ 10.45, 'Нажал', 'суперход' ], [ 11.6, 'Сброс', 'снова 0' ] ];
+for (const dir of [ 'a', 'b', 'c' ]) {
+  const sec = document.getElementById('dir-' + dir);
+  if (ONLY && ONLY !== dir) { sec.classList.add('hidden'); continue; }
+  const phones = sec.querySelector('.phones');
+  for (const key of [ 'tw', 'tl', 'sl' ]) {
+    const sc = SCN[key];
+    const s = makeScene(dir, key);
+    const ph = document.createElement('div'); ph.className = 'ph';
+    const fr = document.createElement('div'); fr.className = 'phone' + (sc.dev === 'short' ? ' short' : ''); fr.appendChild(s.svg);
+    const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = sc.cap;
+    ph.append(fr, cap); phones.appendChild(ph);
+    live.push(s);
+  }
+  const states = sec.querySelector('.states');
+  states.innerHTML = '<h3>Состояния по кадрам · вода и лава (19.5:9, верх экрана)</h3>';
+  for (const key of [ 'tw', 'tl' ]) {
+    const strip = document.createElement('div'); strip.className = 'strip';
+    for (const [ t, lab, sub ] of FRAMES) {
+      const s = makeScene(dir, key, { vb: [ 0, 40, 390, 560 ], scale: 0.62, t });
+      const f = document.createElement('div'); f.className = 'frame';
+      const l = document.createElement('div'); l.className = 'lab'; l.innerHTML = `<b>${lab}</b> ${sub}`;
+      f.append(s.svg, l); strip.appendChild(f);
+    }
+    states.appendChild(strip);
+  }
+}
+if (ONLY) { document.getElementById('map').classList.add('hidden'); document.getElementById('moves').classList.add('hidden'); }
+
+// ---------- карта свободного места ----------
+function mapSvg (el, img, D, hats, boxes, slots) {
+  let o = `<image href="shots/ref/${img}.png" width="${D.w}" height="${D.h}"/>`;
+  if (D.status) o += statusBar(true);
+  o += `<rect width="${D.w}" height="${D.h}" fill="#0B1418" opacity=".35"/>`;
+  for (const [ x0, y0, x1, y1, lab ] of boxes) o += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="#8FB2AD" opacity=".18" stroke="#CFE3DF" stroke-width="1.2"/><text x="${x0 + 3}" y="${y1 - 4}" font-size="10" fill="#fff" ${BOLD}>${lab}</text>`;
+  for (const [ y, x0, x1, lab, col ] of hats) o += `<path d="M${x0} ${y}H${x1}" stroke="${col}" stroke-width="2.4"/><text x="${x1 + 4}" y="${y + 4}" font-size="10.5" fill="${col}" ${BOLD} stroke="#0B1418" stroke-width="3" paint-order="stroke">${lab}</text>`;
+  for (const [ x0, y0, x1, y1, col, lab ] of slots) o += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="10" fill="${col}" fill-opacity=".18" stroke="${col}" stroke-width="2.4" stroke-dasharray="6 4"/><text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2 + 6}" text-anchor="middle" font-size="17" fill="${col}" ${HEAVY} stroke="#0B1418" stroke-width="4" paint-order="stroke">${lab}</text>`;
+  el.innerHTML = o;
+}
+mapSvg(document.getElementById('map-tall'), 'i14-l07', DEV.tall,
+  [ [ 154, 232, 270, 'волшебник 154', '#FF7A59' ], [ 170, 200, 280, 'космонавт 170', '#FFB020' ], [ 182, 175, 291, 'пират 182', '#FFE14D' ], [ 197, 163, 283, 'остальные 195–199', '#8BF0C9' ] ],
+  [ [ 13, 52, 138, 99, 'Уровень' ], [ 145, 52, 246, 99, 'таймер' ], [ 329, 52, 377, 99, 'пауза' ], [ 21, 129, 149, 171, 'Собирай' ], [ 326, 161, 378, 189, '%' ], [ 20, 255, 257, 352, 'цифра' ], [ 335, 196, 369, 360, 'колба' ], [ 289, 251, 330, 273, '60%' ] ],
+  [ [ 186, 52, 321, 99, '#FFB020', 'A' ], [ 166, 112, 306, 154, '#7FD3FF', 'B' ], [ 13, 52, 176, 99, '#FF7FB6', 'C' ] ]);
+mapSvg(document.getElementById('map-short'), 's916-l07', DEV.short,
+  [ [ 42, 205, 250, 'волшебник 42', '#FF7A59' ], [ 57, 195, 262, 'космонавт 57', '#FFB020' ], [ 68, 152, 260, 'пират 68', '#FFE14D' ], [ 77, 158, 253, 'остальные 76–80', '#8BF0C9' ] ],
+  [ [ 12, 4, 127, 48, 'Уровень' ], [ 134, 4, 227, 48, 'таймер' ], [ 304, 4, 348, 48, 'пауза' ], [ 19, 55, 138, 93, 'Собирай' ], [ 301, 55, 349, 80, '%' ], [ 18, 116, 237, 205, 'цифра' ], [ 309, 87, 341, 207, 'колба' ] ],
+  [ [ 165, 4, 297, 48, '#FFB020', 'A / B' ], [ 12, 4, 160, 48, '#FF7FB6', 'C' ] ]);
+
+// ---------- анимация ----------
+if (!STILL) {
+  let last = 0;
+  const tick = (now) => {
+    if (now - last > 30) { last = now; const t = (now / 1000) % LOOP; for (const s of live) s.render(t); }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
