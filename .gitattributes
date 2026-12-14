@@ -1,0 +1,7 @@
+# Все текстовые файлы храним и держим в рабочей копии с LF (независимо от core.autocrlf)
+* text=auto eol=lf
+
+# Скрипты Windows — с CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
