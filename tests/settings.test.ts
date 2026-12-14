@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { MemoryStorage } from '../src/storage/KeyValueStorage';
+import { DEFAULT_SETTINGS, SettingsStore } from '../src/storage/SettingsStore';
+
+describe('SettingsStore', () =>
+{
+    it('по умолчанию всё включено', async () =>
+    {
+        const store = new SettingsStore(new MemoryStorage());
+        await store.load();
+        expect(store.values).toEqual(DEFAULT_SETTINGS);
+        expect(store.values).toEqual({ sfx: true, music: true, vibration: true });
+    });
+
+    it('сохраняет изменения с версией и читает их заново', async () =>
+    {
+        const storage = new MemoryStorage();
+        const a = new SettingsStore(storage);
+        await a.load();
+        await a.set('music', false);
+        expect(await a.toggle('vibration')).toBe(false);
+
+        const raw = JSON.parse((await storage.get('minty.settings')) ?? '{}');
+        expect(raw.version).toBe(1);
+
+        const b = new SettingsStore(storage);
+        await b.load();
+        expect(b.values).toEqual({ sfx: true, music: false, vibration: false });
+    });
+
+    it('сообщает подписчикам сразу; отписка работает', async () =>
+    {
+        const store = new SettingsStore(new MemoryStorage());
+        const seen: boolean[] = [];
+        const off = store.onChange((s) => seen.push(s.sfx));
+        await store.set('sfx', false);
+        await store.set('sfx', false); // без изменений — без события
+        off();
+        await store.set('sfx', true);
+        expect(seen).toEqual([ false ]);
+    });
+
+    it('повреждённые или чужие данные — настройки по умолчанию', async () =>
+    {
+        const storage = new MemoryStorage();
+        await storage.set('minty.settings', '{oops');
+        const a = new SettingsStore(storage);
+        await a.load();
+        expect(a.values).toEqual(DEFAULT_SETTINGS);
+
+        await storage.set('minty.settings', JSON.stringify({ version: 1, sfx: 'yes', music: false }));
+        await a.load();
+        expect(a.values).toEqual({ sfx: true, music: false, vibration: true });
+
+        await storage.set('minty.settings', JSON.stringify({ version: 7, sfx: false }));
+        await a.load();
+        expect(a.values).toEqual(DEFAULT_SETTINGS);
+    });
+});

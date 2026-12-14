@@ -1329,3 +1329,107 @@ export function drawRoomFlag (ctx: Ctx): void
     ctx.closePath();
     ctx.fill();
 }
+
+// ---------- значки настроек (звук, музыка, вибрация) ----------
+
+/** Размер значков настроек (квадрат). Рисуются «чернилами» — лягут на мятное или кремовое желе. */
+export const SETTING_ICON = 56;
+
+/** Динамик со звуковыми дугами. */
+export function drawUiSound (ctx: Ctx): void
+{
+    ctx.fillStyle = css(STYLE_COLORS.ink);
+    ctx.strokeStyle = css(STYLE_COLORS.ink);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(6, 21);
+    ctx.lineTo(16, 21);
+    ctx.lineTo(29, 9);
+    ctx.lineTo(29, 47);
+    ctx.lineTo(16, 35);
+    ctx.lineTo(6, 35);
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 5;
+
+    for (const r of [ 10, 19 ])
+    {
+        ctx.beginPath();
+        ctx.arc(30, 28, r, -Math.PI / 3.4, Math.PI / 3.4);
+        ctx.stroke();
+    }
+}
+
+/** Две ноты под общим ребром. */
+export function drawUiMusic (ctx: Ctx): void
+{
+    ctx.fillStyle = css(STYLE_COLORS.ink);
+    ctx.strokeStyle = css(STYLE_COLORS.ink);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (const [ x, y ] of [ [ 15, 42 ], [ 39, 37 ] ])
+    {
+        ctx.beginPath();
+        ctx.ellipse(x, y, 8.5, 6.5, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(22, 41);
+    ctx.lineTo(22, 12);
+    ctx.lineTo(46, 7);
+    ctx.lineTo(46, 36);
+    ctx.stroke();
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(22, 14);
+    ctx.lineTo(46, 9);
+    ctx.stroke();
+}
+
+/** Телефон с зигзагами вибрации по бокам. */
+export function drawUiVibrate (ctx: Ctx): void
+{
+    ctx.strokeStyle = css(STYLE_COLORS.ink);
+    ctx.fillStyle = css(STYLE_COLORS.ink);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    rrectPath(ctx, 17, 6, 22, 44, 6);
+    ctx.fill();
+    ctx.fillStyle = css(STYLE_COLORS.cream);
+    rrectPath(ctx, 21, 12, 14, 28, 2);
+    ctx.fill();
+    ctx.lineWidth = 4;
+
+    for (const side of [ -1, 1 ])
+    {
+        const x0 = 28 + side * 18;
+        ctx.beginPath();
+        ctx.moveTo(x0, 14);
+        ctx.lineTo(x0 + side * 5, 21);
+        ctx.lineTo(x0, 28);
+        ctx.lineTo(x0 + side * 5, 35);
+        ctx.lineTo(x0, 42);
+        ctx.stroke();
+    }
+}
+
+/** Перечёркивание «выключено»: коралловая черта в тёмном контуре. */
+export function drawUiSlash (ctx: Ctx): void
+{
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = css(STYLE_COLORS.ink);
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(9, 9);
+    ctx.lineTo(47, 47);
+    ctx.stroke();
+    ctx.strokeStyle = css(0xff6b6b);
+    ctx.lineWidth = 6;
+    ctx.stroke();
+}

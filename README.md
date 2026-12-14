@@ -51,7 +51,9 @@ src/
     level.ts            формат уровня и его проверка
   game/
     main.ts             конфиг Phaser (Scale.EXPAND, безопасная область 9:16)
-    services.ts         хранилище и прогресс
+    services.ts         хранилище, прогресс, настройки, звук и вибрация (выбор реализаций)
+    audio/              синтезированный звук: AudioEngine, Sfx (эффекты), Music (генеративная музыка), tuning (чистая логика)
+    haptics/            вибрация: интерфейс Haptics, рисунки и ограничитель частоты, WebHaptics
     levelRegistry.ts    автоматическая загрузка всех src/levels/*.json
     assets/
       manifest.ts       ЕДИНЫЙ манифест всех текстур
@@ -74,7 +76,7 @@ src/
   config/
     gameConfig.ts       настраиваемые числа: раскладка, тайминги, эффекты, пулы
     strings.ts          тексты интерфейса
-  storage/              KeyValueStorage (+ localStorage-адаптер) и ProgressStore
+  storage/              KeyValueStorage (+ localStorage-адаптер), ProgressStore и SettingsStore
 tests/                  юнит-тесты Vitest
 ```
 
@@ -156,6 +158,20 @@ tests/                  юнит-тесты Vitest
 
 Прогресс (пройденные уровни и лучший остаток времени) хранится через интерфейс `KeyValueStorage` (`src/storage/`). Сейчас используется `localStorage`. Интерфейс асинхронный, как у Capacitor Preferences: чтобы перейти на него, напишите адаптер `get/set/remove` поверх `Preferences` и подставьте его в `src/game/services.ts`.
 
+## Звук и вибрация
+
+Внешних аудиофайлов нет: все звуки синтезируются кодом через WebAudio (`src/game/audio/`).
+
+- **Движок** — `AudioEngine.ts`: шины master / sfx / music (+ приглушение музыки под эффектами), мягкий компрессор, общий буфер белого шума, голоса с огибающими, которые сами отключаются после окончания. Берёт `AudioContext` у Phaser (`game.sound.context`, подключение в сцене `Boot`), поэтому браузерный запрет автоплея снимает сам Phaser по первому касанию. Без WebAudio игра просто молчит. Громкости шин — `AUDIO_LEVELS`.
+- **Эффекты** — `Sfx.ts`: каждый метод — «рецепт» (осцилляторы, шум, фильтры). Чтобы поменять звук, правьте частоты (`freq`/`freqEnd`), длительность (`dur`, секунды), громкость (`gain`) и фильтр в нужном методе: `select`, `swap`, `invalid`, `match` (тон растёт по мажорной пентатонике с каждым шагом каскада, 4 тембра наугад, расстройка ±3.5%), `lineZap`, `bomb`, `relief` (вода — бульканье, лава — шипение), `panicAlarm`, `king` (тарабарщина «ой-ой» / «фух» / радость — гласные через форманты), `winJingle`, `loseWah`, `click`, `timerTick`, `countTick`.
+- **Музыка** — `Music.ts`: генеративная петля (пэд-аккорд на такт, бас, щипковая мелодия по пентатонике), вода — мажор, лава — минор. С ростом угрозы растут темп (`MUSIC_TEMPO` в `tuning.ts`) и плотность нот, добавляются хэт и бочка. На паузе музыка затихает и не планируется.
+- **Чистая логика** (тон по шагу каскада, выбор вариации, темп от угрозы) — `tuning.ts`, тесты — `tests/audio.test.ts`.
+- **Вибрация** — `src/game/haptics/`: интерфейс `Haptics` (`tick/select/match(step)/special/invalid/win/lose`), рисунки — `hapticPattern()`, ограничитель частоты — `HAPTIC_MIN_GAP` (всё в `Haptics.ts`, тесты — `tests/haptics.test.ts`). Реализация для веба — `WebHaptics` (`navigator.vibrate`, работает в Android Chrome; в iOS Safari API нет — подставляется `NoopHaptics`).
+- **Переход на Capacitor**: написать `CapacitorHaptics extends PatternHaptics` с драйвером из `@capacitor/haptics` (`Haptics.impact` для коротких, `Haptics.vibrate` для рисунков) и подставить его вместо `createWebHaptics(...)` в `src/game/services.ts` — больше ничего менять не нужно.
+- **Настройки** (звуки, музыка, вибрация) — `SettingsStore` (`src/storage/SettingsStore.ts`, ключ `minty.settings`, по умолчанию всё включено). Выключатели-желе — `makeSettingsToggles` в `view/ui.ts` (в меню справа от короля и в меню паузы), действуют сразу.
+- «Сочность» анимаций (задержка падения по столбцам, нарастание каскада, микропауза и ударная волна у спецфишек, замедление на победном ходе, «На волоске!», набегание времени на экране результата) настраивается в `FEEL` (`src/config/gameConfig.ts`).
+- Качество звука в автотестах не проверить — только на слух, на телефоне (и с наушниками, и через динамик).
+
 ## Отладка
 
-В dev-сборке (`npm run dev`) в консоли браузера доступны `window.__game` и `window.__level` (текущая сцена уровня). В production-сборку они не попадают.
+В dev-сборке (`npm run dev`) в консоли браузера доступны `window.__game`, `window.__level` (текущая сцена уровня), `window.__audio` и `window.__settings`. В production-сборку они не попадают.

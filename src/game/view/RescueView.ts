@@ -141,6 +141,8 @@ export class RescueView
     /** Поверхность жидкости для цифры (null — у угрозы нет поверхности). Создаётся один раз. */
     private readonly surfaceAt: ((x: number) => number) | null;
     private shownSeconds = -1;
+    /** Король заговорил (реплика показана): hot — «Ой-ой!», иначе «Фух!». Для звука и вибрации. */
+    onSay: ((hot: boolean) => void) | null = null;
 
     constructor (scene: Phaser.Scene, level: LevelData, onPause: () => void)
     {
@@ -517,6 +519,8 @@ export class RescueView
         {
             return;
         }
+
+        this.onSay?.(hot);
 
         if (hot)
         {

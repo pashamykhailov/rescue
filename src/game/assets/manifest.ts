@@ -80,7 +80,11 @@ function uiEntries (): TextureEntry[]
     const out: TextureEntry[] = [
         canvas(TEX.uiLock, 52, 62, P.drawUiLock),
         canvas(TEX.uiCheck, 48, 48, P.drawUiCheck),
-        canvas(TEX.uiPuff, 48, 48, P.drawUiPuff)
+        canvas(TEX.uiPuff, 48, 48, P.drawUiPuff),
+        canvas(TEX.uiSound, P.SETTING_ICON, P.SETTING_ICON, P.drawUiSound),
+        canvas(TEX.uiMusic, P.SETTING_ICON, P.SETTING_ICON, P.drawUiMusic),
+        canvas(TEX.uiVibrate, P.SETTING_ICON, P.SETTING_ICON, P.drawUiVibrate),
+        canvas(TEX.uiSlash, P.SETTING_ICON, P.SETTING_ICON, P.drawUiSlash)
     ];
 
     for (const [ kind, c ] of Object.entries(JELLY_KINDS))

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { BOARD_THEMES, SAFE_AREA, STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import { generateManifestTextures, queueManifestFiles } from '../assets/loadTextures';
-import { progress } from '../services';
+import { progress, settings } from '../services';
 import { fitCameraToSafeArea, visibleRect } from '../view/safeArea';
 import { drawWorldBackground, makeHeavyText, makeToyText } from '../view/ui';
 import { SceneKeys } from './keys';
@@ -48,7 +48,7 @@ export class Preload extends Phaser.Scene
     async create (): Promise<void>
     {
         await generateManifestTextures(this, (done) => this.setBar(FILES_SHARE + done * (1 - FILES_SHARE)));
-        await progress.load();
+        await Promise.all([ progress.load(), settings.load() ]);
 
         this.scene.start(SceneKeys.Menu);
     }

@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import type { RoomTheme } from '../../config/gameConfig';
-import { roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
+import { FEEL, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
-import { progress } from '../services';
+import { audio, haptics, progress } from '../services';
 import { KingView } from '../view/KingView';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
 import { addKingBlocks, CREAM_CSS, drawWorldBackground, fadeIn, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
@@ -52,6 +52,7 @@ export class Result extends Phaser.Scene
     {
         fitCameraToSafeArea(this);
         fadeIn(this);
+        audio.music.stop();
 
         const { levelId, won, timeLeftSec, reason } = this.data_;
         const theme = roomThemeFor(getLevel(levelId)?.threatType ?? 'water');
@@ -83,7 +84,8 @@ export class Result extends Phaser.Scene
             this.king.setState('saved');
             this.celebrate(R.floorY + dy - 120);
 
-            makeJellyPill(this, cx, R.infoY + dy, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 62, fontSize: 32 }).setDepth(D.fx);
+            const timePill = makeJellyPill(this, cx, R.infoY + dy, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 62, fontSize: 32 }).setDepth(D.fx);
+            this.countUp(timePill, timeLeftSec);
             const best = progress.bestTimeLeft(levelId);
 
             if (best !== null)
@@ -131,6 +133,58 @@ export class Result extends Phaser.Scene
     override update (_time: number, delta: number): void
     {
         this.king?.update(delta);
+    }
+
+    /**
+     * Оставшееся время «набегает» от 0 до итога с тиканьем (тон растёт к концу); плашка подпрыгивает в конце.
+     * Ширина плашки — по итоговому тексту (задана при создании).
+     */
+    private countUp (pill: ReturnType<typeof makeJellyPill>, total: number): void
+    {
+        if (total <= 0)
+        {
+            return;
+        }
+
+        const duration = Math.min(FEEL.countUpMaxMs, total * FEEL.countUpPerSecMs);
+        let shown = -1;
+        let lastTick = -1e9;
+        pill.setLabel(STRINGS.timeLeft(0));
+
+        this.tweens.addCounter({
+            from: 0,
+            to: total,
+            delay: 350,
+            duration,
+            ease: 'Quad.easeOut',
+            onUpdate: (tween) =>
+            {
+                const v = Math.round(tween.getValue() ?? total);
+
+                if (v === shown)
+                {
+                    return;
+                }
+
+                shown = v;
+                pill.setLabel(STRINGS.timeLeft(v));
+
+                // Тиканье не чаще раза в 40 мс — на быстром счёте звук не сливается в гул.
+                const now = this.time.now;
+
+                if (now - lastTick >= 40)
+                {
+                    lastTick = now;
+                    audio.sfx.countTick(v / total);
+                }
+            },
+            onComplete: () =>
+            {
+                pill.setLabel(STRINGS.timeLeft(total));
+                haptics.tick();
+                this.tweens.add({ targets: pill, scale: { from: 1.12, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+            }
+        });
     }
 
     private celebrate (y: number): void

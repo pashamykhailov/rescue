@@ -16,16 +16,24 @@ export class BoardInput
     private readonly view: BoardView;
     private readonly onSwap: (a: Pos, b: Pos) => void;
     private readonly onActivity: () => void;
+    private readonly onSelect: () => void;
     private pressCell: Pos | null = null;
     private pressX = 0;
     private pressY = 0;
     private selected: Pos | null = null;
 
-    constructor (scene: Phaser.Scene, view: BoardView, onSwap: (a: Pos, b: Pos) => void, onActivity: () => void = () => undefined)
+    constructor (
+        scene: Phaser.Scene,
+        view: BoardView,
+        onSwap: (a: Pos, b: Pos) => void,
+        onActivity: () => void = () => undefined,
+        onSelect: () => void = () => undefined
+    )
     {
         this.view = view;
         this.onSwap = onSwap;
         this.onActivity = onActivity;
+        this.onSelect = onSelect;
 
         const input = scene.input;
         input.on(Phaser.Input.Events.POINTER_DOWN, this.handleDown, this);
@@ -153,5 +161,6 @@ export class BoardInput
     {
         this.selected = cell;
         this.view.setSelected(cell);
+        this.onSelect();
     }
 }

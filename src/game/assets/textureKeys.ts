@@ -54,7 +54,12 @@ export const TEX = {
     /** Меню и экраны: замочек и галочка узлов уровней, облачко пара/сажи. */
     uiLock: 'ui-lock',
     uiCheck: 'ui-check',
-    uiPuff: 'ui-puff'
+    uiPuff: 'ui-puff',
+    /** Значки настроек: звук, музыка, вибрация и перечёркивание «выключено». */
+    uiSound: 'ui-sound',
+    uiMusic: 'ui-music',
+    uiVibrate: 'ui-vibrate',
+    uiSlash: 'ui-slash'
 } as const;
 
 /** Слои кнопки-желе по виду (JELLY_KINDS): основа с толщиной и лицо, которое проседает при нажатии. */

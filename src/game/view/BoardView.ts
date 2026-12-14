@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import type { BoardTheme } from '../../config/gameConfig';
-import { BOARD_THEMES, DEPTH, FX, LAYOUT, MOTION, POOL, SAFE_AREA, TILE_COLORS, TILE_PALETTE, TIMING } from '../../config/gameConfig';
+import { BOARD_THEMES, DEPTH, FEEL, FX, LAYOUT, MOTION, POOL, SAFE_AREA, TILE_COLORS, TILE_PALETTE, TIMING } from '../../config/gameConfig';
 import type { CascadeStep, Grid, Pos, ShuffleResult, SwapResult, Tile } from '../../core';
 import { TEX, tileTextureKey } from '../assets/textureKeys';
+import { cascadeEscalation } from '../audio/tuning';
 import { progressAsync, tweenAsync, waitAsync } from './async';
 import { ObjectPool } from './ObjectPool';
 
@@ -44,6 +45,11 @@ export interface PlaybackHooks
 {
     /** Вызывается в начале каждого шага каскада (до анимации исчезновения). */
     onStep?: (step: CascadeStep, index: number) => void;
+    /**
+     * Фишки шага начинают исчезать (после микропаузы перед спецфишками): момент для звука «чпока»,
+     * луча/взрыва и вибрации.
+     */
+    onClear?: (step: CascadeStep, index: number) => void;
     /** Вызывается перед анимацией перемешивания. */
     onShuffle?: () => void;
 }
@@ -632,7 +638,7 @@ export class BoardView
             }
 
             hooks.onStep?.(result.steps[i], i);
-            await this.playStep(result.steps[i]);
+            await this.playStep(result.steps[i], i, hooks);
         }
 
         if (result.shuffle && !this.destroyed)
@@ -680,8 +686,24 @@ export class BoardView
         await Promise.all(tweens);
     }
 
-    private async playStep (step: CascadeStep): Promise<void>
+    private async playStep (step: CascadeStep, index: number, hooks: PlaybackHooks): Promise<void>
     {
+        // Нарастание каскада: каждый следующий шаг чуть сильнее (до потолка).
+        const boost = cascadeEscalation(index, FEEL.cascadeCap);
+
+        // 0. Микропауза перед спецфишкой: поле замирает, спецфишка набухает и светлеет.
+        if (step.activated.length > 0)
+        {
+            await this.hitStop(step);
+
+            if (this.destroyed)
+            {
+                return;
+            }
+        }
+
+        hooks.onClear?.(step, index);
+
         // 1. Эффекты спецфишек: луч линии, вспышка бомбы, затухающая тряска.
         let shake: { duration: number; x: number; y: number } | null = null;
 
@@ -720,8 +742,14 @@ export class BoardView
 
             clearedIds.push(c.tile.id);
             this.claim(sprite);
-            this.emitBurst(sprite.x, sprite.y, c.tile);
-            clears.push(this.popTile(sprite));
+            this.emitBurst(sprite.x, sprite.y, c.tile, boost);
+            clears.push(this.popTile(sprite, boost));
+        }
+
+        // Ударная волна от спецфишек: уцелевшие соседи отскакивают и возвращаются (короче исчезновения).
+        for (const act of step.activated.slice(0, 3))
+        {
+            this.shockwave(act.pos);
         }
 
         await Promise.all(clears);
@@ -754,8 +782,21 @@ export class BoardView
             await Promise.all(pops);
         }
 
-        // 4. Падение и досыпание.
+        // 4. Падение и досыпание. Столбцы стартуют с небольшой задержкой слева направо (с потолком).
         const moves: Promise<void>[] = [];
+        let minCol = this.cols;
+
+        for (const f of step.falls)
+        {
+            minCol = Math.min(minCol, f.to.col);
+        }
+
+        for (const sp of step.spawns)
+        {
+            minCol = Math.min(minCol, sp.to.col);
+        }
+
+        const stagger = (col: number) => Math.min((col - minCol) * FEEL.columnStaggerMs, FEEL.columnStaggerMaxMs);
 
         for (const f of step.falls)
         {
@@ -770,7 +811,7 @@ export class BoardView
             if (sprite)
             {
                 this.claim(sprite);
-                moves.push(this.fallTo(sprite, f.to, f.to.row - f.from.row));
+                moves.push(this.fallTo(sprite, f.to, f.to.row - f.from.row, stagger(f.to.col)));
             }
         }
 
@@ -778,7 +819,7 @@ export class BoardView
         {
             const sprite = this.placeSprite(s.tile, this.cellX(s.to.col), this.cellY(s.fromRow));
             this.setCell(s.to, s.tile.id);
-            moves.push(this.fallTo(sprite, s.to, s.to.row - s.fromRow));
+            moves.push(this.fallTo(sprite, s.to, s.to.row - s.fromRow, stagger(s.to.col)));
         }
 
         await Promise.all(moves);
@@ -789,7 +830,7 @@ export class BoardView
      * Падение: фишка вытягивается по ходу полёта, у пола сплющивается и пружинит (пружинка идёт уже
      * после выполнения промиса — каскад не замедляется).
      */
-    private fallTo (sprite: Image, to: Pos, rows: number): Promise<void>
+    private fallTo (sprite: Image, to: Pos, rows: number, delay = 0): Promise<void>
     {
         const duration = Phaser.Math.Clamp(TIMING.fallMin + rows * TIMING.fallPerRow, TIMING.fallMin, TIMING.fallMax);
         const bs = this.baseScale;
@@ -800,6 +841,7 @@ export class BoardView
             x: this.cellX(to.col),
             y,
             duration,
+            delay,
             ease: 'Quad.easeIn',
             onUpdate: (tween) =>
             {
@@ -814,9 +856,12 @@ export class BoardView
      * «Чпок»: фишка раздувается со вспышкой, затем схлопывается и бледнеет; кольцо-всплеск цвета фишки.
      * Длительность прежняя (TIMING.clear).
      */
-    private popTile (sprite: Image): Promise<void>
+    private popTile (sprite: Image, boost = 0): Promise<void>
     {
         const bs = this.baseScale;
+        // Поздние шаги каскада: фишка раздувается сильнее и вспыхивает ярче.
+        const peak = MOTION.popPeak * (1 + FEEL.cascadePopBoost * boost);
+        const flash = Math.min(1, MOTION.popFlash + FEEL.cascadeFlashBoost * boost);
         // Над полосой-крышкой лотка: раздувшаяся фишка первого ряда не обрезается сверху.
         sprite.setTintMode(Phaser.TintModes.MULTIPLY_ADD).setTint(0xffffff).setDepth(DEPTH.tiles + 0.5);
 
@@ -827,16 +872,16 @@ export class BoardView
 
             if (k < MOTION.popUp)
             {
-                s = MOTION.popStart + (MOTION.popPeak - MOTION.popStart) * (k / MOTION.popUp);
+                s = MOTION.popStart + (peak - MOTION.popStart) * (k / MOTION.popUp);
             }
             else
             {
                 const u = (k - MOTION.popUp) / (1 - MOTION.popUp);
-                s = MOTION.popPeak * (1 - u * u);
+                s = peak * (1 - u * u);
                 alpha = 1 - u * 0.6;
             }
 
-            sprite.setScale(bs * s).setAlpha(alpha).setTint2(gray(MOTION.popFlash * (k < MOTION.popUp ? k / MOTION.popUp : 1)));
+            sprite.setScale(bs * s).setAlpha(alpha).setTint2(gray(flash * (k < MOTION.popUp ? k / MOTION.popUp : 1)));
         });
     }
 
@@ -864,10 +909,82 @@ export class BoardView
 
     // ---------- эффекты ----------
 
-    private emitBurst (x: number, y: number, tile: Tile): void
+    /** Микропауза (hit-stop) перед срабатыванием спецфишек: они набухают и светлеют, остальное поле стоит. */
+    private async hitStop (step: CascadeStep): Promise<void>
+    {
+        const sprites: Image[] = [];
+
+        for (const act of step.activated)
+        {
+            const sprite = this.sprites.get(act.tile.id);
+
+            if (sprite)
+            {
+                this.claim(sprite);
+                sprite.setTintMode(Phaser.TintModes.MULTIPLY_ADD).setTint(0xffffff).setDepth(DEPTH.tiles + 0.5);
+                sprites.push(sprite);
+            }
+        }
+
+        const bs = this.baseScale;
+
+        await progressAsync(this.scene, FEEL.hitStopMs, (k) =>
+        {
+            for (const s of sprites)
+            {
+                s.setScale(bs * (1 + 0.18 * k)).setTint2(gray(0.55 * k));
+            }
+        });
+    }
+
+    /** Ударная волна: уцелевшие фишки в радиусе отскакивают от центра и возвращаются (yoyo). */
+    private shockwave (center: Pos): void
+    {
+        const cx = this.cellX(center.col);
+        const cy = this.cellY(center.row);
+        const r = FEEL.shockRadius;
+        const reach = Math.ceil(r);
+
+        for (let row = center.row - reach; row <= center.row + reach; row++)
+        {
+            for (let col = center.col - reach; col <= center.col + reach; col++)
+            {
+                if (row < 0 || row >= this.rows || col < 0 || col >= this.cols || (row === center.row && col === center.col))
+                {
+                    continue;
+                }
+
+                const dist = Math.hypot(row - center.row, col - center.col);
+                const sprite = this.spriteAt({ row, col });
+
+                if (dist > r || !sprite)
+                {
+                    continue;
+                }
+
+                this.claim(sprite);
+                const x = this.cellX(col);
+                const y = this.cellY(row);
+                const push = this.tileSize * FEEL.shockPush * (1 - (dist - 1) / r);
+                sprite.setPosition(x, y);
+                this.scene.tweens.add({
+                    targets: sprite,
+                    x: x + ((x - cx) / (dist * this.tileSize)) * push,
+                    y: y + ((y - cy) / (dist * this.tileSize)) * push,
+                    duration: FEEL.shockOutMs,
+                    yoyo: true,
+                    ease: 'Quad.easeOut',
+                    onComplete: () => sprite.setPosition(x, y),
+                    onStop: () => sprite.setPosition(x, y)
+                });
+            }
+        }
+    }
+
+    private emitBurst (x: number, y: number, tile: Tile, boost = 0): void
     {
         this.burstTint = tile.special === 'colorBomb' ? 0xffffff : TILE_COLORS[tile.color] ?? 0xffffff;
-        this.burst.explode(FX.particlesPerTile, x, y);
+        this.burst.explode(FX.particlesPerTile + Math.round(FEEL.cascadeParticlesBoost * boost), x, y);
 
         const ring = this.rings.find((r) => !r.active);
 

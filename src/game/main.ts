@@ -5,6 +5,7 @@ import { Level } from './scenes/Level';
 import { Menu } from './scenes/Menu';
 import { Preload } from './scenes/Preload';
 import { Result } from './scenes/Result';
+import { audio, settings } from './services';
 
 /**
  * Конфигурация игры. Режим EXPAND: безопасная область 720×1280 (9:16) видна всегда,
@@ -39,7 +40,7 @@ export default function startGame (parent: string): Phaser.Game
     // Только в dev-сборке: доступ к игре из консоли браузера и автотестов.
     if (import.meta.env.DEV)
     {
-        (window as unknown as { __game?: Phaser.Game }).__game = game;
+        Object.assign(window as unknown as Record<string, unknown>, { __game: game, __audio: audio, __settings: settings });
     }
 
     return game;

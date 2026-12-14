@@ -3,6 +3,8 @@ import type { BoardTheme, JellyKind, RoomTheme, TileShades } from '../../config/
 import { FADE_RGB, JELLY_BUTTON, JELLY_KINDS, ROOM, STYLE_COLORS, TILE_PALETTE } from '../../config/gameConfig';
 import { JELLY, ROOM_FRAME } from '../assets/placeholders';
 import { jellyTextureKeys, roomFrameTextureKey, TEX } from '../assets/textureKeys';
+import type { SettingKey } from '../../storage/SettingsStore';
+import { audio, haptics, settings } from '../services';
 
 // Только системные шрифты (внешних нет): Windows — Segoe UI, iOS/macOS — системный San Francisco
 // (system-ui / -apple-system), Android — Roboto. Жирность задаётся отдельно (bold / 900).
@@ -186,6 +188,7 @@ export function makeJellyButton (
     {
         down = true;
         button.press(1);
+        uiPressFeedback();
     });
     button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () =>
     {
@@ -447,3 +450,118 @@ export function addKingBlocks (scene: Phaser.Scene, kx: number, floorY: number, 
     return floorY - bh + 8 * scale;
 }
 
+
+// ---------- звук и вибрация нажатий, выключатели настроек ----------
+
+/** Отклик нажатия кнопки интерфейса: мягкий «чпок» и лёгкий тик вибрации. */
+export function uiPressFeedback (): void
+{
+    audio.sfx.click();
+    haptics.tick();
+}
+
+/** Значок каждой настройки. */
+const SETTING_ICONS: Readonly<Record<SettingKey, string>> = {
+    sfx: TEX.uiSound,
+    music: TEX.uiMusic,
+    vibration: TEX.uiVibrate
+};
+
+export interface SettingToggleOptions
+{
+    /** Сторона квадратной кнопки (лицо). */
+    readonly size?: number;
+    /** Шаг между кнопками. */
+    readonly gap?: number;
+    /** Кнопки столбиком (по умолчанию — в ряд). */
+    readonly vertical?: boolean;
+}
+
+/**
+ * Выключатель настройки — квадратное желе со значком: включено — мята, выключено — крем, значок бледный
+ * и перечёркнут. Срабатывает на отпускание над кнопкой, без твинов (работает и на паузе). Меняет настройку сразу.
+ */
+export function makeSettingToggle (scene: Phaser.Scene, x: number, y: number, key: SettingKey, size = 84): Phaser.GameObjects.Container
+{
+    const opts = { width: size, faceHeight: size, fontSize: 20 };
+    const on = new JellyPill(scene, 0, 0, '', { ...opts, kind: 'mint' });
+    const off = new JellyPill(scene, 0, 0, '', { ...opts, kind: 'cream' });
+    const iconScale = (size * 0.62) / 56;
+    const icon = scene.add.image(0, 0, SETTING_ICONS[key]).setScale(iconScale);
+    const slash = scene.add.image(0, 0, TEX.uiSlash).setScale(iconScale);
+    const box = scene.add.container(x, y, [ on, off, icon, slash ]).setName(`toggle-${key}`);
+    const th = on.thickness;
+
+    const refresh = () =>
+    {
+        const value = settings.values[key];
+        on.setVisible(value);
+        off.setVisible(!value);
+        icon.setAlpha(value ? 1 : 0.45);
+        slash.setVisible(!value);
+    };
+    const press = (amount: number) =>
+    {
+        on.press(amount);
+        off.press(amount);
+        const dy = th * JELLY_BUTTON.pressDepth * amount;
+        icon.setY(dy);
+        slash.setY(dy);
+    };
+
+    refresh();
+    box.setSize(size, size + th);
+    box.setInteractive({
+        hitArea: new Phaser.Geom.Rectangle(0, th / 2, size, size + th),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+        useHandCursor: true
+    });
+
+    let down = false;
+    box.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () =>
+    {
+        down = true;
+        press(1);
+    });
+    box.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () =>
+    {
+        down = false;
+        press(0);
+    });
+    box.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () =>
+    {
+        press(0);
+
+        if (!down)
+        {
+            return;
+        }
+
+        down = false;
+        // Сначала меняем настройку — включённый звук/вибрация сразу отзываются на это же нажатие.
+        void settings.toggle(key);
+        uiPressFeedback();
+    });
+
+    // Настройку могли поменять в другом месте — значок следует за ней.
+    const unsubscribe = settings.onChange(refresh);
+    box.once(Phaser.GameObjects.Events.DESTROY, unsubscribe);
+
+    return box;
+}
+
+/** Ряд (или столбик) из трёх выключателей: звуки, музыка, вибрация. Центр — в (x, y). */
+export function makeSettingsToggles (scene: Phaser.Scene, x: number, y: number, options: SettingToggleOptions = {}): Phaser.GameObjects.Container
+{
+    const size = options.size ?? 84;
+    const gap = options.gap ?? size + 24;
+    const keys: SettingKey[] = [ 'sfx', 'music', 'vibration' ];
+    const items = keys.map((k, i) =>
+    {
+        const d = (i - 1) * gap;
+
+        return makeSettingToggle(scene, options.vertical ? 0 : d, options.vertical ? d : 0, k, size);
+    });
+
+    return scene.add.container(x, y, items).setName('settings-toggles');
+}

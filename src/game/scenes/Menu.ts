@@ -6,10 +6,10 @@ import type { LevelData } from '../../core/level';
 import { LEVEL_NODE } from '../assets/placeholders';
 import { levelNodeTextureKeys, TEX } from '../assets/textureKeys';
 import { LEVELS } from '../levelRegistry';
-import { progress } from '../services';
+import { audio, progress } from '../services';
 import { KingView } from '../view/KingView';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
-import { addKingBlocks, CREAM_CSS, drawWorldBackground, fadeIn, FONT_HEAVY, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
+import { addKingBlocks, CREAM_CSS, drawWorldBackground, fadeIn, FONT_HEAVY, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText, uiPressFeedback } from '../view/ui';
 import { SceneKeys } from './keys';
 
 /** Раскладка меню в координатах безопасной области 720×1280 (на вытянутых экранах верх и низ раздвигаются). */
@@ -26,7 +26,12 @@ const M = {
     nodeSize: 100,
     nodeStep: 122,
     playY: 1158,
-    resetY: 1238
+    resetY: 1238,
+    /** Выключатели звука, музыки и вибрации: столбик справа от короля. */
+    togglesX: 646,
+    togglesY: 420,
+    toggleSize: 62,
+    toggleGap: 88
 } as const;
 
 /** Мир на карте уровней: вода (1–5) и лава (6–10) — по типу угрозы уровня. */
@@ -75,6 +80,11 @@ export class Menu extends Phaser.Scene
         // Король покачивается на кубиках (дыхание и моргание — свои, из KingView).
         this.tweens.add({ targets: this.king.sprite, y: feetY - 10, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
+        makeSettingsToggles(this, M.togglesX, M.togglesY, { size: M.toggleSize, gap: M.toggleGap, vertical: true }).setDepth(3);
+
+        // Спокойная музыка мира воды (зазвучит после первого касания — так требует браузер).
+        audio.music.play('water', 0);
+
         // ---------- карта уровней: два мира ----------
         const ids = LEVELS.map((l) => l.id);
         const next = this.firstPlayableLevel(ids);
@@ -100,6 +110,7 @@ export class Menu extends Phaser.Scene
         this.add.rectangle(cx, M.resetY + bottomDy + 19, reset.width, 3, STYLE_COLORS.ink, 0.35);
         reset.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, async () =>
         {
+            uiPressFeedback();
             await progress.reset();
             this.scene.restart();
         });
@@ -226,6 +237,7 @@ export class Menu extends Phaser.Scene
         {
             down = true;
             press(true);
+            uiPressFeedback();
         });
         node.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () =>
         {

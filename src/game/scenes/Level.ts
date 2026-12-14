@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
-import { boardThemeFor, DEPTH, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, TIMING } from '../../config/gameConfig';
+import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, LevelData, Pos } from '../../core';
 import { Board, colorIndexOf, ThreatMeter } from '../../core';
 import { getLevel, LEVELS } from '../levelRegistry';
-import { progress } from '../services';
+import { cascadeEscalation } from '../audio/tuning';
+import { audio, haptics, progress } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { RescueView } from '../view/RescueView';
 import { fitCameraToSafeArea } from '../view/safeArea';
-import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
+import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
 import type { LevelSceneData, ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
@@ -19,7 +20,7 @@ type LevelState = 'playing' | 'won' | 'lost';
 const INTRO_GRACE_MS = 1200;
 
 /** Панель паузы (лицевая часть, без толщины рамки). */
-const PAUSE_PANEL = { width: 560, height: 620 } as const;
+const PAUSE_PANEL = { width: 560, height: 750 } as const;
 
 /** Сцена уровня: сверху спасение короля, снизу поле match-3. */
 export class Level extends Phaser.Scene
@@ -41,6 +42,12 @@ export class Level extends Phaser.Scene
     private idleMs = 0;
     private hintShown = false;
     private finishing = false;
+    /** Замедление на победном ходе: сколько реальных мс ещё идёт. */
+    private slowMoMs = 0;
+    /** Угроза в начале последнего хода (для «на волоске»). */
+    private threatAtMoveStart = 0;
+    /** Последняя секунда таймера, на которой тикнули. */
+    private lastTickSec = -1;
 
     constructor ()
     {
@@ -61,6 +68,9 @@ export class Level extends Phaser.Scene
         this.idleMs = 0;
         this.hintShown = false;
         this.finishing = false;
+        this.slowMoMs = 0;
+        this.threatAtMoveStart = 0;
+        this.lastTickSec = -1;
     }
 
     create (): void
@@ -72,6 +82,8 @@ export class Level extends Phaser.Scene
         // После перезапуска из меню паузы часы и твины сцены не должны остаться на паузе.
         this.time.paused = false;
         this.tweens.resumeAll();
+        this.setTimeScale(1);
+        audio.setPaused(false);
 
         const { cols, rows, colors } = this.level;
         this.threat = new ThreatMeter(this.level);
@@ -80,7 +92,25 @@ export class Level extends Phaser.Scene
         this.rescue = new RescueView(this, this.level, () => this.setPaused(true));
         this.rescue.setTimeLeft(this.timeLeftSec);
         this.rescue.showBanner(STRINGS.threat[this.level.threatType]);
-        this.boardInput = new BoardInput(this, this.view, (a, b) => void this.handleSwap(a, b), () => this.resetIdle());
+        this.boardInput = new BoardInput(this, this.view, (a, b) => void this.handleSwap(a, b), () => this.resetIdle(), () =>
+        {
+            audio.sfx.select();
+            haptics.select();
+        });
+
+        // Король заговорил: тарабарщина «ой-ой» / «фух», при входе в панику — ещё и смешная сирена.
+        this.rescue.onSay = (hot) =>
+        {
+            audio.sfx.king(hot ? 'panic' : 'phew');
+
+            if (hot)
+            {
+                audio.sfx.panicAlarm();
+            }
+        };
+
+        // Музыка мира: темп и плотность растут вместе с угрозой.
+        audio.music.play(roomThemeFor(this.level.threatType).id, this.level.startThreat);
 
         // Мобильные прерывания (звонок, сворачивание, шторка уведомлений): ставим уровень на паузу,
         // чтобы игрок вернулся к меню паузы, а не к уже идущей угрозе.
@@ -91,6 +121,9 @@ export class Level extends Phaser.Scene
         {
             this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause);
             this.game.events.off(Phaser.Core.Events.BLUR, autoPause);
+            // Выход из уровня (в т.ч. из меню паузы): звук снова «не на паузе», время — обычное.
+            audio.setPaused(false);
+            this.setTimeScale(1);
         });
 
         fadeIn(this);
@@ -109,8 +142,22 @@ export class Level extends Phaser.Scene
             return;
         }
 
-        this.rescue.update(time, delta);
-        this.view.update(delta);
+        // Замедление победного хода: считается по реальному времени, кадровые анимации тоже замедляются.
+        let scaled = delta;
+
+        if (this.slowMoMs > 0)
+        {
+            this.slowMoMs -= delta;
+            scaled = delta * FEEL.slowMoScale;
+
+            if (this.slowMoMs <= 0)
+            {
+                this.setTimeScale(1);
+            }
+        }
+
+        this.rescue.update(time, scaled);
+        this.view.update(scaled);
 
         if (this.state === 'playing')
         {
@@ -143,6 +190,8 @@ export class Level extends Phaser.Scene
         this.rescue.setThreat(this.threat.level);
         this.rescue.setTimeLeft(this.timeLeftSec);
         this.updateKingMood();
+        audio.music.setThreat(this.threat.level);
+        this.tickTimer();
 
         if (this.threat.reachedTop)
         {
@@ -151,6 +200,65 @@ export class Level extends Phaser.Scene
         else if (this.timeLeftSec <= 0)
         {
             this.finish('lost', 'time');
+        }
+    }
+
+    /** Последние секунды: тихий тик-так раз в секунду. */
+    private tickTimer (): void
+    {
+        const sec = Math.ceil(this.timeLeftSec);
+
+        if (sec === this.lastTickSec)
+        {
+            return;
+        }
+
+        this.lastTickSec = sec;
+
+        if (sec > 0 && sec <= FEEL.timerTickSec)
+        {
+            audio.sfx.timerTick();
+        }
+    }
+
+    /** Фишки шага начали исчезать: звук «чпока» с тоном по каскаду, луч/взрыв спецфишек, вибрация. */
+    private onClearStep (step: CascadeStep, index: number): void
+    {
+        let line = false;
+        let bomb = false;
+
+        for (const act of step.activated)
+        {
+            if (act.tile.special === 'colorBomb')
+            {
+                bomb = true;
+            }
+            else if (act.tile.special === 'row' || act.tile.special === 'col')
+            {
+                line = true;
+            }
+        }
+
+        audio.sfx.match(index, cascadeEscalation(index, FEEL.cascadeCap));
+
+        if (line)
+        {
+            audio.sfx.lineZap();
+        }
+
+        if (bomb)
+        {
+            audio.sfx.bomb();
+        }
+
+        // Спецфишка важнее обычного матча (ограничитель частоты пропустит только первую вибрацию).
+        if (line || bomb)
+        {
+            haptics.special();
+        }
+        else
+        {
+            haptics.match(index);
         }
     }
 
@@ -183,6 +291,7 @@ export class Level extends Phaser.Scene
 
         const before = this.threat.level;
         this.threat.relieve(collected);
+        audio.sfx.relief(this.level.threatType);
         this.rescue.setThreat(this.threat.level);
         // Плашка «−N%» вылетает из центра собранных фишек.
         this.rescue.pulseRelief(before - this.threat.level, { x: sx / collected, y: sy / collected });
@@ -215,16 +324,37 @@ export class Level extends Phaser.Scene
         this.boardInput.clearSelection();
         this.view.clearHint();
 
+        audio.music.stop();
+
         if (state === 'won')
         {
             this.rescue.king.setState('saved');
-            this.rescue.showBanner(STRINGS.won, 2000);
             void progress.markCompleted(this.level.id, this.timeLeftSec);
+
+            // Победный ход доигрывается замедленно — «камера» задерживается на спасении.
+            this.slowMoMs = FEEL.slowMoMs;
+            this.setTimeScale(FEEL.slowMoScale);
+            audio.sfx.winJingle();
+            haptics.win();
+            this.time.delayedCall(260, () => audio.sfx.king('cheer'));
+
+            // «На волоске»: победили, когда угроза почти дошла до короля.
+            if (this.threatAtMoveStart >= FEEL.closeCallThreat)
+            {
+                this.rescue.showBanner(STRINGS.closeCall, 500);
+                this.time.delayedCall(420, () => this.rescue.showBanner(STRINGS.won, 2000));
+            }
+            else
+            {
+                this.rescue.showBanner(STRINGS.won, 2000);
+            }
         }
         else
         {
             this.rescue.king.setState('panic');
             this.rescue.showBanner(reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 2000);
+            audio.sfx.loseWah();
+            haptics.lose();
         }
     }
 
@@ -252,17 +382,25 @@ export class Level extends Phaser.Scene
         this.busy = true;
         this.boardInput.enabled = false;
         this.resetIdle();
+        this.threatAtMoveStart = this.threat.level;
 
         const result = this.board.trySwap(a, b);
 
         if (!result.valid)
         {
+            // «Бонк» и двойной толчок — в момент, когда фишки встретились и поехали обратно.
+            audio.sfx.swap();
+            audio.sfx.invalid(TIMING.swap / 1000);
+            this.time.delayedCall(TIMING.swap, () => haptics.invalid());
             await this.view.playInvalidSwap(a, b);
         }
         else
         {
+            audio.sfx.swap();
+            haptics.select();
             await this.view.playSwap(result, {
                 onStep: (step) => this.onCascadeStep(step),
+                onClear: (step, index) => this.onClearStep(step, index),
                 onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
             });
         }
@@ -320,6 +458,7 @@ export class Level extends Phaser.Scene
 
         this.paused = paused;
         this.time.paused = paused;
+        audio.setPaused(paused);
         // Кадровые анимации (пружинки, пульс тревоги, реплики) стоят сами: update не идёт на паузе.
         // Частицы и тряску камеры останавливаем отдельно — они живут вне твинов и таймеров сцены.
         this.view.setPaused(paused);
@@ -361,13 +500,22 @@ export class Level extends Phaser.Scene
         const resume = makeJellyButton(this, 0, top + 262, STRINGS.resume, () => this.setPaused(false), { kind: 'mint', width: 400, name: 'btn-resume' });
         const restart = makeJellyButton(this, 0, top + 386, STRINGS.restart, () => this.scene.restart({ levelId: this.level.id }), { kind: 'cream', width: 400, name: 'btn-restart' });
         const menu = makeJellyButton(this, 0, top + 510, STRINGS.menu, () => this.scene.start(SceneKeys.Menu), { kind: theme.id, width: 400, name: 'btn-menu' });
-        const box = this.add.container(cx, cy, [ panel.container, title, tag, resume, restart, menu ]);
+        // Выключатели звуков, музыки и вибрации — срабатывают сразу.
+        const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 112 });
+        const box = this.add.container(cx, cy, [ panel.container, title, tag, resume, restart, menu, toggles ]);
 
         // Коробка «выпрыгивает» (новый твин идёт, хотя остальные твины сцены на паузе).
         box.setScale(0.9);
         this.tweens.add({ targets: box, scale: 1, duration: 220, ease: 'Back.easeOut' });
 
         return this.add.container(0, 0, [ dim, box ]).setDepth(DEPTH.overlay);
+    }
+
+    /** Масштаб времени сцены (твины и таймеры): замедление победного хода. */
+    private setTimeScale (scale: number): void
+    {
+        this.tweens.timeScale = scale;
+        this.time.timeScale = scale;
     }
 
     // ---------- отладка ----------
