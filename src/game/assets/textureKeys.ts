@@ -12,20 +12,80 @@ export const TEX = {
     particleSpark: 'particle-spark',
     particleStar: 'particle-star',
     fxBeam: 'fx-beam',
+    reliefPill: 'fx-relief-pill',
+    /** Блеск, пробегающий по фишке в простое: несколько кадров (полоса в разных местах грани). */
+    fxGloss: 'fx-gloss',
+    /** Кольцо-всплеск при исчезновении фишки (белое, красится tint-ом). */
+    fxRing: 'fx-ring',
+    /** Мягкая виньетка по краям комнаты при панике (белая, красится tint-ом). */
+    fxVignette: 'fx-vignette',
+    /** Капля пота короля (скатывается в панике). */
+    fxSweat: 'fx-sweat',
+    /** Закрытые глаза короля (моргание) — кусок поверх текстуры короля. */
+    kingBlink: 'king-blink',
+    /** Флажок гирлянды (белый, красится tint-ом; качается). */
+    roomFlag: 'room-flag',
     kingCalm: 'king-calm',
     kingPanic: 'king-panic',
     kingSaved: 'king-saved',
-    room: 'room',
-    uiButton: 'ui-button',
-    uiButtonSmall: 'ui-button-small',
-    uiPanel: 'ui-panel',
-    uiLevel: 'ui-level',
-    uiLevelLocked: 'ui-level-locked',
-    uiLevelDone: 'ui-level-done',
-    iconPause: 'icon-pause',
-    iconLock: 'icon-lock',
-    iconCheck: 'icon-check'
+    roomFrame: 'room-frame',
+    roomFrameLava: 'room-frame-lava',
+    roomBlockA: 'room-block-a',
+    roomBlockB: 'room-block-b',
+    roomBlockK: 'room-block-k',
+    wallTopShade: 'room-wall-shade',
+    waterBubble: 'water-bubble',
+    waterDepth: 'water-depth',
+    /** Мягкая светящаяся точка (угольки лавы, ореолы лампочек), рисуется в режиме ADD. */
+    glowDot: 'fx-glow-dot',
+    lavaDepth: 'lava-depth',
+    /** Вертикальный белый градиент «прозрачно → сильно» (тёплый свет лавы на стене), красится tint-ом. */
+    wallWash: 'room-wall-wash',
+    /** Динамические CanvasTexture огромной цифры угрозы (перерисовываются при смене значения, не в манифесте). */
+    threatNumeral: 'threat-numeral',
+    threatNumeralUnder: 'threat-numeral-under',
+    threatNumeralHot: 'threat-numeral-hot',
+    /** Знак «%» огромной цифры — отдельной картинкой: он не режется поверхностью, а всплывает на ней. */
+    threatNumeralPct: 'threat-numeral-pct',
+    /** HUD уровня: кремовая плашка (пауза, «Собирай:», таймер), секундомер, полоски паузы. */
+    hudPillCream: 'hud-pill-cream',
+    hudStopwatch: 'hud-stopwatch',
+    hudPauseBars: 'hud-pause-bars',
+    /** Меню и экраны: замочек и галочка узлов уровней, облачко пара/сажи. */
+    uiLock: 'ui-lock',
+    uiCheck: 'ui-check',
+    uiPuff: 'ui-puff'
 } as const;
+
+/** Слои кнопки-желе по виду (JELLY_KINDS): основа с толщиной и лицо, которое проседает при нажатии. */
+export function jellyTextureKeys (kind: string): { base: string; face: string }
+{
+    return { base: `ui-jelly-${kind}-base`, face: `ui-jelly-${kind}-face` };
+}
+
+/** Слои узла уровня на карте меню по миру и состоянию (LEVEL_NODE_COLORS). */
+export function levelNodeTextureKeys (world: string, state: string): { base: string; face: string }
+{
+    return { base: `ui-node-${world}-${state}-base`, face: `ui-node-${world}-${state}-face` };
+}
+
+/** Тревожная рамка комнаты (цвета паники), проявляется поверх обычной при пульсе. */
+export function roomAlarmFrameTextureKey (themeId: 'water' | 'lava'): string
+{
+    return `room-frame-alarm-${themeId}`;
+}
+
+/** Текстура рамки комнаты для темы (RoomTheme.id). */
+export function roomFrameTextureKey (themeId: 'water' | 'lava'): string
+{
+    return themeId === 'lava' ? TEX.roomFrameLava : TEX.roomFrame;
+}
+
+/** Текстуры HUD, зависящие от мира: тёмная плашка (уровень, тег шкалы), тревожная плашка, колба. */
+export function hudTextureKeys (themeId: 'water' | 'lava'): { pill: string; alarm: string; flask: string }
+{
+    return { pill: `hud-pill-${themeId}`, alarm: `hud-alarm-${themeId}`, flask: `hud-flask-${themeId}` };
+}
 
 /** Ключ текстуры фишки по её цвету и виду. */
 export function tileTextureKey (color: ColorIndex, special: SpecialKind): string

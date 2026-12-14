@@ -1,5 +1,11 @@
 // Все настраиваемые числа игры в одном месте.
 
+/**
+ * Временный режим для просмотра дизайна: все уровни открыты в меню независимо от прогресса.
+ * Перед релизом вернуть false.
+ */
+export const UNLOCK_ALL_LEVELS = true;
+
 /** Безопасная область 9:16: всё важное помещается в неё на любом экране. */
 export const SAFE_AREA = {
     width: 720,
@@ -8,14 +14,21 @@ export const SAFE_AREA = {
 
 /** Раскладка экрана уровня внутри безопасной области (в пикселях игры). */
 export const LAYOUT = {
-    /** Верхняя треть — сцена спасения. */
-    rescue: { x: 0, y: 0, width: 720, height: 430 },
     /** Нижние две трети — поле. Фишки вписываются в эту область. */
-    board: { x: 24, y: 452, width: 672, height: 792 },
+    board: { x: 24, y: 470, width: 672, height: 774 },
+    /** Отступ лотка вокруг клеток поля; верх лотка = board.y − trayPad (до этой линии сцену закрывает комната). */
+    trayPad: 14,
+    /** Толщина лотка (тёмная полоса снизу). */
+    trayThickness: 12,
     /** Максимальный размер клетки поля. */
-    maxTileSize: 96,
+    maxTileSize: 92,
     /** Доля клетки, которую занимает фишка (остальное — зазор). */
-    tileFill: 0.9
+    tileFill: 0.9,
+    /**
+     * На вытянутых экранах (390×844 и т.п.) лишняя высота уходит в основном наверх — в комнату и HUD,
+     * а не пустой полосой под лотком. Доля лишней высоты над безопасной областью (0.5 — по центру).
+     */
+    tallTopShare: 0.9
 } as const;
 
 /** Длительности анимаций, мс. */
@@ -47,24 +60,176 @@ export const INPUT = {
 export const FX = {
     particlesPerTile: 7,
     particleReserve: 400,
-    /** Тряска камеры при срабатывании спецфишек: длительность (мс) и сила (доля экрана). */
-    shakeLine: { duration: 160, intensity: 0.006 },
-    shakeBomb: { duration: 280, intensity: 0.012 },
-    /** Сколько лучей очистки линии держать в пуле. */
-    beamPool: 12
+    /**
+     * Тряска камеры при срабатывании спецфишек: длительность (мс) и сила по x / y (доля экрана).
+     * Сила затухает к концу (квадратично), как в макете dir-1: «луч + тряска ~0.4 с».
+     */
+    shakeLine: { duration: 400, x: 0.02, y: 0.008 },
+    shakeBomb: { duration: 450, x: 0.026, y: 0.012 },
+    /** Сколько лучей очистки линии держать в пуле (на луч — два: ореол и белая сердцевина). */
+    beamPool: 12,
+    /** Луч линии: рост от фишки к краям, общее время, вспышка лотка. */
+    beamGrowMs: 120,
+    beamMs: 550,
+    beamTrayFlash: 0.18,
+    /** Бомба цвета: короткая вспышка лотка. */
+    bombFlash: 0.65,
+    bombFlashMs: 320,
+    /** Кольца-всплески при исчезновении фишек (пул). */
+    ringPool: 24,
+    ringMs: 420
 } as const;
 
 /**
- * Размеры спрайта короля. При замене графики поправьте chinY — высоту подбородка от верха текстуры:
- * угроза = 1 означает, что жидкость дошла до этой линии.
+ * Пружинистые движения фишек (макет dir-1): растяжение в полёте, сплющивание с затухающей пружиной
+ * при приземлении, просадка нажатой фишки на свою толщину, «чпок» перед исчезновением, блеск в простое.
+ */
+export const MOTION = {
+    /** Растяжение в полёте (к концу падения): по x сужается, по y вытягивается. */
+    fallStretchX: 0.09,
+    fallStretchY: 0.14,
+    /** Приземление: k = e^(−a·decay)·cos(a·freq), a — секунды; scaleY·(1 − squashY·k), scaleX·(1 + squashX·k). */
+    landMs: 560,
+    landSquashY: 0.22,
+    landSquashX: 0.17,
+    landDecay: 7.5,
+    landFreq: 24,
+    /** Нажатая/выбранная фишка проседает на толщину (доля высоты текстуры), скорость (мс до ~63%). */
+    pressDip: 0.12,
+    pressMs: 45,
+    /** Ведущая фишка при обмене чуть подрастает. */
+    swapLeadGrow: 0.12,
+    /** «Чпок»: первые popUp доли времени исчезновения фишка раздувается до popPeak, затем схлопывается. */
+    popUp: 0.3,
+    popStart: 1.08,
+    popPeak: 1.28,
+    /** Сила белой вспышки при «чпоке» (0..1). */
+    popFlash: 0.7,
+    /** Блеск: полоса пробегает по случайной фишке раз в glossMin..glossMax мс, за glossMs мс. */
+    glossMinMs: 1800,
+    glossMaxMs: 3600,
+    glossMs: 480,
+    glossFrames: 10
+} as const;
+
+/** Реакции комнаты: паника, облегчение, реплики короля. */
+export const REACTIONS = {
+    /** Частота пульса тревоги (рад/мс) и сила подсветки рамки и виньетки. */
+    pulseRate: 0.009,
+    frameAlarm: 0.9,
+    vignette: 0.45,
+    /** Пульс таймера (удар в секунду) и его сила. */
+    timerBeat: 0.06,
+    /** Реплики: показ (мс) и пауза до следующей такой же, чтобы не частить у порога. */
+    panicBubbleMs: 1700,
+    panicBubbleCooldownMs: 7000,
+    phewBubbleMs: 1300,
+    phewBubbleCooldownMs: 4000,
+    /** Полёт плашки «−N%» в колбу и пружинка колбы. */
+    reliefFlightMs: 720,
+    gaugeWobbleMs: 700,
+    /** Король: моргание (раз в min..max мс) и подскок при «Фух!». */
+    blinkMinMs: 2800,
+    blinkMaxMs: 5200,
+    blinkMs: 130,
+    hopMs: 700,
+    hopHeight: 16,
+    /** Капли пота в панике: раз в sweatEveryMs мс одна капля скатывается вниз. */
+    sweatEveryMs: 650,
+    sweatMs: 700
+} as const;
+
+/**
+ * Размеры текстуры короля (рисуется в 2× разрешении для чёткости). При замене графики поправьте chinY и noseY
+ * (высота от верха текстуры): на пороге паники жидкость доходит до подбородка, при угрозе 1 — до носа.
  */
 export const KING_ART = {
-    width: 200,
-    height: 260,
-    chinY: 150,
-    /** Масштаб спрайта на сцене. */
-    scale: 1
+    width: 400,
+    height: 520,
+    chinY: 300,
+    /** Нос (низ очков): сюда доходит жидкость при угрозе 1. */
+    noseY: 222,
+    /** Масштаб спрайта в комнате уровня. */
+    scale: 0.525,
+    /** Масштаб «как в старой графике» (200×260) — для меню и экрана результата. */
+    baseScale: 0.5
 } as const;
+
+/**
+ * Комната-коробка уровня (в координатах безопасной области). Низ комнаты фиксирован над лотком,
+ * верх рамки на экране 9:16 уходит за край, на вытянутых экранах над ним остаётся место для HUD.
+ */
+export const ROOM = {
+    /** Внешний край рамки от краёв экрана. */
+    sideMargin: 6,
+    /** Верх рамки на экране 9:16 (за краем экрана, HUD внутри комнаты). */
+    frameTop: -30,
+    /**
+     * Вытянутые экраны: строка HUD над рамкой (отступ сверху, высота плашек с толщиной, зазор до рамки).
+     * Если так верх рамки оказывается не выше tallFrameTopMax, экран считается «обычным» (9:16): рамка
+     * уходит за край (frameTop), HUD — внутри комнаты.
+     */
+    hudTopMargin: 22,
+    /** Зазор между «чёлкой» (safe-area-inset-top) и строкой HUD. */
+    insetGap: 8,
+    hudBand: 90,
+    hudGap: 22,
+    tallFrameTopMax: 40,
+    /** Низ лицевой грани рамки (под ней ещё толщина). */
+    frameBottom: 436,
+    /** Ширина рамки и её толщина снизу. */
+    frameWidth: 18,
+    frameThickness: 16,
+    /**
+     * Высота стены (от пола до верха) на экране 9:16. В более высокой комнате король и цифра крупнее:
+     * рост = 1 + (высота / baseInnerHeight − 1) · growGain, не больше growMax (король заполняет комнату, как в макете).
+     */
+    baseInnerHeight: 430,
+    growGain: 1.6,
+    growMax: 1.32,
+    /** Король стоит на кубике «К», рядом «А» и «Б». */
+    kingX: 452,
+    blockWidth: 74,
+    blockHeight: 68,
+    /** Огромная цифра угрозы на левой стене: левый край, базовая линия над полом, кегль (при росте ×1). */
+    numeralX: 36,
+    numeralLift: 34,
+    numeralFont: 232,
+    /** Правый край, за который цифра не заходит (дальше — король). */
+    numeralMaxRight: 370,
+    /**
+     * На 9:16 и планшетах HUD внутри комнаты: король чуть меньше, чтобы корона не упиралась в таймер,
+     * а строка HUD прижата выше (центр строки от верха видимой области).
+     */
+    compactKingScale: 0.88,
+    compactHudY: 46
+} as const;
+
+/** Цвета огромной цифры угрозы: лицо (градиент), толщина, подводная часть; hot — при панике. */
+export interface NumeralTheme
+{
+    readonly face: readonly [ string, string ];
+    readonly side: string;
+    readonly under: string;
+    readonly faceHot: readonly [ string, string ];
+    readonly sideHot: string;
+    readonly underHot: string;
+    /** Контур подводной копии: без него тонкие части цифр («4») теряются на светлой воде. */
+    readonly underEdge: string;
+    readonly underEdgeHot: string;
+}
+
+/**
+ * Как показывать часть цифры, ушедшую под жидкость.
+ * ripple — светлая копия нарезана полосками, которые колышутся (вода);
+ * melt — бледно-золотая копия нарезана столбиками, которые неровно «стекают» вниз (лава).
+ */
+export type NumeralUnderMode = 'ripple' | 'melt';
+
+export const NUMERAL_THEMES = {
+    water: { face: [ '#FFFFFF', '#FFE8C4' ], side: '#C9733A', under: '#E9FCFF', faceHot: [ '#FFC2CA', '#FF8A96' ], sideHot: '#C42446', underHot: '#FFD3DA', underEdge: '#0B6FA6', underEdgeHot: '#B0284F' },
+    lava: { face: [ '#FFF4EA', '#F6CFC0' ], side: '#8E3350', under: '#FFF1B8', faceHot: [ '#FFD9BE', '#FFA071' ], sideHot: '#B8340F', underHot: '#FFE29A', underEdge: '#A3261A', underEdgeHot: '#C2300E' }
+} as const satisfies Record<string, NumeralTheme>;
 
 /** Правила спасения. */
 export const RESCUE = {
@@ -76,6 +241,11 @@ export const RESCUE = {
 export const DEPTH = {
     boardBack: 0,
     tiles: 2,
+    /**
+     * Полоса лотка над первым рядом (BoardView): закрывает досыпающиеся фишки в щели между комнатой
+     * и полем. Выше обычных фишек, ниже обмениваемых и «чпокающих» (tiles + 0.5) и рамки выбора.
+     */
+    spawnCover: 2.4,
     select: 3,
     fx: 4,
     particles: 5,
@@ -89,23 +259,200 @@ export const POOL = {
     tileExtra: 24
 } as const;
 
-/** Цвета фишек (для частиц и UI). Порядок совпадает с COLOR_NAMES в core/level.ts. */
-export const TILE_COLORS: readonly number[] = [
-    0xe5484d, // red
-    0x3e8ef7, // blue
-    0x3fbf6a, // green
-    0xf5c23a, // yellow
-    0x9b5de5  // purple
+/** Желейная палитра фишек: основной цвет, тёмный (толщина, тень символа), светлый (верх грани). */
+export interface TileShades
+{
+    readonly base: number;
+    readonly dark: number;
+    readonly light: number;
+}
+
+/** Порядок совпадает с COLOR_NAMES в core/level.ts. Общая палитра леденцов из макета dir-mix. */
+export const TILE_PALETTE: readonly TileShades[] = [
+    { base: 0xff5468, dark: 0xc42446, light: 0xff9aa8 }, // red
+    { base: 0x2f8cff, dark: 0x1a55c4, light: 0x8cc0ff }, // blue
+    { base: 0x5bcf3a, dark: 0x2c8f22, light: 0xa8ee88 }, // green
+    { base: 0xffc93a, dark: 0xd4860e, light: 0xffe7a0 }, // yellow
+    { base: 0xa65cff, dark: 0x6a2ed0, light: 0xd4aaff }  // purple
 ];
 
-/** Палитра интерфейса. */
-export const UI_COLORS = {
-    background: 0x1b1530,
-    boardBack: 0x2a2147,
-    boardCell: 0x352b5a,
-    panel: 0x2f2552,
-    text: '#ffffff',
-    textDim: '#c9bfee',
-    accent: 0xffc94a,
-    danger: 0xff5a5a
+/** Основные цвета фишек (для частиц, лучей и UI). */
+export const TILE_COLORS: readonly number[] = TILE_PALETTE.map((p) => p.base);
+
+/** Оформление поля по мирам: фон вокруг лотка, лоток, клетки-слоты. */
+export interface BoardTheme
+{
+    /** Фон экрана вокруг лотка и его диагональные полосы. */
+    readonly bg: number;
+    readonly bgStripe: number;
+    readonly tray: number;
+    /** Толщина лотка (низ). */
+    readonly trayDark: number;
+    /** Светлая кромка сверху. */
+    readonly trayLight: number;
+    readonly cellA: number;
+    readonly cellB: number;
+}
+
+export const BOARD_THEMES = {
+    water: { bg: 0x3bddb0, bgStripe: 0x36d3a8, tray: 0x0f4a50, trayDark: 0x08292d, trayLight: 0x1f6a71, cellA: 0x0b3a3f, cellB: 0x0d4248 },
+    lava: { bg: 0x4a1830, bgStripe: 0x511b35, tray: 0x4a1a36, trayDark: 0x26091a, trayLight: 0x74345a, cellA: 0x2f0e22, cellB: 0x36112a }
+} as const satisfies Record<string, BoardTheme>;
+
+/** Тема поля по типу угрозы: лава — вечерний мир, всё остальное пока в стиле воды. */
+export function boardThemeFor (threatType: string): BoardTheme
+{
+    return threatType === 'lava' ? BOARD_THEMES.lava : BOARD_THEMES.water;
+}
+
+/**
+ * Оформление комнаты-коробки по мирам (макет dir-mix). Выбирается по типу угрозы (roomThemeFor),
+ * поэтому новые уровни не требуют кода: достаточно threatType в JSON.
+ */
+export interface RoomTheme
+{
+    /** Ключ темы: по нему выбирается запечённая текстура рамки. */
+    readonly id: 'water' | 'lava';
+    /** Фон мира вокруг коробки (те же полосы, что у поля). */
+    readonly board: BoardTheme;
+    readonly frame: number;
+    readonly frameDark: number;
+    readonly frameLight: number;
+    readonly wall: number;
+    readonly wallStripe: number;
+    /** Тень под верхней кромкой стены. */
+    readonly topShade: { readonly color: number; readonly alpha: number; readonly height: number };
+    /** Гирлянда: флажки (день) или лампочки (вечер). */
+    readonly garland: 'flags' | 'lights';
+    readonly garlandWire: number;
+    readonly garlandColors: readonly number[];
+    /** Огромная цифра угрозы. */
+    readonly numeral: NumeralTheme;
+    readonly numeralUnder: NumeralUnderMode;
+    /** Тёплый свет угрозы на кромке лотка (0 — нет). */
+    readonly trayGlow: number;
+    /** Плашки HUD и колба-шкала. */
+    readonly hud: HudTheme;
+}
+
+/**
+ * Цвета HUD уровня (макет dir-mix): тёмная плашка уровня и тега шкалы — цвета рамки, тревожная плашка
+ * таймера и тега «60%» — alarm, колба — кремовая с жидкостью цвета угрозы.
+ */
+export interface HudTheme
+{
+    readonly pill: number;
+    readonly pillDark: number;
+    readonly alarm: number;
+    readonly alarmDark: number;
+    /** Подкраска колбы выше отметки паники. */
+    readonly alarmFill: number;
+    /** Пустая часть колбы и её толщина. */
+    readonly track: number;
+    readonly flaskDark: number;
+    /** Жидкость в колбе: светлый край → основной цвет. */
+    readonly gaugeLight: number;
+    readonly gauge: number;
+    /** Пунктир порога паники на стене: цвет и непрозрачность (на тёмной стене лавы — ярче). */
+    readonly panicLine: number;
+    readonly panicLineAlpha: number;
+}
+
+export const ROOM_THEMES = {
+    water: {
+        id: 'water',
+        board: BOARD_THEMES.water,
+        frame: 0x0f4a50,
+        frameDark: 0x08292d,
+        frameLight: 0x1f6a71,
+        wall: 0xffc48c,
+        wallStripe: 0xffcf9f,
+        topShade: { color: 0x783c14, alpha: 0.22, height: 34 },
+        garland: 'flags',
+        garlandWire: 0x0b2e33,
+        garlandColors: [ 0x3bddb0, 0xfff3da, 0xff4d5e, 0x22b8e0 ],
+        numeral: NUMERAL_THEMES.water,
+        numeralUnder: 'ripple',
+        trayGlow: 0,
+        hud: { pill: 0x0f4a50, pillDark: 0x08292d, alarm: 0xc42446, alarmDark: 0x7e1229, alarmFill: 0xff4d5e, track: 0xe8dcc4, flaskDark: 0x08292d, gaugeLight: 0x46c8ea, gauge: 0x0d86bf, panicLine: 0xc42446, panicLineAlpha: 0.6 }
+    },
+    // Вечер: винные стены и рамка, гирлянда-лампочки; единственный сильный свет — от лавы.
+    lava: {
+        id: 'lava',
+        board: BOARD_THEMES.lava,
+        frame: 0x5a2140,
+        frameDark: 0x2e0d1f,
+        frameLight: 0x8a4168,
+        wall: 0x4e1d3b,
+        wallStripe: 0x55203f,
+        topShade: { color: 0x14030c, alpha: 0.5, height: 130 },
+        garland: 'lights',
+        garlandWire: 0x1e0814,
+        garlandColors: [ 0xffe27a, 0xffb98a, 0xffd27a, 0xff9f9f ],
+        numeral: NUMERAL_THEMES.lava,
+        numeralUnder: 'melt',
+        trayGlow: 0.35,
+        hud: { pill: 0x5a2140, pillDark: 0x2e0d1f, alarm: 0xb8340f, alarmDark: 0x6e1a08, alarmFill: 0xff6a2a, track: 0xe6d0c2, flaskDark: 0x2e0d1f, gaugeLight: 0xffc24a, gauge: 0xe2401e, panicLine: 0xff7a2e, panicLineAlpha: 0.92 }
+    }
+} as const satisfies Record<string, RoomTheme>;
+
+/** Тема комнаты по типу угрозы: лава — вечерний мир, всё остальное пока в стиле воды. */
+export function roomThemeFor (threatType: string): RoomTheme
+{
+    return threatType === 'lava' ? ROOM_THEMES.lava : ROOM_THEMES.water;
+}
+
+/** Общие цвета нового стиля (макет dir-mix). */
+export const STYLE_COLORS = {
+    ink: 0x0b2e33,
+    inkCss: '#0B2E33',
+    cream: 0xfff3da,
+    creamDark: 0xe2c79c,
+    mint: 0x3bddb0,
+    mintDark: 0x1ba584
 } as const;
+
+/** Фон до первой сцены (мятный мир). */
+export const UI_COLORS = {
+    background: 0x3bddb0
+} as const;
+
+/** Затемнение при переходах между сценами (RGB «чернил» — тёмная бирюза, подходит обоим мирам). */
+export const FADE_RGB = [ 11, 46, 51 ] as const;
+
+/**
+ * Кнопки-желе (меню, пауза, результат): лицо, толщина и цвет подписи.
+ * mint — главная кнопка, cream — второстепенная, water/lava — тёмные кнопки цвета рамки мира.
+ */
+export const JELLY_KINDS = {
+    mint: { face: 0x3bddb0, dark: 0x1ba584, text: '#0B2E33' },
+    cream: { face: 0xfff3da, dark: 0xe2c79c, text: '#0B2E33' },
+    water: { face: 0x0f4a50, dark: 0x08292d, text: '#FFF3DA' },
+    lava: { face: 0x5a2140, dark: 0x2e0d1f, text: '#FFF3DA' }
+} as const;
+
+export type JellyKind = keyof typeof JELLY_KINDS;
+
+/** Желейная кнопка: высота лица, толщина под ним и на сколько лицо проседает при нажатии (доля толщины). */
+export const JELLY_BUTTON = {
+    faceHeight: 92,
+    thickness: 13,
+    pressDepth: 0.8,
+    fontSize: 40
+} as const;
+
+/** Узлы уровней на карте меню: цвета по миру (открыт / пройден / закрыт). Вода — бирюза и мята, лава — оранжевый и золото. */
+export const LEVEL_NODE_COLORS = {
+    water: {
+        open: { face: 0x22b8e0, dark: 0x0d6f9c },
+        done: { face: 0x3bddb0, dark: 0x1b9a7c },
+        locked: { face: 0xa9c4c2, dark: 0x6e8f8e }
+    },
+    lava: {
+        open: { face: 0xff7a2e, dark: 0xb8340f },
+        done: { face: 0xffc24a, dark: 0xc77a10 },
+        locked: { face: 0x8e6178, dark: 0x5a3149 }
+    }
+} as const;
+
+export type LevelNodeState = 'open' | 'done' | 'locked';

@@ -1,16 +1,15 @@
 import Phaser from 'phaser';
-import { DEPTH, RESCUE, SAFE_AREA, TIMING, UI_COLORS } from '../../config/gameConfig';
+import { boardThemeFor, DEPTH, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, LevelData, Pos } from '../../core';
 import { Board, colorIndexOf, ThreatMeter } from '../../core';
-import { TEX } from '../assets/textureKeys';
 import { getLevel, LEVELS } from '../levelRegistry';
 import { progress } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { RescueView } from '../view/RescueView';
 import { fitCameraToSafeArea } from '../view/safeArea';
-import { makeButton, makeText } from '../view/ui';
+import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
 import type { LevelSceneData, ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
@@ -18,6 +17,9 @@ type LevelState = 'playing' | 'won' | 'lost';
 
 /** Угроза начинает расти не сразу, а после короткого вступления. */
 const INTRO_GRACE_MS = 1200;
+
+/** Панель паузы (лицевая часть, без толщины рамки). */
+const PAUSE_PANEL = { width: 560, height: 620 } as const;
 
 /** Сцена уровня: сверху спасение короля, снизу поле match-3. */
 export class Level extends Phaser.Scene
@@ -63,8 +65,9 @@ export class Level extends Phaser.Scene
 
     create (): void
     {
-        this.cameras.main.setBackgroundColor(UI_COLORS.background);
-        fitCameraToSafeArea(this);
+        this.cameras.main.setBackgroundColor(boardThemeFor(this.level.threatType).bg);
+        // Под полем остаётся место (низ безопасной области ниже лотка): если полоса «домой» больше — поле поднимается.
+        fitCameraToSafeArea(this, undefined, LAYOUT.tallTopShare, SAFE_AREA.height - LAYOUT.board.y - LAYOUT.board.height);
 
         // После перезапуска из меню паузы часы и твины сцены не должны остаться на паузе.
         this.time.paused = false;
@@ -73,7 +76,7 @@ export class Level extends Phaser.Scene
         const { cols, rows, colors } = this.level;
         this.threat = new ThreatMeter(this.level);
         this.board = new Board({ cols, rows, colors, rng: Math.random });
-        this.view = new BoardView(this, this.board.grid);
+        this.view = new BoardView(this, this.board.grid, boardThemeFor(this.level.threatType));
         this.rescue = new RescueView(this, this.level, () => this.setPaused(true));
         this.rescue.setTimeLeft(this.timeLeftSec);
         this.rescue.showBanner(STRINGS.threat[this.level.threatType]);
@@ -90,7 +93,7 @@ export class Level extends Phaser.Scene
             this.game.events.off(Phaser.Core.Events.BLUR, autoPause);
         });
 
-        this.cameras.main.fadeIn(250, 27, 21, 48);
+        fadeIn(this);
 
         // Только в dev-сборке: доступ к сцене из консоли браузера и автотестов.
         if (import.meta.env.DEV)
@@ -107,6 +110,7 @@ export class Level extends Phaser.Scene
         }
 
         this.rescue.update(time, delta);
+        this.view.update(delta);
 
         if (this.state === 'playing')
         {
@@ -158,7 +162,19 @@ export class Level extends Phaser.Scene
         }
 
         // Угрозу понижают только фишки целевого цвета (обычные и линейные; у бомбы цвета нет).
-        const collected = step.cleared.filter((c) => c.tile.special !== 'colorBomb' && c.tile.color === this.targetColor).length;
+        let collected = 0;
+        let sx = 0;
+        let sy = 0;
+
+        for (const c of step.cleared)
+        {
+            if (c.tile.special !== 'colorBomb' && c.tile.color === this.targetColor)
+            {
+                collected++;
+                sx += this.view.cellX(c.pos.col);
+                sy += this.view.cellY(c.pos.row);
+            }
+        }
 
         if (collected === 0)
         {
@@ -168,7 +184,8 @@ export class Level extends Phaser.Scene
         const before = this.threat.level;
         this.threat.relieve(collected);
         this.rescue.setThreat(this.threat.level);
-        this.rescue.pulseRelief(before - this.threat.level);
+        // Плашка «−N%» вылетает из центра собранных фишек.
+        this.rescue.pulseRelief(before - this.threat.level, { x: sx / collected, y: sy / collected });
         this.updateKingMood();
 
         if (this.threat.cleared)
@@ -220,11 +237,7 @@ export class Level extends Phaser.Scene
             reason: this.lossReason
         };
 
-        this.cameras.main.fadeOut(250, 27, 21, 48);
-        this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () =>
-        {
-            this.scene.start(SceneKeys.Result, data);
-        });
+        fadeTo(this, () => this.scene.start(SceneKeys.Result, data), 250);
     }
 
     // ---------- ход ----------
@@ -307,6 +320,15 @@ export class Level extends Phaser.Scene
 
         this.paused = paused;
         this.time.paused = paused;
+        // Кадровые анимации (пружинки, пульс тревоги, реплики) стоят сами: update не идёт на паузе.
+        // Частицы и тряску камеры останавливаем отдельно — они живут вне твинов и таймеров сцены.
+        this.view.setPaused(paused);
+        this.rescue.setPaused(paused);
+
+        if (paused)
+        {
+            this.cameras.main.shakeEffect.reset();
+        }
 
         if (paused)
         {
@@ -323,20 +345,29 @@ export class Level extends Phaser.Scene
         }
     }
 
+    /** Пауза: затемнение и панель-коробка мира с кнопками-желе «Продолжить / Заново / Меню». */
     private createPauseOverlay (): Phaser.GameObjects.Container
     {
         const cx = SAFE_AREA.width / 2;
         const cy = SAFE_AREA.height / 2;
+        const theme = roomThemeFor(this.level.threatType);
 
         // Затемнение перехватывает касания, чтобы они не доходили до поля.
-        const dim = this.add.rectangle(cx, cy, SAFE_AREA.width * 3, SAFE_AREA.height * 3, 0x000000, 0.6).setInteractive();
-        const panel = this.add.image(cx, cy + 6, TEX.uiPanel).setScale(0.9, 0.98);
-        const title = makeText(this, cx, cy - 170, STRINGS.paused, 56);
-        const resume = makeButton(this, cx, cy - 50, STRINGS.resume, () => this.setPaused(false));
-        const restart = makeButton(this, cx, cy + 70, STRINGS.restart, () => this.scene.restart({ levelId: this.level.id }));
-        const menu = makeButton(this, cx, cy + 190, STRINGS.menu, () => this.scene.start(SceneKeys.Menu));
+        const dim = this.add.rectangle(cx, cy, SAFE_AREA.width * 3, SAFE_AREA.height * 3, STYLE_COLORS.ink, 0.6).setInteractive();
+        const panel = makeToyPanel(this, 0, 0, PAUSE_PANEL.width, PAUSE_PANEL.height, theme);
+        const top = -PAUSE_PANEL.height / 2;
+        const title = makeToyText(this, 0, top + 112, STRINGS.paused, { size: 84 });
+        const tag = makeJellyPill(this, 0, top + 4, STRINGS.level(this.level.id), { kind: theme.id, faceHeight: 54, fontSize: 28, minWidth: 220 });
+        const resume = makeJellyButton(this, 0, top + 262, STRINGS.resume, () => this.setPaused(false), { kind: 'mint', width: 400, name: 'btn-resume' });
+        const restart = makeJellyButton(this, 0, top + 386, STRINGS.restart, () => this.scene.restart({ levelId: this.level.id }), { kind: 'cream', width: 400, name: 'btn-restart' });
+        const menu = makeJellyButton(this, 0, top + 510, STRINGS.menu, () => this.scene.start(SceneKeys.Menu), { kind: theme.id, width: 400, name: 'btn-menu' });
+        const box = this.add.container(cx, cy, [ panel.container, title, tag, resume, restart, menu ]);
 
-        return this.add.container(0, 0, [ dim, panel, title, resume, restart, menu ]).setDepth(DEPTH.overlay);
+        // Коробка «выпрыгивает» (новый твин идёт, хотя остальные твины сцены на паузе).
+        box.setScale(0.9);
+        this.tweens.add({ targets: box, scale: 1, duration: 220, ease: 'Back.easeOut' });
+
+        return this.add.container(0, 0, [ dim, box ]).setDepth(DEPTH.overlay);
     }
 
     // ---------- отладка ----------

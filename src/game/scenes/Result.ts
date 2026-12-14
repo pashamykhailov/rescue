@@ -1,18 +1,42 @@
 import Phaser from 'phaser';
-import { SAFE_AREA, TILE_COLORS, UI_COLORS } from '../../config/gameConfig';
+import type { RoomTheme } from '../../config/gameConfig';
+import { roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import { TEX } from '../assets/textureKeys';
-import { getNextLevel } from '../levelRegistry';
+import { getLevel, getNextLevel } from '../levelRegistry';
 import { progress } from '../services';
-import { fitCameraToSafeArea } from '../view/safeArea';
-import { makeButton, makeText } from '../view/ui';
+import { KingView } from '../view/KingView';
+import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
+import { addKingBlocks, CREAM_CSS, drawWorldBackground, fadeIn, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
 import type { ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
-/** Экран результата: король спасён или нет, и что дальше. */
+/** Раскладка экрана результата в координатах безопасной области 720×1280. */
+const R = {
+    /** Все отступы — от верха группы (группа центрируется по видимой области с учётом вырезов). */
+    groupH: 1030,
+    panelW: 640,
+    panelH: 600,
+    titleY: 110,
+    floorY: 510,
+    kingScale: 0.5,
+    infoY: 678,
+    noteY: 746,
+    primaryY: 852,
+    secondaryY: 972
+} as const;
+
+/** Глубины внутри сцены: коробка, кубики, король, жидкость перед ним, эффекты. */
+const D = { blocks: 1, king: 2, liquid: 3, fx: 4 } as const;
+
+/**
+ * Экран результата в коробке мира уровня. Победа — король прыгает, конфетти, оставшееся время и рекорд.
+ * Провал — смешной: в воде король промок по колено (капли, пузыри), в лаве — закопчён и дымится.
+ */
 export class Result extends Phaser.Scene
 {
     private data_!: ResultSceneData;
+    private king: KingView | null = null;
 
     constructor ()
     {
@@ -26,53 +50,90 @@ export class Result extends Phaser.Scene
 
     create (): void
     {
-        this.cameras.main.setBackgroundColor(UI_COLORS.background);
         fitCameraToSafeArea(this);
-        this.cameras.main.fadeIn(250, 27, 21, 48);
+        fadeIn(this);
 
         const { levelId, won, timeLeftSec, reason } = this.data_;
+        const theme = roomThemeFor(getLevel(levelId)?.threatType ?? 'water');
         const cx = SAFE_AREA.width / 2;
         const next = getNextLevel(levelId);
+        const vis = visibleRect(this);
+        const insets = safeInsets(this);
+        // Группа (коробка, подписи, кнопки) по центру между «чёлкой» и полосой «домой».
+        const top = vis.top + insets.top + 24;
+        const bottom = vis.bottom - insets.bottom - 24;
+        const oy = Math.round(top + Math.max(0, (bottom - top - R.groupH) / 2));
 
-        this.add.image(cx, 640, TEX.uiPanel).setScale(1.1, 1.72);
+        drawWorldBackground(this, theme.board, vis);
 
-        makeText(this, cx, 330, STRINGS.level(levelId), 34, '#c9bfee');
-        makeText(this, cx, 400, won ? STRINGS.won : STRINGS.lost, 60, won ? '#9dffb0' : '#ff9a9a');
+        const panel = makeToyPanel(this, cx, oy + R.panelH / 2, R.panelW, R.panelH, theme);
+        const dy = oy;
+        makeJellyPill(this, cx, panel.innerTop - 14, STRINGS.level(levelId), { kind: theme.id, faceHeight: 56, fontSize: 30, minWidth: 240 })
+            .setDepth(D.fx);
 
-        const king = this.add.image(cx, 770, won ? TEX.kingSaved : TEX.kingPanic).setOrigin(0.5, 1);
+        makeToyText(this, cx, R.titleY + dy, won ? STRINGS.won : STRINGS.lost, { size: won ? 66 : 76 }).setDepth(D.fx);
+
+        const feetY = addKingBlocks(this, cx, R.floorY + dy, 1, D.blocks);
+        this.king = new KingView(this, cx, feetY, D.king, R.kingScale);
+        // Подписи под коробкой — на фоне мира: на мятном тёмные, на винном кремовые.
+        const noteColor = theme.id === 'lava' ? CREAM_CSS : STYLE_COLORS.inkCss;
 
         if (won)
         {
-            this.tweens.add({ targets: king, y: 745, duration: 300, yoyo: true, repeat: -1, repeatDelay: 150, ease: 'Quad.easeOut' });
-            this.celebrate();
+            this.king.setState('saved');
+            this.celebrate(R.floorY + dy - 120);
 
-            makeText(this, cx, 810, STRINGS.timeLeft(timeLeftSec), 30);
+            makeJellyPill(this, cx, R.infoY + dy, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 62, fontSize: 32 }).setDepth(D.fx);
             const best = progress.bestTimeLeft(levelId);
 
             if (best !== null)
             {
-                makeText(this, cx, 854, STRINGS.best(best), 24, '#c9bfee');
+                makeHeavyText(this, cx, R.noteY + dy, STRINGS.best(best), 26, noteColor).setDepth(D.fx);
             }
         }
         else
         {
-            this.tweens.add({ targets: king, angle: { from: -3, to: 3 }, duration: 120, yoyo: true, repeat: -1 });
-            makeText(this, cx, 820, reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 30);
+            this.king.setState('panic');
+
+            if (theme.id === 'lava')
+            {
+                this.sooty(cx, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
+            }
+            else
+            {
+                this.soaked(cx, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
+            }
+
+            makeJellyPill(this, cx, R.infoY + dy, STRINGS.lostComic[theme.id], { kind: 'cream', faceHeight: 62, fontSize: 30 }).setDepth(D.fx);
+            makeHeavyText(this, cx, R.noteY + dy, reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 26, noteColor).setDepth(D.fx);
         }
 
         if (won && next)
         {
-            makeButton(this, cx, 950, STRINGS.next, () => this.go(SceneKeys.Level, { levelId: next.id }));
+            makeJellyButton(this, cx, R.primaryY + dy, STRINGS.next, () => this.go(SceneKeys.Level, { levelId: next.id }),
+                { kind: 'mint', width: 420, name: 'btn-primary' });
         }
         else
         {
-            makeButton(this, cx, 950, won ? STRINGS.restart : STRINGS.retry, () => this.go(SceneKeys.Level, { levelId }));
+            makeJellyButton(this, cx, R.primaryY + dy, won ? STRINGS.restart : STRINGS.retry, () => this.go(SceneKeys.Level, { levelId }),
+                { kind: 'mint', width: 420, name: 'btn-primary' });
         }
 
-        makeButton(this, cx, 1065, STRINGS.menu, () => this.go(SceneKeys.Menu, {}));
+        makeJellyButton(this, cx, R.secondaryY + dy, STRINGS.menu, () => this.go(SceneKeys.Menu, {}),
+            { kind: 'cream', width: 320, faceHeight: 80, fontSize: 36, name: 'btn-menu' });
+
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+        {
+            this.king = null;
+        });
     }
 
-    private celebrate (): void
+    override update (_time: number, delta: number): void
+    {
+        this.king?.update(delta);
+    }
+
+    private celebrate (y: number): void
     {
         const confetti = this.add.particles(0, 0, TEX.particleStar, {
             emitting: false,
@@ -83,21 +144,115 @@ export class Result extends Phaser.Scene
             scale: { start: 0.9, end: 0.4 },
             rotate: { start: 0, end: 540 },
             tint: [ ...TILE_COLORS ]
-        });
+        }).setDepth(D.fx + 1);
 
-        confetti.explode(70, SAFE_AREA.width / 2, 760);
-        this.time.delayedCall(450, () => confetti.explode(40, SAFE_AREA.width * 0.25, 800));
-        this.time.delayedCall(800, () => confetti.explode(40, SAFE_AREA.width * 0.75, 800));
+        confetti.explode(70, SAFE_AREA.width / 2, y);
+        this.time.delayedCall(450, () => confetti.explode(40, SAFE_AREA.width * 0.25, y + 40));
+        this.time.delayedCall(800, () => confetti.explode(40, SAFE_AREA.width * 0.75, y + 40));
+    }
+
+    /** Вода: король стоит по колено в луже, с короны капает, всплывают пузырьки. */
+    private soaked (cx: number, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
+    {
+        const top = floorY - 46;
+        const water = this.add.graphics().setDepth(D.liquid);
+        const wave = (y0: number, amp: number, phase: number): Phaser.Math.Vector2[] =>
+        {
+            const pts: Phaser.Math.Vector2[] = [];
+
+            for (let x = left - 4; x <= right + 4; x += 16)
+            {
+                pts.push(new Phaser.Math.Vector2(x, y0 + Math.sin(x / 38 + phase) * amp));
+            }
+
+            pts.push(new Phaser.Math.Vector2(right + 4, bottom + 4), new Phaser.Math.Vector2(left - 4, bottom + 4));
+
+            return pts;
+        };
+
+        water.fillStyle(0x0d86bf, 0.85);
+        water.fillPoints(wave(top - 6, 5, 1.3), true);
+        water.fillStyle(0x22b8e0, 0.78);
+        water.fillPoints(wave(top, 6, 0), true);
+        water.lineStyle(4, 0xffffff, 0.85);
+        water.strokePoints(wave(top, 6, 0).slice(0, -2), false);
+        // Вода чуть колышется.
+        this.tweens.add({ targets: water, y: 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+
+        // Капли с короны и мантии.
+        this.add.particles(0, 0, TEX.fxSweat, {
+            x: { min: cx - 60, max: cx + 60 },
+            y: { min: floorY - 250, max: floorY - 150 },
+            speedY: { min: 40, max: 90 },
+            gravityY: 520,
+            lifespan: 700,
+            frequency: 140,
+            scale: { min: 0.7, max: 1 },
+            alpha: { start: 1, end: 0.2 },
+            tint: theme.hud.gaugeLight
+        }).setDepth(D.fx);
+
+        this.add.particles(0, 0, TEX.waterBubble, {
+            x: { min: left + 20, max: right - 20 },
+            y: { min: top + 20, max: bottom - 10 },
+            speedY: { min: -60, max: -30 },
+            lifespan: 900,
+            frequency: 260,
+            scale: { start: 0.6, end: 1 },
+            alpha: { start: 0.9, end: 0 }
+        }).setDepth(D.liquid + 0.1);
+    }
+
+    /** Лава: король закопчён и дымится, внизу светится остывающая лава, летят угольки. */
+    private sooty (cx: number, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
+    {
+        // Закопчён: король темнее, с него сыплются хлопья сажи (вместо капель пота).
+        this.king?.sprite.setTint(0x7c6c6e);
+        this.king?.setSweatTint(0x3a2a30);
+
+        const top = floorY - 30;
+        const lava = this.add.graphics().setDepth(D.liquid);
+        const pts: Phaser.Math.Vector2[] = [];
+
+        for (let x = left - 4; x <= right + 4; x += 16)
+        {
+            pts.push(new Phaser.Math.Vector2(x, top + Math.sin(x / 30) * 4 + Math.sin(x / 11) * 2));
+        }
+
+        pts.push(new Phaser.Math.Vector2(right + 4, bottom + 4), new Phaser.Math.Vector2(left - 4, bottom + 4));
+        lava.fillStyle(0xe2401e, 1);
+        lava.fillPoints(pts, true);
+        lava.lineStyle(5, theme.hud.gaugeLight, 1);
+        lava.strokePoints(pts.slice(0, -2), false);
+        this.add.image(cx, top + 4, TEX.glowDot).setDisplaySize(right - left, 90).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setDepth(D.liquid + 0.1);
+
+        // Дым над короной: облачка поднимаются, растут и тают.
+        this.add.particles(0, 0, TEX.uiPuff, {
+            x: { min: cx - 40, max: cx + 40 },
+            y: floorY - 250,
+            speedY: { min: -70, max: -40 },
+            speedX: { min: -20, max: 20 },
+            lifespan: 1500,
+            frequency: 170,
+            scale: { start: 0.7, end: 1.9 },
+            alpha: { start: 0.65, end: 0 },
+            tint: 0x4a3a44
+        }).setDepth(D.fx);
+
+        this.add.particles(0, 0, TEX.glowDot, {
+            x: { min: left + 20, max: right - 20 },
+            y: top,
+            speedY: { min: -120, max: -50 },
+            speedX: { min: -25, max: 25 },
+            lifespan: 1000,
+            frequency: 120,
+            scale: { start: 0.45, end: 0.1 },
+            blendMode: Phaser.BlendModes.ADD
+        }).setDepth(D.fx);
     }
 
     private go (key: string, data: object): void
     {
-        this.input.enabled = false;
-        this.cameras.main.fadeOut(200, 27, 21, 48);
-        this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () =>
-        {
-            this.input.enabled = true;
-            this.scene.start(key, data);
-        });
+        fadeTo(this, () => this.scene.start(key, data));
     }
 }

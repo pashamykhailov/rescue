@@ -45,6 +45,7 @@ export class BoardInput
         this.selected = null;
         this.pressCell = null;
         this.view.setSelected(null);
+        this.view.setPressed(null);
     }
 
     private handleDown (pointer: Phaser.Input.Pointer): void
@@ -64,6 +65,11 @@ export class BoardInput
         if (!cell)
         {
             this.clearSelection();
+        }
+        else
+        {
+            // Нажатая фишка проседает на свою толщину, пока палец на ней.
+            this.view.setPressed(cell);
         }
     }
 
@@ -103,6 +109,8 @@ export class BoardInput
 
         if (!this.enabled || !cell)
         {
+            this.view.setPressed(this.selected);
+
             return;
         }
 
@@ -113,6 +121,9 @@ export class BoardInput
         {
             this.tap(cell);
         }
+
+        // Отпустили: просевшей остаётся только выбранная фишка.
+        this.view.setPressed(this.selected);
     }
 
     private tap (cell: Pos): void

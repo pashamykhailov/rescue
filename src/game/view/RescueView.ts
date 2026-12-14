@@ -1,25 +1,78 @@
 import Phaser from 'phaser';
-import { DEPTH, LAYOUT, RESCUE, SAFE_AREA, UI_COLORS } from '../../config/gameConfig';
+import type { HudTheme } from '../../config/gameConfig';
+import { DEPTH, KING_ART, REACTIONS, RESCUE, ROOM, roomThemeFor, SAFE_AREA, STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
-import type { LevelData, ThreatType } from '../../core/level';
+import type { LevelData } from '../../core/level';
 import { colorIndexOf } from '../../core/level';
-import { ROOM_FLOOR_COLOR, ROOM_FLOOR_TOP, ROOM_FLOOR_Y, ROOM_WALL_COLOR } from '../assets/placeholders';
-import { TEX, tileTextureKey } from '../assets/textureKeys';
+import { HUD_FLASK, HUD_PILL, RELIEF_PILL } from '../assets/placeholders';
+import { hudTextureKeys, TEX, tileTextureKey } from '../assets/textureKeys';
 import { KingView } from './KingView';
-import { ObjectPool } from './ObjectPool';
-import type { ThreatRenderer } from './threats';
+import type { ThreatArea, ThreatRenderer } from './threats';
+import { threatLineY } from './threats/ThreatRenderer';
 import { createThreatRenderer } from './threats';
+import { buildRoom } from './RoomView';
 import { visibleRect } from './safeArea';
-import { makeText } from './ui';
+import { ThreatNumeral } from './ThreatNumeral';
+import { FONT_HEAVY, FONT_NUMERIC, makeText } from './ui';
 
-/** Цвет шкалы угрозы для каждого типа. */
-const GAUGE_COLORS: Record<ThreatType, number> = {
-    water: 0x3aa6ff,
-    lava: 0xff6a1a,
-    fire: 0xff8a1a,
-    freeze: 0x9fe3ff,
-    crush: 0x8a8f99
-};
+/** Высота лицевой грани плашек HUD (под ней ещё толщина HUD_PILL.thickness). */
+const PILL_FACE = 76;
+/** Ширина «трубки» колбы и её отступ от края корпуса. */
+const TRACK_W = HUD_FLASK.width - HUD_FLASK.wall * 2;
+
+/** Таймер краснеет при панике короля или когда осталось столько секунд. */
+const TIMER_ALARM_SEC = 10;
+
+/** Сколько плашек «−N%» может лететь одновременно. */
+const FLIGHT_POOL = 6;
+/** Реплика короля: высота лицевой грани и хвостик к королю. */
+const BUBBLE_FACE = 58;
+const BUBBLE_TAIL = 22;
+
+const outBack = (k: number, s = 2.5): number => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const inOut = (k: number): number => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+
+/** Плашка «−N%», летящая по дуге в колбу. */
+interface Flight
+{
+    readonly pill: Phaser.GameObjects.Container;
+    readonly label: Phaser.GameObjects.Text;
+    readonly back: Phaser.GameObjects.Image;
+    active: boolean;
+    elapsed: number;
+    x0: number;
+    y0: number;
+    cx: number;
+    cy: number;
+    x1: number;
+    y1: number;
+}
+
+/** Затухающая пружинка «удара» (колба, фишка цели): 0, когда не идёт. */
+function springHit (elapsed: number, ms: number, decay: number, freq: number): number
+{
+    if (elapsed < 0 || elapsed >= ms)
+    {
+        return 0;
+    }
+
+    const a = elapsed / 1000;
+
+    return Math.exp(-a * decay) * Math.cos(a * freq);
+}
+
+/**
+ * Желейная плашка HUD (NineSlice): лицевая грань высотой faceH с верхним краем в y, толщина — ниже.
+ * scale < 1 — для маленьких тегов (скругление уменьшается вместе с плашкой).
+ */
+function hudPill (scene: Phaser.Scene, key: string, x: number, y: number, width: number, faceH: number, depth: number, scale = 1): Phaser.GameObjects.NineSlice
+{
+    return scene.add.nineslice(
+        x, y, key, undefined,
+        width / scale, (faceH + HUD_PILL.thickness * scale) / scale,
+        HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.sliceBottom
+    ).setOrigin(0).setScale(scale).setDepth(depth);
+}
 
 /**
  * Верхняя треть экрана: комната, король, угроза и HUD (уровень, таймер, цель, шкала угрозы).
@@ -31,109 +84,371 @@ export class RescueView
     private readonly scene: Phaser.Scene;
     private readonly threat: ThreatRenderer;
     private readonly timerText: Phaser.GameObjects.Text;
-    private readonly gaugeFill: Phaser.GameObjects.Rectangle;
-    private readonly gaugeHeight: number;
+    private readonly timerIcon: Phaser.GameObjects.Image;
+    /** Плашка таймера: обычная (кремовая) и тревожная — переключаются видимостью. */
+    private readonly timerCalm: Phaser.GameObjects.NineSlice;
+    private readonly timerAlarm: Phaser.GameObjects.NineSlice;
+    /** Таймер целиком (для пульса в тревоге). */
+    private readonly timerGroup: Phaser.GameObjects.Container;
+    private timerHot = false;
+    /** Колба целиком (пружинит, когда в неё влетает «−N%»), тревожная часть жидкости (пульсирует). */
+    private readonly gaugeGroup: Phaser.GameObjects.Container;
+    private readonly gaugeAlarm: Phaser.GameObjects.Graphics;
+    private gaugeHit = -1;
+    /** Фишка цели в «Собирай:» подпрыгивает при сборе. */
+    private readonly targetChip: Phaser.GameObjects.Image;
+    private readonly targetScale: number;
+    private targetHit = -1;
+    /** Пунктир порога паники на стене. */
+    private readonly wallMark: Phaser.GameObjects.Graphics;
+    /** Тревога комнаты: рамка и виньетка. */
+    private readonly alarmFrame: Phaser.GameObjects.NineSlice;
+    private readonly vignette: Phaser.GameObjects.Image;
+    /** Паника (угроза выше порога) и её плавная сила 0..1 для пульса. */
+    private panic = false;
+    private panicAmount = 0;
+    private clock = 0;
+    private ready = false;
+    private pendingPhew = false;
+    /** Реплика короля. */
+    private readonly bubble: Phaser.GameObjects.Container;
+    private readonly bubbleHot: Phaser.GameObjects.NineSlice;
+    private readonly bubbleCool: Phaser.GameObjects.NineSlice;
+    private readonly bubbleTail: Phaser.GameObjects.Graphics;
+    private readonly bubbleText: Phaser.GameObjects.Text;
+    private readonly bubbleScale: number;
+    private bubbleElapsed = -1;
+    private bubbleMs = 0;
+    private bubbleIsHot = false;
+    private lastPanicBubble = -1e9;
+    private lastPhewBubble = -1e9;
+    private readonly flights: Flight[] = [];
+    /** Колба-шкала: жидкость перерисовывается только при смене целого процента. */
+    private readonly hud: HudTheme;
+    private readonly gaugeFill: Phaser.GameObjects.Graphics;
+    private readonly gaugeTrackTop: number;
+    private readonly gaugeTrackBottom: number;
+    private readonly gaugeTag: Phaser.GameObjects.NineSlice;
+    private readonly gaugeTagHot: Phaser.GameObjects.NineSlice;
+    private readonly gaugeText: Phaser.GameObjects.Text;
+    private shownPct = -1;
     private readonly banner: Phaser.GameObjects.Text;
-    private readonly floatPool: ObjectPool<Phaser.GameObjects.Text>;
     private readonly gaugeX: number;
-    private readonly gaugeBottom: number;
+    /** Где угроза в комнате: для плашки «−N%» (держим её ниже лица короля). */
+    private readonly threatArea: ThreatArea;
+    private threatLevel = 0;
+    private readonly numeral: ThreatNumeral;
+    /** Поверхность жидкости для цифры (null — у угрозы нет поверхности). Создаётся один раз. */
+    private readonly surfaceAt: ((x: number) => number) | null;
     private shownSeconds = -1;
 
     constructor (scene: Phaser.Scene, level: LevelData, onPause: () => void)
     {
         this.scene = scene;
-        const { x, y, width, height } = LAYOUT.rescue;
-        const bottom = LAYOUT.board.y - 2;
 
-        // На широких экранах комната продолжается за края безопасной области.
+        // Комната-коробка: на широких экранах продолжается за края безопасной области.
         const vis = visibleRect(scene);
-        const wideLeft = Math.min(x, vis.left);
-        const wideWidth = Math.max(x + width, vis.right) - wideLeft;
+        // Оформление комнаты (стены, гирлянда, цифра) выбирается по типу угрозы — без кода на уровень.
+        const roomTheme = roomThemeFor(level.threatType);
+        const room = buildRoom(scene, vis, roomTheme);
+        const centerX = SAFE_AREA.width / 2;
 
-        // Подложка: закрывает всё выше поля, включая поля по краям на широких/вытянутых экранах.
-        scene.add.rectangle(-SAFE_AREA.width, -SAFE_AREA.height * 2, SAFE_AREA.width * 3, SAFE_AREA.height * 2 + bottom, ROOM_WALL_COLOR)
-            .setOrigin(0)
-            .setDepth(DEPTH.rescue - 1);
-        scene.add.rectangle(wideLeft, ROOM_FLOOR_TOP, wideWidth, y + height - ROOM_FLOOR_TOP, ROOM_FLOOR_COLOR)
-            .setOrigin(0)
-            .setDepth(DEPTH.rescue - 1);
-
-        scene.add.image(x, y, TEX.room).setOrigin(0).setDisplaySize(width, height).setDepth(DEPTH.rescue);
-
-        // Деревянная рамка между комнатой и полем.
-        scene.add.rectangle(wideLeft, y + height, wideWidth, bottom - (y + height), 0x5a3a22).setOrigin(0).setDepth(DEPTH.rescue + 4);
-        scene.add.rectangle(wideLeft, y + height, wideWidth, 4, 0x8a5a34).setOrigin(0).setDepth(DEPTH.rescue + 4);
-
-        // Король и угроза: задняя волна за ним, передняя — перед ним.
-        this.king = new KingView(scene, x + width / 2, ROOM_FLOOR_Y, DEPTH.rescue + 2);
-        this.threat = createThreatRenderer(level.threatType, scene, {
-            left: wideLeft,
-            right: wideLeft + wideWidth,
-            bottomY: y + height,
-            topY: this.king.chinY,
+        // Король на кубиках и угроза: задняя волна за ним, передняя — перед ним.
+        // В высокой комнате (вытянутый экран) король и цифра крупнее — комната не пустует.
+        this.king = new KingView(scene, ROOM.kingX, room.kingFeetY, DEPTH.rescue + 2, KING_ART.scale * room.kingScale);
+        this.alarmFrame = room.alarmFrame;
+        this.vignette = room.vignette;
+        // Порог паники — подбородок, угроза 1 — нос (как в макете: в панике вода у усов).
+        const area = {
+            left: room.innerLeft,
+            right: room.innerRight,
+            bottomY: room.floorY,
+            topY: this.king.noseY,
+            panicY: this.king.chinY,
+            depthWall: DEPTH.rescue + 0.3,
             depthBack: DEPTH.rescue + 1,
             depthFront: DEPTH.rescue + 3
+        };
+        this.threatArea = area;
+        this.threat = createThreatRenderer(level.threatType, scene, area);
+        const threat = this.threat;
+        this.surfaceAt = threat.surfaceAt ? (px: number) => threat.surfaceAt!(px) : null;
+
+        // Огромная цифра угрозы на левой стене: за жидкостью, подводная часть — светлой копией поверх волны.
+        this.numeral = new ThreatNumeral(scene, {
+            x: ROOM.numeralX,
+            // Чем выше комната, тем выше и крупнее цифра (на 9:16 — у самого пола).
+            baseline: room.floorY - ROOM.numeralLift - (room.grow - 1) * 200,
+            fontSize: Math.round(ROOM.numeralFont * room.grow),
+            maxRight: ROOM.numeralMaxRight,
+            theme: roomTheme.numeral,
+            underMode: roomTheme.numeralUnder,
+            depthFace: DEPTH.rescue + 0.5,
+            depthUnder: area.depthFront + 0.2
         });
 
-        // ---------- HUD ----------
+        // ---------- HUD (макет dir-mix: желейные плашки с толщиной) ----------
         const hudDepth = DEPTH.hud;
+        const hud = roomTheme.hud;
+        this.hud = hud;
+        const hudKeys = hudTextureKeys(roomTheme.id);
+        const hudY = room.hudY;
+        const pillTop = hudY - PILL_FACE / 2;
+        const cream = '#' + STYLE_COLORS.cream.toString(16).padStart(6, '0');
 
-        scene.add.rectangle(x + width / 2, 44, width - 24, 64, 0x000000, 0.35).setRounded(22).setDepth(hudDepth);
-        makeText(scene, 40, 44, STRINGS.level(level.id), 30).setOrigin(0, 0.5).setDepth(hudDepth);
-        this.timerText = makeText(scene, x + width / 2, 44, '0:00', 40, '#ffe9a8').setDepth(hudDepth);
+        // Уровень: тёмная плашка цвета рамки.
+        const levelLabel = scene.add.text(0, hudY, STRINGS.level(level.id), {
+            fontFamily: FONT_HEAVY, fontSize: '32px', fontStyle: '900', color: cream
+        }).setOrigin(0.5).setDepth(hudDepth + 0.1);
+        const levelW = Math.max(230, Math.ceil(levelLabel.width) + 52);
+        hudPill(scene, hudKeys.pill, 24, pillTop, levelW, PILL_FACE, hudDepth);
+        levelLabel.setX(24 + levelW / 2);
 
-        // Иконка ~51 px игры (~28 pt на телефоне) — мала для пальца. Зона нажатия 120×120 в координатах
-        // текстуры (×0.8 = 96 px игры, ~52 pt) — не меньше рекомендованных 44 pt / 48 dp.
-        const pause = scene.add.image(x + width - 50, 44, TEX.iconPause).setScale(0.8).setDepth(hudDepth);
-        pause.setInteractive({
-            hitArea: new Phaser.Geom.Rectangle(32 - 60, 33 - 60, 120, 120),
-            hitAreaCallback: Phaser.Geom.Rectangle.Contains,
-            useHandCursor: true
-        });
-        pause.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onPause);
-
-        // Цель уровня.
-        scene.add.rectangle(110, 118, 184, 62, 0x000000, 0.35).setRounded(20).setDepth(hudDepth);
-        makeText(scene, 34, 118, STRINGS.collect, 24).setOrigin(0, 0.5).setDepth(hudDepth);
-        scene.add.image(168, 118, tileTextureKey(colorIndexOf(level.targetColor), 'none')).setScale(0.38).setDepth(hudDepth);
-
-        // Шкала угрозы справа: заполняется снизу, черта — порог паники.
-        this.gaugeX = x + width - 44;
-        this.gaugeBottom = 380;
-        this.gaugeHeight = 250;
-        const gaugeTop = this.gaugeBottom - this.gaugeHeight;
-
-        scene.add.rectangle(this.gaugeX, gaugeTop - 6, 34, this.gaugeHeight + 12, 0x000000, 0.45).setOrigin(0.5, 0).setRounded(14).setDepth(hudDepth);
-        this.gaugeFill = scene.add.rectangle(this.gaugeX, this.gaugeBottom, 22, 0, GAUGE_COLORS[level.threatType])
-            .setOrigin(0.5, 1)
+        // Таймер: кремовая плашка с секундомером; при панике или в конце времени — тревожная (красная / красно-оранжевая).
+        const timerX = 24 + levelW + 14;
+        const timerW = 186;
+        // Всё в контейнере с центром в середине плашки: в тревоге таймер «стучит» (пульс масштабом).
+        const tl = -timerW / 2;
+        this.timerCalm = hudPill(scene, TEX.hudPillCream, tl, -PILL_FACE / 2, timerW, PILL_FACE, 0);
+        this.timerAlarm = hudPill(scene, hudKeys.alarm, tl, -PILL_FACE / 2, timerW, PILL_FACE, 0).setVisible(false);
+        this.timerIcon = scene.add.image(tl + 38, 0, TEX.hudStopwatch).setTint(STYLE_COLORS.ink);
+        this.timerText = scene.add.text(tl + 66, 1, '0:00', {
+            fontFamily: FONT_NUMERIC, fontSize: '48px', fontStyle: 'bold', color: STYLE_COLORS.inkCss
+        }).setOrigin(0, 0.5);
+        this.timerGroup = scene.add.container(timerX + timerW / 2, hudY, [ this.timerCalm, this.timerAlarm, this.timerIcon, this.timerText ])
             .setDepth(hudDepth);
-        const panicY = this.gaugeBottom - this.gaugeHeight * RESCUE.panicThreshold;
-        scene.add.rectangle(this.gaugeX, panicY, 34, 4, UI_COLORS.danger).setDepth(hudDepth);
-        scene.add.image(this.gaugeX, gaugeTop - 22, TEX.kingCalm).setScale(0.16).setDepth(hudDepth);
+
+        // Пауза: кремовая плашка с толщиной. Зона нажатия 120×120 (на телефоне ~60 pt) — больше 44 pt / 48 dp.
+        const pauseW = 88;
+        const pauseX = SAFE_AREA.width - 24 - pauseW;
+        const pauseBtn = scene.add.container(pauseX + pauseW / 2, hudY, [
+            hudPill(scene, TEX.hudPillCream, -pauseW / 2, -PILL_FACE / 2, pauseW, PILL_FACE, 0),
+            scene.add.image(0, 0, TEX.hudPauseBars)
+        ]).setDepth(hudDepth);
+        const pauseZone = scene.add.zone(pauseX + pauseW / 2, hudY + 4, 120, 120)
+            .setName('btn-pause')
+            .setDepth(hudDepth + 0.2)
+            .setInteractive({ useHandCursor: true });
+        pauseZone.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => pauseBtn.setScale(0.94));
+        pauseZone.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => pauseBtn.setScale(1));
+        pauseZone.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () =>
+        {
+            pauseBtn.setScale(1);
+            onPause();
+        });
+
+        // Под строкой HUD (если она в комнате) или от верха стены (вытянутый экран).
+        const contentTop = room.tall ? room.innerTop + 14 : pillTop + PILL_FACE + HUD_PILL.thickness + 14;
+
+        // «Собирай:» — кремовая плашка с целевой фишкой.
+        const chipX = Math.max(room.innerLeft + 14, 24);
+        const chipFace = 66;
+        const collectLabel = scene.add.text(chipX + 24, contentTop + chipFace / 2, STRINGS.collect, {
+            fontFamily: FONT_HEAVY, fontSize: '28px', fontStyle: '900', color: STYLE_COLORS.inkCss
+        }).setOrigin(0, 0.5).setDepth(hudDepth + 0.1);
+        const tileSize = 54;
+        const chipW = Math.ceil(collectLabel.width) + 24 + 12 + tileSize + 14;
+        hudPill(scene, TEX.hudPillCream, chipX, contentTop, chipW, chipFace, hudDepth);
+        const target = scene.add.image(chipX + chipW - 14 - tileSize / 2, contentTop + chipFace / 2, tileTextureKey(colorIndexOf(level.targetColor), 'none'))
+            .setDepth(hudDepth + 0.1);
+        target.setScale(tileSize / target.width);
+        this.targetChip = target;
+        this.targetScale = target.scaleX;
+
+        // Колба-шкала справа: тег со значением сверху, корпус до пола, отметка порога паники с тегом «60%».
+        this.gaugeX = Math.min(room.innerRight - 46, 650);
+        const gx = this.gaugeX;
+        const tagW = 96;
+        const tagFace = 46;
+        this.gaugeTag = hudPill(scene, hudKeys.pill, gx - tagW / 2, contentTop, tagW, tagFace, hudDepth, 0.5);
+        this.gaugeTagHot = hudPill(scene, hudKeys.alarm, gx - tagW / 2, contentTop, tagW, tagFace, hudDepth, 0.5).setVisible(false);
+        this.gaugeText = scene.add.text(gx, contentTop + tagFace / 2, '', {
+            fontFamily: FONT_HEAVY, fontSize: '26px', fontStyle: '900', color: cream
+        }).setOrigin(0.5).setDepth(hudDepth + 0.1);
+
+        const flaskTop = contentTop + tagFace + 18;
+        const flaskH = room.floorY - 4 - flaskTop;
+        const flaskBottom = flaskTop + flaskH;
+        // Колба — контейнер с опорой у дна: пружинит, когда в неё влетает «−N%». Графика внутри рисуется
+        // в координатах сцены (смещение −gx, −flaskBottom).
+        const flask = scene.add.nineslice(
+            -HUD_FLASK.width / 2, flaskTop - flaskBottom, hudKeys.flask, undefined, HUD_FLASK.width, flaskH,
+            HUD_FLASK.width / 2, HUD_FLASK.width / 2, HUD_FLASK.slice, HUD_FLASK.sliceBottom
+        ).setOrigin(0);
+        this.gaugeTrackTop = flaskTop + HUD_FLASK.wall;
+        this.gaugeTrackBottom = flaskTop + flaskH - HUD_FLASK.thickness - HUD_FLASK.wall;
+        this.gaugeFill = scene.add.graphics().setPosition(-gx, -flaskBottom);
+        this.gaugeAlarm = scene.add.graphics().setPosition(-gx, -flaskBottom);
+
+        // Пунктир порога паники на стене (за цифрой и жидкостью): докуда можно пускать воду/лаву.
+        // Тёмная тень под штрихами + яркий цвет темы — читается и на светлых обоях, и на тёмной стене лавы.
+        const wallMark = scene.add.graphics().setDepth(DEPTH.rescue + 0.4);
+
+        for (let x = room.innerLeft + 12; x < gx - HUD_FLASK.width / 2 - 16; x += 36)
+        {
+            wallMark.fillStyle(hud.pillDark, 0.4);
+            wallMark.fillRoundedRect(x + 1, this.king.chinY - 2, 24, 8, 4);
+            wallMark.fillStyle(hud.panicLine, 1);
+            wallMark.fillRoundedRect(x, this.king.chinY - 4, 24, 7, 3.5);
+        }
+
+        wallMark.setAlpha(hud.panicLineAlpha);
+        this.wallMark = wallMark;
+
+        const markY = this.gaugeY(RESCUE.panicThreshold);
+        const mark = scene.add.graphics().setPosition(-gx, -flaskBottom);
+        mark.fillStyle(hud.alarm, 1);
+        mark.fillRoundedRect(gx - HUD_FLASK.width / 2 - 6, markY - 3, HUD_FLASK.width + 12, 6, 3);
+        this.gaugeGroup = scene.add.container(gx, flaskBottom, [ flask, this.gaugeFill, this.gaugeAlarm, mark ]).setDepth(hudDepth);
+        const markTagW = 76;
+        const markFace = 36;
+        hudPill(scene, hudKeys.alarm, gx - HUD_FLASK.width / 2 - 8 - markTagW, markY - markFace / 2, markTagW, markFace, hudDepth + 0.15, 0.5);
+        scene.add.text(gx - HUD_FLASK.width / 2 - 8 - markTagW / 2, markY, STRINGS.percent(Math.round(RESCUE.panicThreshold * 100)), {
+            fontFamily: FONT_HEAVY, fontSize: '21px', fontStyle: '900', color: cream
+        }).setOrigin(0.5).setDepth(hudDepth + 0.2);
 
         // Баннер — на уровне мантии, чтобы не закрывать лицо короля.
-        this.banner = makeText(scene, x + width / 2, 330, '', 40, '#ffffff', {
+        this.banner = makeText(scene, centerX, 330, '', 40, '#ffffff', {
             backgroundColor: '#1b1530cc',
             padding: { x: 22, y: 10 }
         }).setDepth(DEPTH.hud + 1).setVisible(false);
 
-        this.floatPool = new ObjectPool(
-            () => makeText(scene, 0, 0, '', 28, '#9dffb0').setDepth(DEPTH.hud + 1),
-            (t) =>
-            {
-                t.setVisible(false).setActive(false);
-            },
-            6
-        );
+        // Плашки «−N%»: мятная подложка + текст, летят по дуге в колбу (считаются в update).
+        for (let i = 0; i < FLIGHT_POOL; i++)
+        {
+            const back = scene.add.image(0, 0, TEX.reliefPill);
+            // Центр лицевой грани плашки выше центра текстуры (снизу толщина).
+            const label = scene.add.text(0, -5, '', {
+                fontFamily: FONT_HEAVY,
+                fontSize: '40px',
+                fontStyle: '900',
+                color: STYLE_COLORS.inkCss
+            }).setOrigin(0.5);
+            const pill = scene.add.container(0, 0, [ back, label ]).setDepth(DEPTH.hud + 1).setVisible(false);
+            this.flights.push({ pill, label, back, active: false, elapsed: 0, x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 });
+        }
+
+        // Реплика короля («Ой-ой!» / «Фух!»): желейная плашка с хвостиком к королю.
+        this.bubbleHot = scene.add.nineslice(0, 0, hudKeys.alarm, undefined, 160, BUBBLE_FACE + HUD_PILL.thickness,
+            HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.sliceBottom).setOrigin(0);
+        this.bubbleCool = scene.add.nineslice(0, 0, TEX.hudPillCream, undefined, 160, BUBBLE_FACE + HUD_PILL.thickness,
+            HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.slice, HUD_PILL.sliceBottom).setOrigin(0);
+        this.bubbleTail = scene.add.graphics();
+        this.bubbleText = scene.add.text(0, 0, '', {
+            fontFamily: FONT_HEAVY, fontSize: '32px', fontStyle: '900', color: cream
+        }).setOrigin(0.5);
+        this.bubble = scene.add.container(0, 0, [ this.bubbleTail, this.bubbleHot, this.bubbleCool, this.bubbleText ])
+            .setDepth(DEPTH.hud + 0.5)
+            .setVisible(false);
+        // На 9:16 (HUD внутри комнаты) места меньше — реплика мельче.
+        this.bubbleScale = room.tall ? 1 : 0.8;
 
         this.setThreat(level.startThreat);
+        this.panic = level.startThreat > RESCUE.panicThreshold;
+        this.panicAmount = this.panic ? 1 : 0;
+        this.ready = true;
     }
 
     setThreat (level: number): void
     {
         this.threat.setLevel(level);
-        // setSize, а не присваивание height: только так Shape перестраивает геометрию.
-        this.gaugeFill.setSize(22, Math.round(this.gaugeHeight * Phaser.Math.Clamp(level, 0, 1)));
+        this.threatLevel = level;
+        const panic = level > RESCUE.panicThreshold;
+        this.numeral.setValue(level, panic);
+        this.drawGauge(level, panic);
+        this.updateTimerAlarm();
+
+        if (this.ready && panic !== this.panic)
+        {
+            // Вход в панику — «Ой-ой!»; выход (угрозу сбили фишками) — «Фух!» и подскок в следующем кадре,
+            // когда Level уже переключит короля в спокойное состояние.
+            if (panic)
+            {
+                this.say(true);
+            }
+            else
+            {
+                this.pendingPhew = true;
+            }
+        }
+
+        this.panic = panic;
+    }
+
+    /** Высота уровня value (0..1) в колбе: шкала линейная, как игровое значение. */
+    private gaugeY (value: number): number
+    {
+        return this.gaugeTrackBottom - (this.gaugeTrackBottom - this.gaugeTrackTop) * Phaser.Math.Clamp(value, 0, 1);
+    }
+
+    /** Колба и тег значения: перерисовка только при смене целого процента. */
+    private drawGauge (level: number, panic: boolean): void
+    {
+        const pct = Math.round(Phaser.Math.Clamp(level, 0, 1) * 100);
+
+        if (pct === this.shownPct)
+        {
+            return;
+        }
+
+        this.shownPct = pct;
+        this.gaugeText.setText(STRINGS.percent(pct));
+        this.gaugeTag.setVisible(!panic);
+        this.gaugeTagHot.setVisible(panic);
+
+        const g = this.gaugeFill;
+        const hud = this.hud;
+        const left = this.gaugeX - TRACK_W / 2;
+        const bottom = this.gaugeTrackBottom;
+        const top = this.gaugeY(pct / 100);
+        const h = bottom - top;
+        g.clear();
+
+        if (h >= 2)
+        {
+            // Скругление только снизу (по трубке), верх — ровная поверхность.
+            const r = Math.min(TRACK_W / 2, h);
+            const corners = { tl: 0, tr: 0, bl: r, br: r };
+            g.fillStyle(hud.gauge, 1);
+            g.fillRoundedRect(left, top, TRACK_W, h, corners);
+            // Светлая левая часть — как градиент в макете.
+            g.fillStyle(hud.gaugeLight, 1);
+            g.fillRoundedRect(left, top, TRACK_W * 0.45, h, { tl: 0, tr: 0, bl: r, br: 0 });
+
+            // Выше отметки паники жидкость в колбе тревожного цвета (пульсирует в update).
+            this.gaugeAlarm.clear();
+
+            if (panic)
+            {
+                const markY = this.gaugeY(RESCUE.panicThreshold);
+                this.gaugeAlarm.fillStyle(hud.alarmFill, 1);
+                this.gaugeAlarm.fillRect(left, top, TRACK_W, markY - top);
+            }
+
+            g.fillStyle(0xffffff, 0.45);
+            g.fillRect(left, top, TRACK_W, 3);
+        }
+
+        // Блик стекла по всей высоте трубки.
+        g.fillStyle(0xffffff, 0.5);
+        g.fillRoundedRect(left + 6, this.gaugeTrackTop + 8, 5, bottom - this.gaugeTrackTop - 16, 2.5);
+    }
+
+    /** Таймер тревожного цвета: король в панике или время на исходе. */
+    private updateTimerAlarm (): void
+    {
+        const hot = this.threatLevel > RESCUE.panicThreshold || (this.shownSeconds >= 0 && this.shownSeconds <= TIMER_ALARM_SEC);
+
+        if (hot === this.timerHot)
+        {
+            return;
+        }
+
+        this.timerHot = hot;
+        this.timerCalm.setVisible(!hot);
+        this.timerAlarm.setVisible(hot);
+        this.timerIcon.setTint(hot ? STYLE_COLORS.cream : STYLE_COLORS.ink);
+        this.timerText.setColor(hot ? '#FFF3DA' : STYLE_COLORS.inkCss);
     }
 
     setTimeLeft (seconds: number): void
@@ -149,32 +464,98 @@ export class RescueView
         const m = Math.floor(whole / 60);
         const s = whole % 60;
         this.timerText.setText(`${m}:${s.toString().padStart(2, '0')}`);
-        this.timerText.setColor(whole <= 10 ? '#ff8a8a' : '#ffe9a8');
+        this.updateTimerAlarm();
     }
 
-    /** Отклик на сбор целевых фишек: рябь угрозы и всплывающий текст у шкалы. */
-    pulseRelief (amount: number): void
+    /**
+     * Отклик на сбор целевых фишек: рябь угрозы, фишка цели подпрыгивает, плашка «−N%» вылетает из поля
+     * (from — центр собранных фишек) и по дуге летит в колбу; колба пружинит, когда плашка в неё попадает.
+     */
+    pulseRelief (amount: number, from?: { x: number; y: number }): void
     {
         this.threat.pulse(amount);
+        this.targetHit = 0;
 
         const pct = Math.round(amount * 100);
+        const f = this.flights.find((fl) => !fl.active);
 
-        if (pct <= 0)
+        if (pct <= 0 || !f)
         {
             return;
         }
 
-        const text = this.floatPool.acquire();
-        text.setText(`−${pct}%`).setPosition(this.gaugeX - 48, this.gaugeBottom - this.gaugeFill.height).setAlpha(1).setActive(true).setVisible(true);
+        f.label.setText(`−${pct}%`);
+        // Плашка не уже текста (для «−100%»).
+        f.back.setDisplaySize(Math.max(RELIEF_PILL.width, f.label.width + 44), RELIEF_PILL.height);
 
-        this.scene.tweens.add({
-            targets: text,
-            y: text.y - 50,
-            alpha: 0,
-            duration: 800,
-            ease: 'Quad.easeOut',
-            onComplete: () => this.floatPool.release(text)
-        });
+        // Без точки старта — слева от колбы, ниже поверхности жидкости (лицо короля не закрываем).
+        f.x0 = from?.x ?? this.gaugeX - 40 - RELIEF_PILL.width / 2;
+        f.y0 = from?.y ?? Math.min(threatLineY(this.threatArea, this.threatLevel) + 56, this.threatArea.bottomY - 34);
+        f.x1 = this.gaugeX;
+        f.y1 = this.gaugeY(this.threatLevel) + 4;
+        // Дуга: вершина выше и старта, и колбы (макет dir-1).
+        f.cx = f.x0 + (f.x1 - f.x0) * 0.15 + 74;
+        f.cy = Math.min(f.y0 - 40, f.y1) - 200;
+        f.elapsed = 0;
+        f.active = true;
+        f.pill.setPosition(f.x0, f.y0).setScale(0.2).setAlpha(1).setVisible(true);
+    }
+
+    /** Пауза: эмиттеры угрозы замирают (твины и таймеры сцены останавливает Level). */
+    setPaused (paused: boolean): void
+    {
+        this.threat.setPaused?.(paused);
+    }
+
+    /** Реплика короля: hot — «Ой-ой!» (тревожная плашка), иначе «Фух!» (кремовая). Не чаще кулдауна. */
+    private say (hot: boolean): void
+    {
+        const last = hot ? this.lastPanicBubble : this.lastPhewBubble;
+        const cooldown = hot ? REACTIONS.panicBubbleCooldownMs : REACTIONS.phewBubbleCooldownMs;
+
+        if (this.clock - last < cooldown)
+        {
+            return;
+        }
+
+        if (hot)
+        {
+            this.lastPanicBubble = this.clock;
+        }
+        else
+        {
+            this.lastPhewBubble = this.clock;
+        }
+
+        const text = this.bubbleText;
+        text.setText(hot ? STRINGS.speech.panic : STRINGS.speech.phew)
+            .setColor(hot ? '#FFF3DA' : STYLE_COLORS.inkCss);
+        const w = Math.ceil(text.width) + 48;
+        const h = BUBBLE_FACE;
+        const face = hot ? this.bubbleHot : this.bubbleCool;
+        this.bubbleHot.setVisible(hot);
+        this.bubbleCool.setVisible(!hot);
+        face.setSize(w, h + HUD_PILL.thickness).setPosition(-w / 2, -h / 2);
+        text.setPosition(0, -2);
+
+        // Хвостик вниз-вправо, к голове короля: толщина, затем лицо.
+        const tail = this.bubbleTail;
+        const faceColor = hot ? this.hud.alarm : STYLE_COLORS.cream;
+        const sideColor = hot ? this.hud.alarmDark : STYLE_COLORS.creamDark;
+        tail.clear();
+        tail.fillStyle(sideColor, 1);
+        tail.fillTriangle(w / 2 - 56, h / 2 - 4, w / 2 - 22, h / 2 - 4, w / 2 - 4, h / 2 + BUBBLE_TAIL + HUD_PILL.thickness - 4);
+        tail.fillStyle(faceColor, 1);
+        tail.fillTriangle(w / 2 - 56, h / 2 - 8, w / 2 - 22, h / 2 - 8, w / 2 - 6, h / 2 + BUBBLE_TAIL - 4);
+
+        // Кончик хвостика — у левого края короны (точка рисунка короля), реплика — выше и левее.
+        const sc = this.bubbleScale;
+        const tipX = this.king.artX(46);
+        const tipY = this.king.artY(62);
+        this.bubble.setPosition(tipX - (w / 2 - 6) * sc, tipY - (h / 2 + BUBBLE_TAIL) * sc).setScale(0).setVisible(true);
+        this.bubbleElapsed = 0;
+        this.bubbleMs = hot ? REACTIONS.panicBubbleMs : REACTIONS.phewBubbleMs;
+        this.bubbleIsHot = hot;
     }
 
     showBanner (message: string, holdMs = 1100): void
@@ -199,6 +580,140 @@ export class RescueView
 
     update (time: number, delta: number): void
     {
+        this.clock += delta;
         this.threat.update(time, delta);
+        this.numeral.update(time, this.surfaceAt);
+        this.king.update(delta);
+
+        if (this.pendingPhew)
+        {
+            this.pendingPhew = false;
+            this.say(false);
+            this.king.hop();
+        }
+
+        this.updateAlarm(delta);
+        this.updateFlights(delta);
+        this.updateBubble(delta);
+        this.updateHits(delta);
+    }
+
+    /** Паника: рамка, виньетка, пунктир и колба пульсируют тревожным цветом; таймер «стучит». */
+    private updateAlarm (delta: number): void
+    {
+        const target = this.panic ? 1 : 0;
+        this.panicAmount += (target - this.panicAmount) * Math.min(1, delta / 250);
+        const pa = this.panicAmount;
+        const pulse = pa * (0.55 + 0.45 * Math.sin(this.clock * REACTIONS.pulseRate));
+        const on = pa > 0.01;
+
+        this.alarmFrame.setVisible(on).setAlpha(pulse * REACTIONS.frameAlarm);
+        this.vignette.setVisible(on).setAlpha(pulse * REACTIONS.vignette);
+        this.wallMark.setAlpha(pa > 0.5 ? 0.6 + 0.4 * pulse : this.hud.panicLineAlpha);
+        this.gaugeAlarm.setAlpha(0.55 + 0.4 * pulse);
+
+        // Удар раз в секунду: короткий «тук» масштабом.
+        const beat = this.timerHot ? Math.max(0, Math.sin(this.clock * 0.001 * Math.PI * 2)) * REACTIONS.timerBeat : 0;
+        this.timerGroup.setScale(1 + beat);
+    }
+
+    private updateFlights (delta: number): void
+    {
+        for (const f of this.flights)
+        {
+            if (!f.active)
+            {
+                continue;
+            }
+
+            f.elapsed += delta;
+            const k = f.elapsed / REACTIONS.reliefFlightMs;
+
+            if (k >= 1)
+            {
+                f.active = false;
+                f.pill.setVisible(false);
+                this.gaugeHit = 0;
+                continue;
+            }
+
+            if (k < 0.3)
+            {
+                // Выскакивает из поля с пружинкой.
+                const p = k / 0.3;
+                f.pill.setPosition(f.x0, f.y0 - 40 * (1 - Math.pow(1 - p, 3))).setScale(Math.max(0, outBack(p, 3)));
+            }
+            else
+            {
+                // По дуге (квадратичная Безье) в колбу, уменьшаясь.
+                const p = inOut((k - 0.3) / 0.7);
+                const sy = f.y0 - 40;
+                const q = 1 - p;
+                f.pill.setPosition(q * q * f.x0 + 2 * q * p * f.cx + p * p * f.x1, q * q * sy + 2 * q * p * f.cy + p * p * f.y1)
+                    .setScale(1 - 0.45 * p);
+            }
+        }
+    }
+
+    private updateBubble (delta: number): void
+    {
+        if (this.bubbleElapsed < 0)
+        {
+            return;
+        }
+
+        this.bubbleElapsed += delta;
+        const e = this.bubbleElapsed;
+
+        if (e >= this.bubbleMs)
+        {
+            this.bubbleElapsed = -1;
+            this.bubble.setVisible(false);
+
+            return;
+        }
+
+        const kIn = Math.min(1, e / 320);
+        const kOut = Phaser.Math.Clamp((e - (this.bubbleMs - 220)) / 220, 0, 1);
+        let sc = outBack(kIn) * (1 - kOut * kOut);
+
+        if (this.bubbleIsHot)
+        {
+            // «Ой-ой!» мелко дрожит.
+            sc *= 1 + 0.05 * Math.sin(e * 0.014);
+        }
+
+        this.bubble.setScale(Math.max(0, sc) * this.bubbleScale);
+    }
+
+    /** Пружинки «удара»: колба (влетела плашка) и фишка цели (собрали фишки). */
+    private updateHits (delta: number): void
+    {
+        if (this.gaugeHit >= 0)
+        {
+            this.gaugeHit += delta;
+            const hit = springHit(this.gaugeHit, REACTIONS.gaugeWobbleMs, 5.5, 20);
+            this.gaugeGroup.setScale(1 + hit * 0.18, 1 - hit * 0.06);
+
+            if (this.gaugeHit >= REACTIONS.gaugeWobbleMs)
+            {
+                this.gaugeHit = -1;
+                this.gaugeGroup.setScale(1);
+            }
+        }
+
+        if (this.targetHit >= 0)
+        {
+            this.targetHit += delta;
+            const a = this.targetHit / 1000;
+            const th = this.targetHit < 600 ? Math.exp(-a * 6) * Math.sin(a * 22) : 0;
+            this.targetChip.setScale(this.targetScale * (1 + th * 0.25), this.targetScale * (1 - th * 0.2));
+
+            if (this.targetHit >= 600)
+            {
+                this.targetHit = -1;
+                this.targetChip.setScale(this.targetScale);
+            }
+        }
     }
 }

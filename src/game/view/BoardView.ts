@@ -1,11 +1,36 @@
 import Phaser from 'phaser';
-import { DEPTH, FX, LAYOUT, POOL, TILE_COLORS, TIMING, UI_COLORS } from '../../config/gameConfig';
+import type { BoardTheme } from '../../config/gameConfig';
+import { BOARD_THEMES, DEPTH, FX, LAYOUT, MOTION, POOL, SAFE_AREA, TILE_COLORS, TILE_PALETTE, TIMING } from '../../config/gameConfig';
 import type { CascadeStep, Grid, Pos, ShuffleResult, SwapResult, Tile } from '../../core';
 import { TEX, tileTextureKey } from '../assets/textureKeys';
-import { tweenAsync, waitAsync } from './async';
+import { progressAsync, tweenAsync, waitAsync } from './async';
 import { ObjectPool } from './ObjectPool';
 
 type Image = Phaser.GameObjects.Image;
+
+/** Пружинка приземления фишки: считается в update (без твина на каждую фишку). sprite = null — слот свободен. */
+interface Landing
+{
+    sprite: Image | null;
+    elapsed: number;
+    baseY: number;
+}
+
+/** Кольцо-всплеск из пула: живёт ringMs, считается в update. */
+interface Ring
+{
+    readonly img: Image;
+    elapsed: number;
+    active: boolean;
+}
+
+/** Серый цвет 0xVVVVVV для вспышки (tint2 в режиме MULTIPLY_ADD). */
+function gray (v: number): number
+{
+    const c = Math.round(Phaser.Math.Clamp(v, 0, 1) * 255);
+
+    return (c << 16) | (c << 8) | c;
+}
 
 export interface Rect
 {
@@ -46,13 +71,36 @@ export class BoardView
     private readonly burst: Phaser.GameObjects.Particles.ParticleEmitter;
     private readonly selectRing: Image;
     private burstTint = 0xffffff;
-    private hintTween: Phaser.Tweens.Tween | null = null;
+    private hintTweens: Phaser.Tweens.Tween[] = [];
     private hintSprites: Image[] = [];
+    private readonly hintRings: Image[] = [];
+    private readonly theme: BoardTheme;
     private destroyed = false;
+    /** Высота текстуры фишки: для сплющивания «от пола» (низ фишки стоит на месте). */
+    private readonly texH: number;
+    private readonly landings: Landing[] = [];
+    private readonly rings: Ring[] = [];
+    /** Нажатая или выбранная фишка проседает на толщину. */
+    private pressed: Image | null = null;
+    private pressedY = 0;
+    private pressAmount = 0;
+    private pressTarget = 0;
+    /** Блеск в простое: один спрайт на всё поле. */
+    private readonly gloss: Image;
+    private glossTarget: Image | null = null;
+    private glossElapsed = 0;
+    private glossWait: number = MOTION.glossMaxMs;
+    /** Идёт проигрывание хода — блеск не запускаем. */
+    private playing = false;
+    /** Вспышка лотка (луч линии, бомба). */
+    private readonly trayFlash: Phaser.GameObjects.Graphics;
+    /** Затухание тряски камеры: базовая сила по x / y. */
+    private readonly shakeBase = new Phaser.Math.Vector2();
 
-    constructor (scene: Phaser.Scene, grid: Grid, area: Rect = LAYOUT.board)
+    constructor (scene: Phaser.Scene, grid: Grid, theme: BoardTheme = BOARD_THEMES.water, area: Rect = LAYOUT.board)
     {
         this.scene = scene;
+        this.theme = theme;
         this.cols = grid.cols;
         this.rows = grid.rows;
         this.tileSize = Math.floor(Math.min(area.width / this.cols, area.height / this.rows, LAYOUT.maxTileSize));
@@ -60,6 +108,7 @@ export class BoardView
         this.originY = area.y;
         this.baseScale = (this.tileSize * LAYOUT.tileFill) / scene.textures.getFrame(tileTextureKey(0, 'none')).width;
         this.cellIds = new Array<number | null>(this.cols * this.rows).fill(null);
+        this.texH = scene.textures.getFrame(tileTextureKey(0, 'none')).height;
 
         this.drawBackground();
 
@@ -78,8 +127,43 @@ export class BoardView
             {
                 img.setVisible(false).setActive(false);
             },
-            FX.beamPool
+            FX.beamPool * 2
         );
+
+        for (let i = 0; i < this.cols * this.rows + POOL.tileExtra; i++)
+        {
+            this.landings.push({ sprite: null, elapsed: 0, baseY: 0 });
+        }
+
+        for (let i = 0; i < FX.ringPool; i++)
+        {
+            this.rings.push({
+                img: scene.add.image(0, 0, TEX.fxRing).setDepth(DEPTH.fx).setVisible(false),
+                elapsed: 0,
+                active: false
+            });
+        }
+
+        // Кадры блеска нарезаются из одной полосы-текстуры (один раз: текстуры переживают перезапуск сцены).
+        const glossTex = scene.textures.get(TEX.fxGloss);
+
+        if (!glossTex.has('0'))
+        {
+            const size = glossTex.source[0].height;
+
+            for (let i = 0; i < MOTION.glossFrames; i++)
+            {
+                glossTex.add(String(i), 0, i * size, 0, size, size);
+            }
+        }
+
+        this.gloss = scene.add.image(0, 0, TEX.fxGloss, '0').setDepth(DEPTH.tiles + 0.6).setVisible(false);
+
+        // Вспышка лотка: белая плашка по размеру поля, обычно прозрачная.
+        const b = this.bounds;
+        this.trayFlash = scene.add.graphics().setDepth(DEPTH.fx - 0.1).setAlpha(0);
+        this.trayFlash.fillStyle(0xffffff, 1);
+        this.trayFlash.fillRoundedRect(b.x - LAYOUT.trayPad, b.y - LAYOUT.trayPad, b.width + LAYOUT.trayPad * 2, b.height + LAYOUT.trayPad * 2, 30);
 
         // Один эмиттер на все всплески: частицы живут в его внутреннем пуле.
         this.burst = scene.add.particles(0, 0, TEX.particleDot, {
@@ -99,14 +183,22 @@ export class BoardView
             .setScale(this.baseScale * 1.08)
             .setVisible(false);
 
+        // Мягкая пульсация рамки: прозрачность и чуть-чуть размер.
         scene.tweens.add({
             targets: this.selectRing,
-            alpha: { from: 1, to: 0.45 },
+            alpha: { from: 1, to: 0.55 },
+            scale: { from: this.baseScale * 1.08, to: this.baseScale * 1.13 },
             duration: TIMING.selectPulse,
             yoyo: true,
             repeat: -1,
             ease: 'Sine.easeInOut'
         });
+
+        // Подсказка: две кремовые рамки поверх фишек (пульсируют вместе с ними).
+        for (let i = 0; i < 2; i++)
+        {
+            this.hintRings.push(scene.add.image(0, 0, TEX.selectRing).setDepth(DEPTH.select).setVisible(false));
+        }
 
         grid.forEach((tile, pos) =>
         {
@@ -180,30 +272,289 @@ export class BoardView
         }
 
         this.hintSprites = sprites;
-        this.hintTween = this.scene.tweens.add({
-            targets: sprites,
-            scale: this.baseScale * 1.14,
-            duration: 360,
-            yoyo: true,
-            repeat: -1,
-            ease: 'Sine.easeInOut'
+        sprites.forEach((s, i) =>
+        {
+            this.claim(s);
+            this.hintRings[i].setPosition(s.x, s.y).setScale(this.baseScale * 1.06).setAlpha(0.15).setVisible(true);
         });
+        const rings = this.hintRings.slice(0, sprites.length);
+
+        const pulse = { duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' };
+
+        this.hintTweens = [
+            this.scene.tweens.add({ targets: [ ...sprites, ...rings ], scale: this.baseScale * 1.12, ...pulse }),
+            this.scene.tweens.add({ targets: rings, alpha: 0.9, ...pulse })
+        ];
     }
 
     clearHint (): void
     {
-        if (this.hintTween)
+        for (const t of this.hintTweens)
         {
-            this.hintTween.stop();
-            this.hintTween = null;
+            t.stop();
         }
+
+        this.hintTweens = [];
 
         for (const s of this.hintSprites)
         {
             s.setScale(this.baseScale);
         }
 
+        for (const r of this.hintRings)
+        {
+            r.setVisible(false);
+        }
+
         this.hintSprites = [];
+    }
+
+    // ---------- нажатие и анимации в кадре ----------
+
+    /** Нажатая или выбранная фишка проседает на свою толщину (null — отпустить). */
+    setPressed (pos: Pos | null): void
+    {
+        const sprite = pos ? this.spriteAt(pos) : null;
+
+        if (sprite && sprite === this.pressed)
+        {
+            this.pressTarget = 1;
+
+            return;
+        }
+
+        // Прежняя фишка возвращается сразу: новая проседает с нуля.
+        this.resetPress();
+
+        if (!sprite || !pos)
+        {
+            return;
+        }
+
+        this.cancelLanding(sprite);
+        this.pressed = sprite;
+        this.pressedY = this.cellY(pos.row);
+        this.pressAmount = 0;
+        this.pressTarget = 1;
+    }
+
+    /** Каждый кадр (не на паузе): пружинки приземления, просадка, кольца, блеск. */
+    update (delta: number): void
+    {
+        if (this.destroyed)
+        {
+            return;
+        }
+
+        this.updateLandings(delta);
+        this.updatePress(delta);
+        this.updateRings(delta);
+        this.updateGloss(delta);
+    }
+
+    /** Пауза: частицы замирают (твины и таймеры останавливает сцена, кадровые анимации — Level.update). */
+    setPaused (paused: boolean): void
+    {
+        if (paused)
+        {
+            this.burst.pause();
+        }
+        else
+        {
+            this.burst.resume();
+        }
+    }
+
+    private updateLandings (delta: number): void
+    {
+        const bs = this.baseScale;
+        const half = this.texH / 2;
+
+        for (const l of this.landings)
+        {
+            const sprite = l.sprite;
+
+            if (!sprite)
+            {
+                continue;
+            }
+
+            l.elapsed += delta;
+
+            if (l.elapsed >= MOTION.landMs || !sprite.active)
+            {
+                sprite.setScale(bs).setY(l.baseY);
+                l.sprite = null;
+                continue;
+            }
+
+            const a = l.elapsed / 1000;
+            const k = Math.exp(-a * MOTION.landDecay) * Math.cos(a * MOTION.landFreq);
+            const sy = bs * (1 - MOTION.landSquashY * k);
+            // Низ фишки стоит на месте: при сплющивании центр опускается.
+            sprite.setScale(bs * (1 + MOTION.landSquashX * k), sy).setY(l.baseY + (bs - sy) * half);
+        }
+    }
+
+    private updatePress (delta: number): void
+    {
+        const sprite = this.pressed;
+
+        if (!sprite)
+        {
+            return;
+        }
+
+        this.pressAmount += (this.pressTarget - this.pressAmount) * Math.min(1, delta / MOTION.pressMs);
+
+        if (this.pressTarget === 0 && this.pressAmount < 0.02)
+        {
+            this.resetPress();
+
+            return;
+        }
+
+        const bs = this.baseScale;
+        const sy = bs * (1 - MOTION.pressDip * this.pressAmount);
+        // Верх грани опускается на толщину, низ остаётся на месте.
+        sprite.setScale(bs, sy).setY(this.pressedY + (bs - sy) * (this.texH / 2));
+    }
+
+    private resetPress (): void
+    {
+        const sprite = this.pressed;
+
+        if (sprite)
+        {
+            sprite.setScale(this.baseScale).setY(this.pressedY);
+        }
+
+        this.pressed = null;
+        this.pressAmount = 0;
+        this.pressTarget = 0;
+    }
+
+    private updateRings (delta: number): void
+    {
+        for (const r of this.rings)
+        {
+            if (!r.active)
+            {
+                continue;
+            }
+
+            r.elapsed += delta;
+            const k = r.elapsed / FX.ringMs;
+
+            if (k >= 1)
+            {
+                r.active = false;
+                r.img.setVisible(false);
+                continue;
+            }
+
+            const out = 1 - (1 - k) * (1 - k) * (1 - k);
+            r.img.setScale(this.ringScale * (0.25 + 0.85 * out)).setAlpha(1 - k);
+        }
+    }
+
+    private get ringScale (): number
+    {
+        return this.tileSize / 96;
+    }
+
+    /** Блеск: раз в несколько секунд полоса пробегает по случайной фишке (кадры одной текстуры). */
+    private updateGloss (delta: number): void
+    {
+        const target = this.glossTarget;
+
+        if (target)
+        {
+            this.glossElapsed += delta;
+
+            if (this.glossElapsed >= MOTION.glossMs || !target.active || !target.visible)
+            {
+                this.glossTarget = null;
+                this.gloss.setVisible(false);
+
+                return;
+            }
+
+            const frame = Math.min(MOTION.glossFrames - 1, Math.floor((this.glossElapsed / MOTION.glossMs) * MOTION.glossFrames));
+            this.gloss.setFrame(String(frame), false, false)
+                .setPosition(target.x, target.y)
+                .setScale(target.scaleX, target.scaleY);
+
+            return;
+        }
+
+        this.glossWait -= delta;
+
+        if (this.glossWait > 0 || this.playing)
+        {
+            return;
+        }
+
+        this.glossWait = Phaser.Math.Between(MOTION.glossMinMs, MOTION.glossMaxMs);
+        const id = this.cellIds[Phaser.Math.Between(0, this.cellIds.length - 1)];
+        const sprite = id === null || id === undefined ? null : this.sprites.get(id);
+
+        if (!sprite || sprite === this.pressed || this.hintSprites.includes(sprite))
+        {
+            return;
+        }
+
+        this.glossTarget = sprite;
+        this.glossElapsed = 0;
+        this.gloss.setFrame('0', false, false).setPosition(sprite.x, sprite.y).setScale(sprite.scaleX, sprite.scaleY).setVisible(true);
+    }
+
+    /** Пружинка приземления: фишка сплющивается и покачивается, затухая. */
+    private startLanding (sprite: Image, baseY: number): void
+    {
+        this.cancelLanding(sprite);
+
+        for (const l of this.landings)
+        {
+            if (!l.sprite)
+            {
+                l.sprite = sprite;
+                l.elapsed = 0;
+                l.baseY = baseY;
+
+                return;
+            }
+        }
+    }
+
+    /** Снять пружинку (перед любым твином масштаба/позиции этой фишки). */
+    private cancelLanding (sprite: Image): void
+    {
+        for (const l of this.landings)
+        {
+            if (l.sprite === sprite)
+            {
+                sprite.setScale(this.baseScale).setY(l.baseY);
+                l.sprite = null;
+            }
+        }
+    }
+
+    /** Фишка начинает новую анимацию: снять пружинку, просадку и блеск. */
+    private claim (sprite: Image): void
+    {
+        this.cancelLanding(sprite);
+
+        if (sprite === this.pressed)
+        {
+            this.resetPress();
+        }
+
+        if (sprite === this.glossTarget)
+        {
+            this.glossTarget = null;
+            this.gloss.setVisible(false);
+        }
     }
 
     // ---------- проигрывание ходов ----------
@@ -219,6 +570,9 @@ export class BoardView
             return;
         }
 
+        this.claim(sa);
+        this.claim(sb);
+
         const config = (target: Image, to: Pos): Phaser.Types.Tweens.TweenBuilderConfig => ({
             targets: target,
             x: this.cellX(to.col),
@@ -228,7 +582,9 @@ export class BoardView
             ease: 'Sine.easeInOut'
         });
 
+        this.playing = true;
         await Promise.all([ tweenAsync(this.scene, config(sa, b)), tweenAsync(this.scene, config(sb, a)) ]);
+        this.playing = false;
     }
 
     /** Допустимый обмен и весь каскад после него. */
@@ -240,16 +596,29 @@ export class BoardView
         const sa = this.spriteAt(a);
         const sb = this.spriteAt(b);
 
+        this.playing = true;
+
         if (sa && sb)
         {
+            this.claim(sa);
+            this.claim(sb);
             sa.setDepth(DEPTH.tiles + 0.5);
+            const bs = this.baseScale;
 
+            // Ведущая фишка чуть подрастает на середине пути (макет dir-1).
             await Promise.all([
-                tweenAsync(this.scene, { targets: sa, x: this.cellX(b.col), y: this.cellY(b.row), duration: TIMING.swap, ease: 'Quad.easeOut' }),
+                tweenAsync(this.scene, {
+                    targets: sa,
+                    x: this.cellX(b.col),
+                    y: this.cellY(b.row),
+                    duration: TIMING.swap,
+                    ease: 'Quad.easeOut',
+                    onUpdate: (tween) => sa.setScale(bs * (1 + MOTION.swapLeadGrow * Math.sin(tween.progress * Math.PI)))
+                }),
                 tweenAsync(this.scene, { targets: sb, x: this.cellX(a.col), y: this.cellY(a.row), duration: TIMING.swap, ease: 'Quad.easeOut' })
             ]);
 
-            sa.setDepth(DEPTH.tiles);
+            sa.setScale(bs).setDepth(DEPTH.tiles);
         }
 
         this.setCell(a, idB);
@@ -271,6 +640,8 @@ export class BoardView
             hooks.onShuffle?.();
             await this.playShuffle(result.shuffle);
         }
+
+        this.playing = false;
     }
 
     /** Перемешивание: фишки разлетаются на новые места (и перекрашиваются, если нужно). */
@@ -289,6 +660,8 @@ export class BoardView
             {
                 continue;
             }
+
+            this.claim(sprite);
 
             if (shuffle.recolored)
             {
@@ -309,25 +682,26 @@ export class BoardView
 
     private async playStep (step: CascadeStep): Promise<void>
     {
-        // 1. Эффекты спецфишек.
-        let shake: { duration: number; intensity: number } | null = null;
+        // 1. Эффекты спецфишек: луч линии, вспышка бомбы, затухающая тряска.
+        let shake: { duration: number; x: number; y: number } | null = null;
 
         for (const act of step.activated)
         {
             if (act.tile.special === 'row' || act.tile.special === 'col')
             {
-                this.playBeam(act.pos, act.tile.special, TILE_COLORS[act.tile.color] ?? 0xffffff);
+                this.playBeam(act.pos, act.tile.special, act.tile.color);
                 shake = shake ?? FX.shakeLine;
             }
             else if (act.tile.special === 'colorBomb')
             {
                 shake = FX.shakeBomb;
+                this.flashTray(FX.bombFlash, FX.bombFlashMs);
             }
         }
 
         if (shake)
         {
-            this.scene.cameras.main.shake(shake.duration, shake.intensity);
+            this.shake(shake.duration, shake.x, shake.y);
         }
 
         // 2. Исчезновение.
@@ -345,14 +719,9 @@ export class BoardView
             }
 
             clearedIds.push(c.tile.id);
+            this.claim(sprite);
             this.emitBurst(sprite.x, sprite.y, c.tile);
-            clears.push(tweenAsync(this.scene, {
-                targets: sprite,
-                scale: 0,
-                alpha: 0,
-                duration: TIMING.clear,
-                ease: 'Back.easeIn'
-            }));
+            clears.push(this.popTile(sprite));
         }
 
         await Promise.all(clears);
@@ -370,9 +739,16 @@ export class BoardView
             {
                 const sprite = this.placeSprite(c.tile, this.cellX(c.pos.col), this.cellY(c.pos.row));
                 this.setCell(c.pos, c.tile.id);
-                sprite.setScale(0);
+                sprite.setScale(0).setTintMode(Phaser.TintModes.MULTIPLY_ADD).setTint2(gray(0.8));
 
-                return tweenAsync(this.scene, { targets: sprite, scale: this.baseScale, duration: TIMING.createSpecial, ease: 'Back.easeOut' });
+                return tweenAsync(this.scene, {
+                    targets: sprite,
+                    scale: this.baseScale,
+                    duration: TIMING.createSpecial,
+                    ease: 'Back.easeOut',
+                    onUpdate: (tween) => sprite.setTint2(gray(0.8 * (1 - tween.progress))),
+                    onComplete: () => sprite.clearTint()
+                });
             });
 
             await Promise.all(pops);
@@ -393,6 +769,7 @@ export class BoardView
 
             if (sprite)
             {
+                this.claim(sprite);
                 moves.push(this.fallTo(sprite, f.to, f.to.row - f.from.row));
             }
         }
@@ -408,17 +785,81 @@ export class BoardView
         await waitAsync(this.scene, TIMING.cascadePause);
     }
 
+    /**
+     * Падение: фишка вытягивается по ходу полёта, у пола сплющивается и пружинит (пружинка идёт уже
+     * после выполнения промиса — каскад не замедляется).
+     */
     private fallTo (sprite: Image, to: Pos, rows: number): Promise<void>
     {
         const duration = Phaser.Math.Clamp(TIMING.fallMin + rows * TIMING.fallPerRow, TIMING.fallMin, TIMING.fallMax);
+        const bs = this.baseScale;
+        const y = this.cellY(to.row);
 
         return tweenAsync(this.scene, {
             targets: sprite,
             x: this.cellX(to.col),
-            y: this.cellY(to.row),
+            y,
             duration,
-            ease: 'Quad.easeIn'
+            ease: 'Quad.easeIn',
+            onUpdate: (tween) =>
+            {
+                const v = tween.progress;
+                sprite.setScale(bs * (1 - MOTION.fallStretchX * v), bs * (1 + MOTION.fallStretchY * v));
+            },
+            onComplete: () => this.startLanding(sprite, y)
         });
+    }
+
+    /**
+     * «Чпок»: фишка раздувается со вспышкой, затем схлопывается и бледнеет; кольцо-всплеск цвета фишки.
+     * Длительность прежняя (TIMING.clear).
+     */
+    private popTile (sprite: Image): Promise<void>
+    {
+        const bs = this.baseScale;
+        // Над полосой-крышкой лотка: раздувшаяся фишка первого ряда не обрезается сверху.
+        sprite.setTintMode(Phaser.TintModes.MULTIPLY_ADD).setTint(0xffffff).setDepth(DEPTH.tiles + 0.5);
+
+        return progressAsync(this.scene, TIMING.clear, (k) =>
+        {
+            let s: number;
+            let alpha = 1;
+
+            if (k < MOTION.popUp)
+            {
+                s = MOTION.popStart + (MOTION.popPeak - MOTION.popStart) * (k / MOTION.popUp);
+            }
+            else
+            {
+                const u = (k - MOTION.popUp) / (1 - MOTION.popUp);
+                s = MOTION.popPeak * (1 - u * u);
+                alpha = 1 - u * 0.6;
+            }
+
+            sprite.setScale(bs * s).setAlpha(alpha).setTint2(gray(MOTION.popFlash * (k < MOTION.popUp ? k / MOTION.popUp : 1)));
+        });
+    }
+
+    /** Затухающая тряска камеры: сила убывает квадратично к концу. */
+    private shake (duration: number, x: number, y: number): void
+    {
+        const cam = this.scene.cameras.main;
+        this.shakeBase.set(x, y);
+        cam.shake(duration, this.shakeBase.clone(), true, this.onShakeUpdate, this);
+    }
+
+    private onShakeUpdate (cam: Phaser.Cameras.Scene2D.Camera, progress: number): void
+    {
+        const d = (1 - progress) * (1 - progress);
+        cam.shakeEffect.intensity.set(this.shakeBase.x * d, this.shakeBase.y * d);
+    }
+
+    /** Вспышка лотка: белая плашка мигает и гаснет. */
+    private flashTray (alpha: number, duration: number): void
+    {
+        this.scene.tweens.killTweensOf(this.trayFlash);
+        this.trayFlash.setAlpha(alpha);
+        this.scene.tweens.add({ targets: this.trayFlash, alpha: 0, duration, ease: 'Quad.easeOut' });
     }
 
     // ---------- эффекты ----------
@@ -427,58 +868,162 @@ export class BoardView
     {
         this.burstTint = tile.special === 'colorBomb' ? 0xffffff : TILE_COLORS[tile.color] ?? 0xffffff;
         this.burst.explode(FX.particlesPerTile, x, y);
+
+        const ring = this.rings.find((r) => !r.active);
+
+        if (ring)
+        {
+            const light = tile.special === 'colorBomb' ? 0xfff3da : TILE_PALETTE[tile.color]?.light ?? 0xffffff;
+            ring.active = true;
+            ring.elapsed = 0;
+            ring.img.setPosition(x, y).setTint(light).setAlpha(1).setScale(this.ringScale * 0.25).setVisible(true);
+        }
     }
 
+    /**
+     * Луч линии (макет dir-1): от фишки к краям лотка за beamGrowMs, затем сужается и гаснет.
+     * Два спрайта из пула — цветной ореол и белая сердцевина; лоток вспыхивает, вдоль луча — искры.
+     */
     private playBeam (pos: Pos, kind: 'row' | 'col', color: number): void
     {
-        const beam = this.beamPool.acquire();
+        const glow = this.beamPool.acquire();
+        const core = this.beamPool.acquire();
         const { width, height } = this.bounds;
-        const thickness = this.tileSize * 0.9;
         const isRow = kind === 'row';
+        const shades = TILE_PALETTE[color] ?? TILE_PALETTE[0];
+        // Вдоль луча: от клетки до краёв лотка (с небольшим выходом за край).
+        const pad = LAYOUT.trayPad + 10;
+        const from = isRow ? this.cellX(pos.col) : this.cellY(pos.row);
+        const min = (isRow ? this.originX : this.originY) - pad;
+        const max = (isRow ? this.originX + width : this.originY + height) + pad;
+        const cross = isRow ? this.cellY(pos.row) : this.cellX(pos.col);
+        const thick = this.tileSize * 0.95;
 
-        beam.setActive(true)
-            .setVisible(true)
-            .setAlpha(1)
-            .setTint(color)
-            .setPosition(isRow ? this.originX + width / 2 : this.cellX(pos.col), isRow ? this.cellY(pos.row) : this.originY + height / 2)
-            .setAngle(isRow ? 0 : 90)
-            .setDisplaySize(isRow ? width : height, thickness);
+        glow.setTint(shades.light).setAngle(isRow ? 0 : 90).setActive(true).setVisible(true);
+        core.setTint(0xffffff).setAngle(isRow ? 0 : 90).setActive(true).setVisible(true);
 
-        this.scene.tweens.add({
-            targets: beam,
-            alpha: 0,
-            scaleY: beam.scaleY * 0.2,
-            duration: 360,
-            ease: 'Quad.easeOut',
-            onComplete: () => this.beamPool.release(beam)
+        const place = (img: Image, center: number, len: number, h: number, alpha: number) =>
+        {
+            img.setPosition(isRow ? center : cross, isRow ? cross : center).setDisplaySize(len, h).setAlpha(alpha);
+        };
+
+        this.flashTray(FX.beamTrayFlash, FX.beamMs);
+
+        // Искры вдоль луча (тот же эмиттер всплесков, белые).
+        this.burstTint = 0xffffff;
+
+        for (let i = 0; i < 6; i++)
+        {
+            const along = min + ((i + 0.5) / 6) * (max - min);
+            this.burst.explode(2, isRow ? along : cross, isRow ? cross : along);
+        }
+
+        void progressAsync(this.scene, FX.beamMs, (k) =>
+        {
+            const g = Math.min(1, (k * FX.beamMs) / FX.beamGrowMs);
+            const grow = 1 - (1 - g) * (1 - g) * (1 - g);
+            const lo = from + (min - from) * grow;
+            const hi = from + (max - from) * grow;
+            const center = (lo + hi) / 2;
+            const len = Math.max(1, hi - lo);
+            const h = thick * (1 - 0.9 * k * k);
+            const a = 1 - k * k;
+
+            place(glow, center, len, h * 1.5, a * 0.75);
+            place(core, center, len, h * 0.5, a);
+
+            if (k >= 1)
+            {
+                this.beamPool.release(glow);
+                this.beamPool.release(core);
+            }
         });
     }
 
     // ---------- служебное ----------
 
+    /** Фон мира вокруг лотка, лоток с толщиной и вдавленные слоты. Рисуется один раз. */
     private drawBackground (): void
     {
         const { x, y, width, height } = this.bounds;
-        const pad = 12;
+        const th = this.theme;
+        const pad = LAYOUT.trayPad;
+        const thick = LAYOUT.trayThickness;
+        const radius = 34;
         const g = this.scene.add.graphics().setDepth(DEPTH.boardBack);
 
-        g.fillStyle(0x000000, 0.3);
-        g.fillRoundedRect(x - pad, y - pad + 6, width + pad * 2, height + pad * 2, 26);
-        g.fillStyle(UI_COLORS.boardBack, 1);
-        g.fillRoundedRect(x - pad, y - pad, width + pad * 2, height + pad * 2, 26);
+        // Фон с широкими диагональными полосами (с запасом за края безопасной области).
+        const left = -SAFE_AREA.width;
+        const right = SAFE_AREA.width * 2;
+        const bottom = SAFE_AREA.height * 2;
+        const stripe = 46;
 
-        const cellScale = this.tileSize / this.scene.textures.getFrame(TEX.boardCell).width;
+        g.fillStyle(th.bg, 1);
+        g.fillRect(left, 0, right - left, bottom);
+        g.fillStyle(th.bgStripe, 1);
+
+        for (let sx = left - bottom; sx < right; sx += stripe * 2)
+        {
+            g.fillPoints([
+                new Phaser.Math.Vector2(sx, bottom),
+                new Phaser.Math.Vector2(sx + stripe, bottom),
+                new Phaser.Math.Vector2(sx + stripe + bottom, 0),
+                new Phaser.Math.Vector2(sx + bottom, 0)
+            ], true);
+        }
+
+        // Лоток: мягкая тень, толщина, основа и светлая кромка сверху.
+        const tx = x - pad;
+        const ty = y - pad;
+        const tw = width + pad * 2;
+        const tht = height + pad * 2;
+
+        g.fillStyle(0x000000, 0.18);
+        g.fillRoundedRect(tx + 4, ty + thick + 10, tw - 8, tht, radius);
+        g.fillStyle(th.trayDark, 1);
+        g.fillRoundedRect(tx, ty + thick, tw, tht, radius);
+        g.fillStyle(th.tray, 1);
+        g.fillRoundedRect(tx, ty, tw, tht, radius);
+        g.fillStyle(th.trayLight, 1);
+        g.fillRoundedRect(tx + radius * 0.6, ty + 3, tw - radius * 1.2, 4, 2);
+
+        // Верх лотка над первым рядом — ещё раз, отдельной полосой поверх фишек: досыпающиеся сверху фишки
+        // не торчат в щели между комнатой и полем, а «выныривают» из-под кромки. Дёшево: один Graphics,
+        // без масок; ввод не задевает (не интерактивен).
+        const cover = this.scene.add.graphics().setDepth(DEPTH.spawnCover);
+        // Многоугольник по скруглению верхних углов лотка (fillRoundedRect со скруглением больше высоты полосы
+        // вылезает дугами вниз и срезал бы первый ряд).
+        const edge = (yy: number) => radius - Math.sqrt(Math.max(0, radius * radius - (ty + radius - yy) ** 2));
+        const strip: Phaser.Math.Vector2[] = [];
+
+        for (let i = 0; i <= 8; i++)
+        {
+            const yy = y - (y - ty) * (i / 8);
+            strip.push(new Phaser.Math.Vector2(tx + edge(yy), yy));
+        }
+
+        for (let i = 0; i <= 8; i++)
+        {
+            const yy = ty + (y - ty) * (i / 8);
+            strip.push(new Phaser.Math.Vector2(tx + tw - edge(yy), yy));
+        }
+
+        cover.fillStyle(th.tray, 1);
+        cover.fillPoints(strip, true);
+        cover.fillStyle(th.trayLight, 1);
+        cover.fillRoundedRect(tx + radius * 0.6, ty + 3, tw - radius * 1.2, 4, 2);
+
+        // Слоты: шахматка двух оттенков, текстура с тёмной полосой сверху красится tint-ом.
+        const cellScale = (this.tileSize - 4) / this.scene.textures.getFrame(TEX.boardCell).width;
 
         for (let row = 0; row < this.rows; row++)
         {
             for (let col = 0; col < this.cols; col++)
             {
-                if ((row + col) % 2 === 0)
-                {
-                    this.scene.add.image(this.cellX(col), this.cellY(row), TEX.boardCell)
-                        .setScale(cellScale)
-                        .setDepth(DEPTH.boardBack);
-                }
+                this.scene.add.image(this.cellX(col), this.cellY(row), TEX.boardCell)
+                    .setScale(cellScale)
+                    .setTint((row + col) % 2 ? th.cellA : th.cellB)
+                    .setDepth(DEPTH.boardBack);
             }
         }
     }
@@ -492,6 +1037,7 @@ export class BoardView
             .setScale(this.baseScale)
             .setAlpha(1)
             .setAngle(0)
+            .clearTint()
             .setDepth(DEPTH.tiles)
             .setActive(true)
             .setVisible(true);
@@ -507,6 +1053,7 @@ export class BoardView
 
         if (sprite)
         {
+            this.claim(sprite);
             this.sprites.delete(id);
             this.tilePool.release(sprite);
         }

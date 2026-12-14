@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { RESCUE } from '../../../config/gameConfig';
 import type { ThreatType } from '../../../core/level';
 
 /** Где рисуется угроза (в координатах безопасной области). */
@@ -8,8 +9,16 @@ export interface ThreatArea
     readonly right: number;
     /** Уровень угрозы 0: линия «дна» (угрозы не видно). */
     readonly bottomY: number;
-    /** Уровень угрозы 1: линия подбородка короля. */
+    /** Уровень угрозы 1: линия носа короля. */
     readonly topY: number;
+    /**
+     * Необязательно: линия порога паники (RESCUE.panicThreshold) — подбородок короля. Шкала тогда ломаная:
+     * от дна до подбородка жидкость поднимается быстрее, от подбородка до носа — медленнее. Только картинка,
+     * игровое значение угрозы не меняется.
+     */
+    readonly panicY?: number;
+    /** Слой стены: над обоями, но под огромной цифрой угрозы (например, свет лавы на стене). */
+    readonly depthWall: number;
     /** Слой за королём (например, задняя волна). */
     readonly depthBack: number;
     /** Слой перед королём. */
@@ -29,6 +38,13 @@ export interface ThreatRenderer
     update (time: number, delta: number): void;
     /** Отклик на сбор целевых фишек (рябь, всплеск). amount — на сколько упала угроза. */
     pulse (amount: number): void;
+    /**
+     * Необязательно: текущая (сглаженная, с волной) линия поверхности угрозы в точке x.
+     * По ней огромная цифра угрозы на стене понимает, какая её часть «под водой».
+     */
+    surfaceAt? (x: number): number;
+    /** Необязательно: пауза собственных эмиттеров частиц (твины и таймеры останавливает сцена). */
+    setPaused? (paused: boolean): void;
     destroy (): void;
 }
 
@@ -37,5 +53,16 @@ export type ThreatRendererFactory = (scene: Phaser.Scene, area: ThreatArea) => T
 /** Высота линии угрозы для значения level. */
 export function threatLineY (area: ThreatArea, level: number): number
 {
-    return area.bottomY - (area.bottomY - area.topY) * level;
+    const panicY = area.panicY;
+
+    if (panicY === undefined)
+    {
+        return area.bottomY - (area.bottomY - area.topY) * level;
+    }
+
+    const p = RESCUE.panicThreshold;
+
+    return level <= p
+        ? area.bottomY - (area.bottomY - panicY) * (level / p)
+        : panicY - (panicY - area.topY) * ((level - p) / (1 - p));
 }
