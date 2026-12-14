@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { NumeralTheme, NumeralUnderMode } from '../../config/gameConfig';
 import { TEX } from '../assets/textureKeys';
+import { createHiResCanvasTexture } from './renderScale';
 import { FONT_NUMERIC } from './ui';
 
 export type { NumeralUnderMode } from '../../config/gameConfig';
@@ -64,7 +65,8 @@ function canvasTexture (scene: Phaser.Scene, key: string, width: number, height:
         scene.textures.remove(key);
     }
 
-    const created = scene.textures.createCanvas(key, width, height);
+    // Холст в разрешении экрана телефона; width/height и координаты рисования — обычные (renderScale.ts).
+    const created = createHiResCanvasTexture(scene, key, width, height);
 
     if (!created)
     {

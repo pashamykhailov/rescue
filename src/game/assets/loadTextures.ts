@@ -3,6 +3,7 @@ import type { HeroOutfit } from '../../core/level';
 import { DEFAULT_HERO_OUTFIT, HERO_OUTFITS } from '../../core/level';
 import type { TextureEntry } from './manifest';
 import { heroTextureEntries, TEXTURE_MANIFEST } from './manifest';
+import { addHiResCanvas } from '../view/renderScale';
 
 /** Ставит в очередь загрузчика все текстуры-файлы из манифеста. Вызывать в preload(). */
 export function queueManifestFiles (scene: Phaser.Scene): void
@@ -98,17 +99,8 @@ function generateEntry (scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, ent
 
     if (src.kind === 'canvas')
     {
-        // Рисуем один раз в отдельный холст и отдаём его Phaser как обычную текстуру.
-        const el = document.createElement('canvas');
-        el.width = src.width;
-        el.height = src.height;
-        const ctx = el.getContext('2d');
-
-        if (ctx)
-        {
-            src.draw(ctx);
-            scene.textures.addCanvas(entry.key, el);
-        }
+        // Рисуем один раз в отдельный холст (в разрешении экрана телефона) и отдаём его Phaser как текстуру.
+        addHiResCanvas(scene, entry.key, src.width, src.height, src.draw);
 
         return;
     }
@@ -139,14 +131,5 @@ export function redrawCanvasTexture (scene: Phaser.Scene, key: string, width: nu
         scene.textures.remove(key);
     }
 
-    const el = document.createElement('canvas');
-    el.width = width;
-    el.height = height;
-    const ctx = el.getContext('2d');
-
-    if (ctx)
-    {
-        draw(ctx);
-        scene.textures.addCanvas(key, el);
-    }
+    addHiResCanvas(scene, key, width, height, draw);
 }

@@ -5,6 +5,7 @@ import { HUD_PILL, JELLY, ROOM_FRAME } from '../assets/placeholders';
 import { jellyTextureKeys, roomFrameTextureKey, TEX } from '../assets/textureKeys';
 import type { SettingKey } from '../../storage/SettingsStore';
 import { audio, haptics, settings } from '../services';
+import { addHiResCanvas } from './renderScale';
 
 // Только системные шрифты (внешних нет): Windows — Segoe UI, iOS/macOS — системный San Francisco
 // (system-ui / -apple-system), Android — Roboto. Жирность задаётся отдельно (bold / 900).
@@ -265,82 +266,75 @@ function drawToyText (scene: Phaser.Scene, key: string, text: string, size: numb
     const h = Math.ceil(size * 1.2 + th + pad * 2);
     const cy = pad + size * 0.62;
 
-    const el = document.createElement('canvas');
-    el.width = w;
-    el.height = h;
-    const ctx = el.getContext('2d');
-
-    if (!ctx)
+    // Картинка запекается в разрешении экрана телефона (renderScale.ts), рисуем в обычных координатах.
+    addHiResCanvas(scene, key, w, h, (ctx) =>
     {
-        return;
-    }
+        ctx.font = font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
 
-    ctx.font = font;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
+        // Позиции и цвета букв (пробелы пропускаем, цвет идёт по кругу только по буквам).
+        const placed: { ch: string; x: number; angle: number; c: TileShades }[] = [];
+        let cursor = pad;
+        let k = 0;
 
-    // Позиции и цвета букв (пробелы пропускаем, цвет идёт по кругу только по буквам).
-    const placed: { ch: string; x: number; angle: number; c: TileShades }[] = [];
-    let cursor = pad;
-    let k = 0;
-
-    letters.forEach((ch, i) =>
-    {
-        if (ch.trim())
+        letters.forEach((ch, i) =>
         {
-            placed.push({ ch, x: cursor + widths[i] / 2, angle: (k % 2 ? 1 : -1) * tilt * (k % 3 === 2 ? 0.5 : 1), c: colors[k % colors.length] });
-            k++;
-        }
+            if (ch.trim())
+            {
+                placed.push({ ch, x: cursor + widths[i] / 2, angle: (k % 2 ? 1 : -1) * tilt * (k % 3 === 2 ? 0.5 : 1), c: colors[k % colors.length] });
+                k++;
+            }
 
-        cursor += widths[i] + spacing;
-    });
+            cursor += widths[i] + spacing;
+        });
 
-    const each = (fn: (p: (typeof placed)[number]) => void) =>
-    {
-        for (const p of placed)
+        const each = (fn: (p: (typeof placed)[number]) => void) =>
         {
-            ctx.save();
-            ctx.translate(p.x, cy);
-            ctx.rotate(p.angle);
-            fn(p);
-            ctx.restore();
-        }
-    };
+            for (const p of placed)
+            {
+                ctx.save();
+                ctx.translate(p.x, cy);
+                ctx.rotate(p.angle);
+                fn(p);
+                ctx.restore();
+            }
+        };
 
-    // Проходы по всем буквам по очереди — контур соседней буквы не ложится на лицо.
-    const ink = cssColor(STYLE_COLORS.ink);
-    ctx.strokeStyle = ink;
-    ctx.fillStyle = ink;
-    ctx.lineWidth = outline * 2;
-    each((p) =>
-    {
-        ctx.strokeText(p.ch, 0, th);
-        ctx.fillText(p.ch, 0, th);
-        ctx.strokeText(p.ch, 0, 0);
-    });
-    // Толщина: тёмная копия буквы, сдвинутая вниз ступеньками.
-    each((p) =>
-    {
-        ctx.fillStyle = cssColor(p.c.dark);
-
-        for (let d = th; d > 0; d -= 1.5)
+        // Проходы по всем буквам по очереди — контур соседней буквы не ложится на лицо.
+        const ink = cssColor(STYLE_COLORS.ink);
+        ctx.strokeStyle = ink;
+        ctx.fillStyle = ink;
+        ctx.lineWidth = outline * 2;
+        each((p) =>
         {
-            ctx.fillText(p.ch, 0, d);
-        }
-    });
-    // Лицо: светлый верх → основной цвет.
-    each((p) =>
-    {
-        const g = ctx.createLinearGradient(0, -size * 0.45, 0, size * 0.3);
-        g.addColorStop(0, cssColor(p.c.light));
-        g.addColorStop(0.55, cssColor(p.c.base));
-        g.addColorStop(1, cssColor(p.c.base));
-        ctx.fillStyle = g;
-        ctx.fillText(p.ch, 0, 0);
-    });
+            ctx.strokeText(p.ch, 0, th);
+            ctx.fillText(p.ch, 0, th);
+            ctx.strokeText(p.ch, 0, 0);
+        });
+        // Толщина: тёмная копия буквы, сдвинутая вниз ступеньками.
+        each((p) =>
+        {
+            ctx.fillStyle = cssColor(p.c.dark);
 
-    scene.textures.addCanvas(key, el);
+            for (let d = th; d > 0; d -= 1.5)
+            {
+                ctx.fillText(p.ch, 0, d);
+            }
+        });
+        // Лицо: светлый верх → основной цвет.
+        each((p) =>
+        {
+            const g = ctx.createLinearGradient(0, -size * 0.45, 0, size * 0.3);
+            g.addColorStop(0, cssColor(p.c.light));
+            g.addColorStop(0.55, cssColor(p.c.base));
+            g.addColorStop(1, cssColor(p.c.base));
+            ctx.fillStyle = g;
+            ctx.fillText(p.ch, 0, 0);
+        });
+
+    });
 }
 
 // ---------- фон мира и панели-коробки ----------

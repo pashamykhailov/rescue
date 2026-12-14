@@ -6,6 +6,7 @@ import { ensureHeroTextures } from '../../assets/loadTextures';
 import { SPOTLIGHT_SIZE } from '../../assets/placeholders';
 import { heroTextureKey, mapNodeTextureKey, TEX } from '../../assets/textureKeys';
 import { FONT_HEAVY } from '../ui';
+import { addHiResCanvas, renderZoom } from '../renderScale';
 import type { DecorItem, MapWorld, ScrollState } from './layout';
 import { decorOf, levelY, MAP_K, MAP_WIDTH, MapLayout, pathX, rubberBand, SCROLL, stepScroll, uOfY, worldOfChapter } from './layout';
 import { chapterOf } from '../../../core/chapters';
@@ -393,10 +394,10 @@ export class MapView
         this.scroll.pos = Phaser.Math.Clamp(this.scroll.pos + dy * 1.1, min, max);
     }
 
-    /** Указатель в пикселях игры: p.y уже в них (Scale Manager переводит), множитель — на будущее. */
+    /** p.y — в пикселях холста, а он крупнее координат карты в renderZoom() раз (renderScale.ts). */
     private inputScale (): number
     {
-        return 1;
+        return 1 / renderZoom();
     }
 
     private tapAt (p: Phaser.Input.Pointer): void
@@ -491,19 +492,14 @@ export class MapView
 
         const top = Math.floor(this.layout.chapterTop(c));
         const bottom = Math.ceil(this.layout.chapterBottom(c));
-        const el = document.createElement('canvas');
-        el.width = MAP_WIDTH;
-        el.height = bottom - top;
-        const ctx = el.getContext('2d');
+        // Глава запекается в разрешении экрана телефона (renderScale.ts; сторона холста не больше 4096).
+        const key = `map-chunk-${c}-${++chunkSeq}`;
 
-        if (!ctx)
+        if (!addHiResCanvas(this.scene, key, MAP_WIDTH, bottom - top, (ctx) => drawChapterChunk(ctx, this.layout, c, this.opts.current)))
         {
             return;
         }
 
-        drawChapterChunk(ctx, this.layout, c, this.opts.current);
-        const key = `map-chunk-${c}-${++chunkSeq}`;
-        this.scene.textures.addCanvas(key, el);
         const img = this.scene.add.image(0, top, key).setOrigin(0, 0);
         this.chunkLayer.add(img);
         this.chunks.set(c, { img, key });

@@ -8,6 +8,7 @@ import { TEX, tileTextureKey } from '../assets/textureKeys';
 import { cascadeEscalation } from '../audio/tuning';
 import { progressAsync, tweenAsync, waitAsync } from './async';
 import { ObjectPool } from './ObjectPool';
+import { shakeIntensity } from './renderScale';
 
 type Image = Phaser.GameObjects.Image;
 
@@ -1131,7 +1132,8 @@ export class BoardView
     private shake (duration: number, x: number, y: number): void
     {
         const cam = this.scene.cameras.main;
-        this.shakeBase.set(x, y);
+        // Поправка на приближение камеры (renderScale.ts), иначе на телефонах тряска сильнее задуманной.
+        this.shakeBase.set(shakeIntensity(x), shakeIntensity(y));
         cam.shake(duration, this.shakeBase.clone(), true, this.onShakeUpdate, this);
     }
 

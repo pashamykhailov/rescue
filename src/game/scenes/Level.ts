@@ -11,6 +11,7 @@ import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
 import { RescueView } from '../view/RescueView';
 import { SuperTargetView } from '../view/SuperTargetView';
+import { renderZoom } from '../view/renderScale';
 import { fitCameraToSafeArea } from '../view/safeArea';
 import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
 import type { LevelSceneData, ResultSceneData } from './keys';
@@ -769,8 +770,8 @@ export class Level extends Phaser.Scene
             superMode: this.superMode,
             charge: this.meter.fraction,
             cellToScreen: (p: Pos) => ({
-                x: canvas.left + (this.view.cellX(p.col) - cam.scrollX) / scale.x,
-                y: canvas.top + (this.view.cellY(p.row) - cam.scrollY) / scale.y
+                x: canvas.left + (this.view.cellX(p.col) - cam.scrollX) * renderZoom() / scale.x,
+                y: canvas.top + (this.view.cellY(p.row) - cam.scrollY) * renderZoom() / scale.y
             })
         };
     }

@@ -8,6 +8,7 @@ import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
 import { audio, haptics, progress } from '../services';
 import { HeroView } from '../view/HeroView';
+import { shakeIntensity } from '../view/renderScale';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
 import { CREAM_CSS, drawWorldBackground, fadeIn, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
 import type { ResultSceneData } from './keys';
@@ -229,7 +230,7 @@ export class Result extends Phaser.Scene
     {
         const ring = this.add.image(x, y, TEX.fxRing).setTint(STYLE_COLORS.mint).setDepth(D.fx + 0.4).setScale(1.2);
         this.tweens.add({ targets: ring, scale: 3.2, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
-        this.cameras.main.shake(FEEL.stampShake.duration, FEEL.stampShake.intensity);
+        this.cameras.main.shake(FEEL.stampShake.duration, shakeIntensity(FEEL.stampShake.intensity));
         audio.sfx.click();
         haptics.special();
     }
