@@ -172,6 +172,54 @@ describe('Board.trySwap', () =>
         expectSettled(board);
     });
 
+    it('комбо «бомба + линия»: все фишки цвета линии становятся линиями и срабатывают', () =>
+    {
+        const board = boardFrom([
+            [ 'B', 'R1', 2, 3, 4 ],
+            [ 2, 3, 4, 1, 2 ],
+            [ 3, 4, 2, 3, 4 ],
+            [ 4, 1, 3, 4, 3 ],
+            [ 2, 3, 4, 2, 1 ]
+        ]);
+
+        const result = board.trySwap({ row: 0, col: 0 }, { row: 0, col: 1 });
+
+        expect(result.valid).toBe(true);
+        if (!result.valid) return;
+
+        const first = result.steps[0];
+        const lines = first.activated.filter((a) => a.tile.special === 'row' || a.tile.special === 'col');
+        // Сама линия + три обычные фишки цвета 1, превращённые в линии.
+        expect(lines).toHaveLength(4);
+        expect(lines.every((a) => a.tile.color === 1)).toBe(true);
+        // Каждая линия очистила свой ряд или колонку: убрано намного больше, чем 4 фишки цвета.
+        expect(first.cleared.length).toBeGreaterThan(12);
+        expectSettled(board);
+    });
+
+    it('комбо «линия + линия» даёт крест, даже если обе линии горизонтальные', () =>
+    {
+        const board = boardFrom([
+            [ 0, 1, 2, 3, 4 ],
+            [ 2, 3, 4, 0, 1 ],
+            [ 3, 'R4', 'R0', 1, 2 ],
+            [ 4, 0, 1, 2, 3 ],
+            [ 1, 2, 3, 4, 0 ]
+        ]);
+
+        const result = board.trySwap({ row: 2, col: 1 }, { row: 2, col: 2 });
+
+        expect(result.valid).toBe(true);
+        if (!result.valid) return;
+
+        const first = result.steps[0];
+        expect(first.activated.map((a) => a.tile.special).sort()).toEqual([ 'col', 'row' ]);
+        // Весь ряд 2 и вся колонка 1 (место, куда ушла первая линия).
+        expect(first.cleared.filter((c) => c.pos.row === 2)).toHaveLength(5);
+        expect(first.cleared.filter((c) => c.pos.col === 1)).toHaveLength(5);
+        expectSettled(board);
+    });
+
     it('две бомбы очищают всё поле', () =>
     {
         const board = boardFrom([

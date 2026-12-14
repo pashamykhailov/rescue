@@ -921,6 +921,8 @@ export class BoardView
             if (sprite)
             {
                 this.claim(sprite);
+                // Комбо могло превратить фишку в линию — показываем её новый вид.
+                sprite.setTexture(tileTextureKey(act.tile.color, act.tile.special));
                 sprite.setTintMode(Phaser.TintModes.MULTIPLY_ADD).setTint(0xffffff).setDepth(DEPTH.tiles + 0.5);
                 sprites.push(sprite);
             }

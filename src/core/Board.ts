@@ -172,14 +172,38 @@ export class Board
         {
             const bombPos = ta.special === 'colorBomb' ? a : b;
             const other = ta.special === 'colorBomb' ? tb : ta;
+            const otherPos = ta.special === 'colorBomb' ? b : a;
             bombColors.set(posKey(bombPos), other.color);
+
+            // Комбо «бомба + линия»: все фишки цвета партнёра становятся линиями и срабатывают разом.
+            if (other.special === 'row' || other.special === 'col')
+            {
+                const cells: Pos[] = [ bombPos, otherPos ];
+
+                this.grid.forEach((tile, pos) =>
+                {
+                    if (tile && tile.special === 'none' && tile.color === other.color)
+                    {
+                        // id сохраняется — view продолжает узнавать спрайт.
+                        const special = this.rng() < 0.5 ? 'row' : 'col';
+                        this.grid.set(pos, { id: tile.id, color: tile.color, special });
+                        cells.push(pos);
+                    }
+                });
+
+                return { cells, bombColors };
+            }
 
             return { cells: [ bombPos ], bombColors };
         }
 
-        // Две линейные спецфишки: срабатывают обе.
+        // Комбо «линия + линия»: крест — ряд и колонка через место обмена,
+        // даже если обе линии смотрели в одну сторону (раньше чистился один и тот же ряд).
         if (ta.special !== 'none' && tb.special !== 'none')
         {
+            this.grid.set(b, { id: tb.id, color: tb.color, special: 'row' });
+            this.grid.set(a, { id: ta.id, color: ta.color, special: 'col' });
+
             return { cells: [ a, b ], bombColors };
         }
 
