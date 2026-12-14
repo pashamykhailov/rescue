@@ -1,7 +1,7 @@
 import type { HeroOutfit } from '../../core/level';
 import { HERO_ART } from '../../config/gameConfig';
 
-// Герой — мишка Лапикс (Pawix), утверждённый вариант «Б2 · Милый мишка» из design-demos/bears-b2.html.
+// Герой — мишка Лапкинс (Pawix), утверждённый вариант «Б2 · Милый мишка» из design-demos/bears-b2.html.
 // Рисунок перенесён из макета почти без изменений; мордочка крупнее, чем в макете (в комнате ~190 px лоб пустовал).
 // Рисуется кодом в Canvas 2D один раз на текстуру (образ × состояние). «Живые» движения (дыхание, моргание,
 // подскоки, дрожь, пот) делает HeroView поверх готовых текстур.
@@ -154,7 +154,7 @@ function leafPts (x: number, y: number, len: number, wid: number, rot: number): 
 }
 
 /** Округлое сердечко w × h с центром в (x, y). */
-function heartPts (x: number, y: number, w: number, h: number): P[]
+export function heartPts (x: number, y: number, w: number, h: number): P[]
 {
     const p: P[] = [];
     const n = 40;
@@ -946,7 +946,7 @@ function hands (R: Rig, state: HeroState, hy: number, O: Outfit): [ P, P ]
 }
 
 /** Листик мяты на макушке — наша примета, есть в каждом образе. */
-function drawLeaf (c: Ctx, x: number, y: number, s: number, rot = 0): void
+export function drawLeaf (c: Ctx, x: number, y: number, s: number, rot = 0): void
 {
     c.save();
     c.translate(x, y);

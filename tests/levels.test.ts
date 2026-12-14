@@ -15,7 +15,7 @@ describe('файлы уровней', () =>
         expect(LEVELS.slice(5).every((l) => l.threatType === 'lava')).toBe(true);
     });
 
-    it('у каждого уровня свой образ Лапикса', () =>
+    it('у каждого уровня свой образ Лапкинса', () =>
     {
         expect(LEVELS.map((l) => l.hero)).toEqual([
             'diver', 'pirate', 'astronaut', 'agent', 'superhero',

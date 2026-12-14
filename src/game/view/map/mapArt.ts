@@ -1,5 +1,6 @@
 import { STRINGS } from '../../../config/strings';
 import { chapterInfo } from '../../../core/chapters';
+import { drawNodeStamp } from '../../assets/pawArt';
 import type { DecorItem, MapLayout, MapWorld } from './layout';
 import { decorOf, hash, levelY, MAP, MAP_K, MAP_WIDTH, pathX, pathXAtY, seamY, seededRandom, worldOfChapter, yOfU } from './layout';
 
@@ -1166,11 +1167,11 @@ export function drawChapterChunk (c: C, layout: MapLayout, ch: number, current: 
 
 /** Размеры текстур узлов в пикселях игры и точка центра узла в них. */
 export const MAP_NODE_TEX = {
-    small: { width: 140, height: 170, cx: 70, cy: 98 },
+    small: { width: 160, height: 170, cx: 70, cy: 98 },
     current: { width: 176, height: 176, cx: 88, cy: 84 }
 } as const;
 
-/** Пройденный узел: кремовый, звёзды дугой сверху (stars — сколько горят). */
+/** Пройденный узел: кремовый, звёзды дугой сверху (stars — сколько горят), справа снизу — печать-лапка. */
 export function drawDoneNode (c: C, world: MapWorld, stars: number): void
 {
     const t = MAP_NODE_TEX.small;
@@ -1181,6 +1182,8 @@ export function drawDoneNode (c: C, world: MapWorld, stars: number): void
         jelly(c, (cc) => circ(cc, 0, 0, r), '#FFF3DA', '#D9B98A', 6, { box: [ 0, -r, 0, r * 2 ] });
         gloss(c, -3, -r * 0.55, r * 0.5, r * 0.16, 0.7);
         starArc(c, 0, -r - 9, stars, 8.5);
+        // Маленькая печать-лапка Лапкинса: «пройдено».
+        drawNodeStamp(c, 24, 18, 0.27, -14);
     });
 }
 

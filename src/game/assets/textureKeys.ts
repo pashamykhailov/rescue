@@ -58,7 +58,17 @@ export const TEX = {
     /** Карта уровней: звезда счёта, стрелка «к текущему», полоса затемнения у краёв экрана (белая, tint). */
     mapStar: 'map-star',
     mapArrow: 'map-arrow',
-    mapFade: 'map-fade'
+    mapFade: 'map-fade',
+    /** Знак Лапкинса «лапка-печать»: крупная (логотип, загрузка) и маленькая (бегунок загрузки). */
+    pawStamp: 'paw-stamp',
+    pawStampSmall: 'paw-stamp-small',
+    /** Печать «СПАСЁН • УРОВЕНЬ N» на победе — динамическая, перерисовывается под номер уровня (не в манифесте). */
+    pawStampRing: 'paw-stamp-ring',
+    /** Надпись логотипа «Лапкинс» + «Minty Rescue»: для светлого фона и для тёмного (со свечением). */
+    brandWord: 'brand-word',
+    brandWordDark: 'brand-word-dark',
+    /** Фон экрана загрузки (бирюзовое свечение). */
+    loadBg: 'load-bg'
 } as const;
 
 /** Узел карты уровней: пройден (с 1–3 звёздами), закрыт или текущий — по миру главы. */
@@ -108,7 +118,7 @@ export function tileTextureKey (color: ColorIndex, special: SpecialKind): string
 }
 
 /**
- * Текстура мишки Лапикса: образ × состояние (calm, panic, saved) и кусок «моргание» (blink).
+ * Текстура мишки Лапкинса: образ × состояние (calm, panic, saved) и кусок «моргание» (blink).
  * Например, hero-pirate-panic.
  */
 export function heroTextureKey (outfit: HeroOutfit, state: 'calm' | 'panic' | 'saved' | 'blink'): string

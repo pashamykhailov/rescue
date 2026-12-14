@@ -122,3 +122,31 @@ function generateEntry (scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, ent
     src.draw(g);
     g.generateTexture(entry.key, src.width, src.height);
 }
+
+/** Рисует перечисленные текстуры сразу (уже готовые пропускает) — например, знак для экрана загрузки. */
+export function generateTextureEntries (scene: Phaser.Scene, entries: readonly TextureEntry[]): void
+{
+    const g = scene.make.graphics({}, false);
+    entries.forEach((e) => generateEntry(scene, g, e));
+    g.destroy();
+}
+
+/** Перерисовывает динамическую текстуру Canvas 2D под ключом key (старая, если была, удаляется). */
+export function redrawCanvasTexture (scene: Phaser.Scene, key: string, width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): void
+{
+    if (scene.textures.exists(key))
+    {
+        scene.textures.remove(key);
+    }
+
+    const el = document.createElement('canvas');
+    el.width = width;
+    el.height = height;
+    const ctx = el.getContext('2d');
+
+    if (ctx)
+    {
+        draw(ctx);
+        scene.textures.addCanvas(key, el);
+    }
+}

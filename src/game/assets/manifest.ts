@@ -4,6 +4,8 @@ import type { HeroOutfit } from '../../core/level';
 import { DEFAULT_HERO_OUTFIT, MAX_COLORS } from '../../core/level';
 import { drawHero, drawHeroBlink, HERO_BLINK } from './heroArt';
 import * as P from './placeholders';
+import { BRAND_WORD_TEX, drawBrandWord, drawLoadingBg, drawPawStampTexture, PAW_STAMP_TEX } from './pawArt';
+import { STRINGS } from '../../config/strings';
 import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
 import { heroTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
 
@@ -127,7 +129,19 @@ function mapEntries (): TextureEntry[]
 }
 
 /**
- * Мишка Лапикс в одном образе: три состояния и кусок-моргание.
+ * Знак Лапкинса (печать, надпись логотипа, фон загрузки). Экран загрузки рисует их первыми,
+ * до остальных текстур (generateTextureEntries в Preload).
+ */
+export const BRAND_TEXTURES: readonly TextureEntry[] = [
+    canvas(TEX.loadBg, 128, 128, (g) => drawLoadingBg(g, 128)),
+    canvas(TEX.pawStamp, PAW_STAMP_TEX.big.width, PAW_STAMP_TEX.big.height, (g) => drawPawStampTexture(g, 'big')),
+    canvas(TEX.pawStampSmall, PAW_STAMP_TEX.small.width, PAW_STAMP_TEX.small.height, (g) => drawPawStampTexture(g, 'small')),
+    canvas(TEX.brandWord, BRAND_WORD_TEX.width, BRAND_WORD_TEX.height, (g) => drawBrandWord(g, STRINGS.heroName, false)),
+    canvas(TEX.brandWordDark, BRAND_WORD_TEX.width, BRAND_WORD_TEX.height, (g) => drawBrandWord(g, STRINGS.heroName, true))
+];
+
+/**
+ * Мишка Лапкинс в одном образе: три состояния и кусок-моргание.
  * Образ по умолчанию рисуется при загрузке (он в меню), остальные — когда уровень с ними открывается
  * (ensureHeroTextures в loadTextures.ts), чтобы загрузка не росла с числом образов.
  */
@@ -152,6 +166,7 @@ export function heroTextureEntries (outfit: HeroOutfit): TextureEntry[]
  * Ключ остаётся прежним, поэтому игровой код менять не нужно.
  */
 export const TEXTURE_MANIFEST: readonly TextureEntry[] = [
+    ...BRAND_TEXTURES,
     ...tileEntries(),
     canvas(TEX.boardCell, 104, 104, P.drawBoardCell),
     canvas(TEX.selectRing, T, T, P.drawSelectRing),

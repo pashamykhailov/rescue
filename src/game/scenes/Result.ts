@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import type { RoomTheme } from '../../config/gameConfig';
 import { FEEL, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
+import { redrawCanvasTexture } from '../assets/loadTextures';
+import { drawPawStampTexture, PAW_STAMP_TEX } from '../assets/pawArt';
 import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
 import { audio, haptics, progress } from '../services';
@@ -23,7 +25,12 @@ const R = {
     infoY: 678,
     noteY: 746,
     primaryY: 852,
-    secondaryY: 972
+    secondaryY: 972,
+    /** Печать «СПАСЁН • УРОВЕНЬ N» на победе: центр (от середины и от верха группы), радиус края, наклон. */
+    stampDX: 220,
+    stampY: 372,
+    stampR: 100,
+    stampAngle: -14
 } as const;
 
 /** Глубины внутри сцены: мишка, жидкость перед ним, эффекты. */
@@ -88,6 +95,7 @@ export class Result extends Phaser.Scene
 
             const timePill = makeJellyPill(this, cx, R.infoY + dy, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 62, fontSize: 32 }).setDepth(D.fx);
             this.countUp(timePill, timeLeftSec);
+            this.stampWin(levelId, cx + R.stampDX, R.stampY + dy);
             const best = progress.bestTimeLeft(levelId);
 
             if (best !== null)
@@ -187,6 +195,43 @@ export class Result extends Phaser.Scene
                 this.tweens.add({ targets: pill, scale: { from: 1.12, to: 1 }, duration: 260, ease: 'Back.easeOut' });
             }
         });
+    }
+
+    /**
+     * Большая печать-лапка «СПАСЁН • УРОВЕНЬ N» штампуется на коробку: падает сверху (уменьшаясь),
+     * сплющивается при ударе, экран чуть вздрагивает, звучит «чпок» и вибрация. Тайминги — FEEL.stamp*.
+     */
+    private stampWin (levelId: number, x: number, y: number): void
+    {
+        const t = PAW_STAMP_TEX.ring;
+        redrawCanvasTexture(this, TEX.pawStampRing, t.width, t.height, (c) => drawPawStampTexture(c, 'ring', STRINGS.stampRing(levelId)));
+        const s = R.stampR / (58 * t.scale);
+        const stamp = this.add.image(x, y, TEX.pawStampRing)
+            .setOrigin(t.cx / t.width, t.cy / t.height)
+            .setAngle(R.stampAngle + 10)
+            .setScale(s * FEEL.stampFromScale)
+            .setAlpha(0)
+            .setDepth(D.fx + 2)
+            .setName('win-stamp');
+
+        this.tweens.chain({
+            targets: stamp,
+            tweens: [
+                { scale: s, angle: R.stampAngle, alpha: 1, delay: FEEL.stampDelayMs, duration: FEEL.stampDropMs, ease: 'Quad.easeIn', onComplete: () => this.stampHit(x, y) },
+                { scaleX: s * (1 + FEEL.stampSquash), scaleY: s * (1 - FEEL.stampSquash), duration: 70, ease: 'Quad.easeOut' },
+                { scaleX: s, scaleY: s, duration: 280, ease: 'Back.easeOut' }
+            ]
+        });
+    }
+
+    /** Удар печати: кольцо-всплеск, лёгкая тряска, звук и вибрация. */
+    private stampHit (x: number, y: number): void
+    {
+        const ring = this.add.image(x, y, TEX.fxRing).setTint(STYLE_COLORS.mint).setDepth(D.fx + 0.4).setScale(1.2);
+        this.tweens.add({ targets: ring, scale: 3.2, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+        this.cameras.main.shake(FEEL.stampShake.duration, FEEL.stampShake.intensity);
+        audio.sfx.click();
+        haptics.special();
     }
 
     private celebrate (y: number): void

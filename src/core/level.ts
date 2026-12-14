@@ -11,7 +11,7 @@ export type ColorName = typeof COLOR_NAMES[number];
 export const MAX_COLORS = COLOR_NAMES.length;
 
 /**
- * Образы героя — мишки Лапикса (поле "hero" в JSON уровня). Рисунок каждого образа — в src/game/assets/heroArt.ts.
+ * Образы героя — мишки Лапкинса (поле "hero" в JSON уровня). Рисунок каждого образа — в src/game/assets/heroArt.ts.
  * Чтобы добавить образ: дописать id сюда и его рисунок в heroArt.ts (TypeScript подскажет, если рисунка нет).
  */
 export const HERO_OUTFITS = [

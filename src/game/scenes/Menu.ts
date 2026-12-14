@@ -8,8 +8,9 @@ import type { MapWorld } from '../view/map/layout';
 import { levelY, MAP_K, MAP_WIDTH, worldOfChapter } from '../view/map/layout';
 import { chapterLabel, MAT } from '../view/map/mapArt';
 import { MapView } from '../view/map/MapView';
+import { makeLogoRow } from '../view/brand';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
-import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, makeSettingsToggles, makeToyText, uiPressFeedback } from '../view/ui';
+import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, makeSettingsToggles, uiPressFeedback } from '../view/ui';
 import { SceneKeys } from './keys';
 
 const K = MAP_K;
@@ -37,10 +38,11 @@ const HUD = {
     bottomFadeH: 330,
     /** Ниже/выше этой полосы (от краёв экрана) текущий узел считается ушедшим с экрана. */
     offscreen: 150 * K,
-    /** Название игры и сброс под «Стартом» (от уровня 1 вниз). */
-    titleY: 340,
-    titleGap: 76,
-    resetY: 600
+    /** Логотип, «Спаси Лапкинса!» и сброс под «Стартом» (от уровня 1 вниз); logoUnit — px на единицу макета логотипа. */
+    logoY: 380,
+    logoUnit: 0.8 * K,
+    tagY: 540,
+    resetY: 620
 } as const;
 
 /** Цвета затемнений и плашки главы по миру. */
@@ -243,9 +245,9 @@ export class Menu extends Phaser.Scene
     {
         const cx = MAP_WIDTH / 2;
         const y1 = levelY(1);
-        const t1 = makeToyText(this, cx - 6, y1 + HUD.titleY, STRINGS.brand[0], { size: 74 });
-        const t2 = makeToyText(this, cx + 14, y1 + HUD.titleY + HUD.titleGap, STRINGS.brand[1], { size: 62 });
-        const tag = makeJellyPill(this, cx, y1 + HUD.titleY + HUD.titleGap * 2 + 4, STRINGS.title, {
+        // Логотип: печать-лапка + «Лапкинс» + «Minty Rescue» (макет paw-logo.html, вариант А).
+        const logo = makeLogoRow(this, cx, y1 + HUD.logoY, HUD.logoUnit);
+        const tag = makeJellyPill(this, cx, y1 + HUD.tagY, STRINGS.title, {
             kind: 'water', faceHeight: 46, fontSize: 24
         });
 
@@ -261,7 +263,7 @@ export class Menu extends Phaser.Scene
             this.scene.restart();
         });
 
-        map.overlay.add([ t1, t2, tag, reset, line ]);
+        map.overlay.add([ logo, tag, reset, line ]);
     }
 
     // ---------- HUD ----------
@@ -300,7 +302,7 @@ export class Menu extends Phaser.Scene
             fontFamily: FONT_FAMILY, fontSize: '25px', fontStyle: 'bold', color: CREAM_CSS
         }).setOrigin(0, 0.5).setAlpha(0.8).setDepth(10);
 
-        // «Играть»: номер уровня и образ Лапикса.
+        // «Играть»: номер уровня и образ Лапкинса.
         const playY = vis.bottom - insetBottom - HUD.playBottom - HUD.playH / 2 - 14;
         this.createPlayButton(MAP_WIDTH / 2, playY, STRINGS.map.playSub(this.current, STRINGS.outfit[outfit]));
 

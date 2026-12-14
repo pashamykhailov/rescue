@@ -20,7 +20,7 @@ export interface MapViewOptions
 {
     /** Текущий уровень (первый непройденный). */
     readonly current: number;
-    /** Образ Лапикса на текущем уровне. */
+    /** Образ Лапкинса на текущем уровне. */
     readonly outfit: HeroOutfit;
     /** Пройден ли уровень и сколько у него звёзд (0 — не пройден). */
     readonly starsOf: (level: number) => number;
