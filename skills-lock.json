@@ -21,6 +21,13 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "huashu-design": {
+      "commit": "43dc901889c24750a5661fd8defdd98695c57155",
+      "computedHash": "10b942af61d0364189275f18ec9f37448b1002b8fb7dbf49a259efb41b2fd31b",
+      "skillPath": "SKILL.md",
+      "source": "alchaincyf/huashu-design",
+      "sourceType": "github"
+    },
     "phaser-core": {
       "commit": "badbc5682364339aa7976984c8348c8a754c2671",
       "computedHash": "354769846f70b82ab7ee5806613a921c9414693d71e0249c097706dd9d5b3ea3",

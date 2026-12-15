@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minty Rescue · новые миры · __TITLE__</title>
+<style>
+:root{--ink:#0B2E33;--cream:#FFF3DA;--mint:#3BDDB0}
+*{box-sizing:border-box}
+body{margin:0;background:#F6EFE4;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,Inter,sans-serif}
+header{max-width:1560px;margin:0 auto;padding:32px 28px 8px}
+h1{font:900 34px/1.1 "Segoe UI Black","Arial Black","Inter Display",Inter,sans-serif;margin:0 0 8px}
+.tag{max-width:860px;font-size:17px;margin:0 0 18px}
+.nav{display:flex;gap:10px;margin:0 0 20px;flex-wrap:wrap}
+.nav a{padding:7px 14px;border-radius:999px;background:#fff;color:var(--ink);text-decoration:none;font-weight:700;box-shadow:0 2px 0 #E2D3BA}
+.nav a.on{background:var(--ink);color:var(--cream);box-shadow:none}
+.order{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700;font-size:15px;background:#fff;border-radius:16px;padding:12px 16px;width:fit-content;box-shadow:0 3px 0 #E2D3BA}
+.order .w{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#F6EFE4}
+.order .w.new{background:#D8FFF0}
+.order i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.order .arr{opacity:.4}
+.order small{font-weight:600;opacity:.65;margin-left:6px}
+main{max-width:1560px;margin:0 auto;padding:22px 28px 60px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px}
+.world{margin:0;display:flex;flex-direction:column;gap:12px}
+.phone{background:#1A1A1A;border-radius:34px;padding:10px;width:fit-content;box-shadow:0 14px 30px rgba(60,40,10,.18)}
+.phone canvas{display:block;border-radius:26px;width:316px!important;height:auto!important}
+.states{display:flex;gap:8px}
+.state{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:700;opacity:.85}
+.state canvas{border-radius:10px;box-shadow:0 2px 0 #E2D3BA;width:104px!important;height:auto!important}
+figcaption b{font-size:18px;display:block}
+figcaption .hero{display:block;font-size:14px;font-weight:700;color:#1BA584}
+figcaption p{margin:6px 0 0;font-size:15px}
+footer{max-width:1560px;margin:0 auto;padding:0 28px 50px;font-size:15px}
+footer ul{margin:6px 0;padding-left:20px}
+@media (max-width:1500px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px){main{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header>
+<div class="nav"><a href="worlds-a.html" class="__A__">А · Яркий день</a><a href="worlds-b.html" class="__B__">Б · Вечернее свечение</a><a href="worlds-c.html" class="__C__">В · Сладкие миры</a></div>
+<h1 id="title"></h1>
+<p class="tag" id="tag"></p>
+<div class="order">Порядок глав:
+<span class="w"><i style="background:#22b8e0"></i>Вода</span><span class="arr">→</span>
+<span class="w"><i style="background:#ff6a2a"></i>Лава</span><span class="arr">→</span>
+<span class="w new"><i style="background:#F2B95C"></i>Пустыня</span><span class="arr">→</span>
+<span class="w new"><i style="background:#9FD8FF"></i>Мороз</span><span class="arr">→</span>
+<span class="w new"><i style="background:#5BCF3A"></i>Джунгли</span><span class="arr">→</span>
+<span class="w new"><i style="background:#9C7BFF"></i>Космос</span><span class="arr">→</span>
+<span class="w">и снова Вода…</span><small>глава = 5 уровней, 6 миров по кругу</small></div>
+</header>
+<main id="grid"></main>
+<footer>
+<b>Что общее во всех трёх направлениях</b>
+<ul>
+<li>Мишка Лапкинс в новом костюме на каждый мир (в макете — по одному; в игре будет по 5 образов на мир, как у воды и лавы).</li>
+<li>Механика та же: угроза поднимается от пола к подбородку, 60% — паника на уровне груди, огромная цифра на стене, колба справа.</li>
+<li>Фишки и поле не меняются — меняются только цвета лотка и фона под мир.</li>
+<li>Под каждым экраном — три момента уровня: начало, паника (60%), «на волоске».</li>
+</ul>
+</footer>
+<script>__BEAR__</script>
+<script>__LIB__</script>
+<script>__THREATS__</script>
+<script>__WALLS__</script>
+<script>__DIRS__</script>
+<script>
+const D = DIRS['__KEY__'];
+document.getElementById('title').textContent = 'Новые миры · ' + D.title;
+document.getElementById('tag').textContent = D.tagline;
+const grid = document.getElementById('grid');
+D.worlds.forEach((T) => grid.appendChild(Mock.worldCard(T)));
+</script>
+</body></html>
