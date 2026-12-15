@@ -53,6 +53,14 @@ export class ThreatMeter
         return this.value;
     }
 
+    /** Разовая прибавка (протечка): не поднимает угрозу выше ceiling. */
+    raise (amount: number, ceiling: number): number
+    {
+        this.value = Math.max(this.value, Math.min(clamp01(ceiling), this.value + Math.max(0, amount)));
+
+        return this.value;
+    }
+
     /** Учитывает собранные фишки целевого цвета. */
     relieve (targetTiles: number): number
     {

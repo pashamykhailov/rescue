@@ -6,6 +6,9 @@ export type ColorIndex = number;
 /** Цвет «цветной бомбы» — она не совпадает ни с одним цветом. */
 export const NO_COLOR = -1;
 
+/** Цвет радужной фишки: совпадает с любым цветом (но не бомба — у неё special = 'none'). */
+export const WILD_COLOR = -2;
+
 /**
  * Вид спецфишки.
  * - none — обычная фишка;

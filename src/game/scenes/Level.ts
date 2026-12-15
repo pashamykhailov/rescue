@@ -2,13 +2,16 @@ import Phaser from 'phaser';
 import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, SUPER, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, ColorIndex, LevelData, Pos } from '../../core';
-import { applyDifficulty, Board, colorIndexOf, RescueRun, SuperMeter } from '../../core';
+import { applyDifficulty, Board, colorIndexOf, RescueRun, SuperMeter, SURPRISE_RULES, SurpriseDirector } from '../../core';
+import type { Move, SurpriseKind } from '../../core';
+import { worldOfThreat } from '../../core/chapters';
 import { getLevel } from '../levelRegistry';
 import { cascadeEscalation } from '../audio/tuning';
 import { audio, haptics, progress, settings } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
+import { SurpriseTiles } from '../view/bonus/SurpriseTiles';
 import { RescueView } from '../view/RescueView';
 import { SuperTargetView } from '../view/SuperTargetView';
 import { renderZoom } from '../view/renderScale';
@@ -38,6 +41,9 @@ export class Level extends Phaser.Scene
     private boardInput!: BoardInput;
     /** Правила забега: угроза, ожидание раздумий, мягкая концовка, звёзды. */
     private run!: RescueRun;
+    /** Плитки-сюрпризы: расписание и правила (core) и их вид на поле. */
+    private surprises!: SurpriseDirector;
+    private surpriseTiles!: SurpriseTiles;
     private targetColor = 0;
     private state: LevelState = 'playing';
     private graceMs = 0;
@@ -110,6 +116,8 @@ export class Level extends Phaser.Scene
             haptics.superReady();
         };
         this.superFx = new SuperTargetView(this, this.view.bounds);
+        this.surprises = new SurpriseDirector(this.level.id, Math.random);
+        this.surpriseTiles = new SurpriseTiles(this, this.view, this.board, this.surprises, worldOfThreat(this.level.threatType));
         this.boardInput = new BoardInput(this, this.view, (a, b) => void this.handleSwap(a, b), () => this.resetIdle(), () =>
         {
             audio.sfx.select();
@@ -186,6 +194,7 @@ export class Level extends Phaser.Scene
 
         this.rescue.update(time, scaled);
         this.view.update(scaled);
+        this.surpriseTiles.update(scaled);
         this.superFx.update(scaled);
 
         if (this.state === 'playing')
@@ -226,7 +235,19 @@ export class Level extends Phaser.Scene
             return;
         }
 
-        this.run.tick(delta / 1000);
+        // Помощник держит угрозу: она растёт только в оставшуюся часть кадра.
+        const { live, event } = this.surprises.tick(delta / 1000, this.busy);
+        this.run.tick(live);
+        this.syncFrozen();
+
+        if (event?.type === 'spill')
+        {
+            this.onSpill(event.id);
+        }
+        else if (event?.type === 'bully')
+        {
+            void this.onBully(event.id);
+        }
 
         this.rescue.setThreat(this.threat.level);
         this.rescue.setStars(this.run.stars);
@@ -238,6 +259,121 @@ export class Level extends Phaser.Scene
             this.finish('lost');
         }
     }
+
+    // ---------- плитки-сюрпризы ----------
+
+    /** Снежинка «угроза стоит»: игрок выбирает цвет для молнии или в сцене помощник. */
+    private syncFrozen (): void
+    {
+        const targeting = this.superMode === 'targeting';
+        this.rescue.setTimeFrozen(targeting || this.surprises.frozen > 0);
+        this.rescue.bonus.hold = targeting;
+    }
+
+    /** Собрали сюрприз: бонус — сценка с мишкой, шалость — похвала. */
+    private collectSurprises (step: CascadeStep): void
+    {
+        for (const s of this.surprises.collect(step))
+        {
+            const pos = step.cleared.find((c) => c.tile.id === s.id)?.pos;
+            this.surpriseTiles.dismiss(s.id);
+
+            if (s.kind === 'helper')
+            {
+                this.rescue.bonus.startHelper();
+                this.syncFrozen();
+                audio.sfx.helper(worldOfThreat(this.level.threatType));
+                haptics.superReady();
+            }
+            else if (s.kind === 'rainbow')
+            {
+                this.rescue.bonus.startGem(this.level.colors);
+                audio.sfx.gem();
+                haptics.superReady();
+            }
+            else if (pos)
+            {
+                this.surpriseTiles.caught(s, pos);
+            }
+        }
+    }
+
+    /** Ход доигран: липучка могла отлипнуть, могли выпасть новые сюрпризы. */
+    private settleSurprises (steps: readonly CascadeStep[], shuffled: boolean): void
+    {
+        if (this.state !== 'playing')
+        {
+            return;
+        }
+
+        const freed = this.surprises.release(this.board, steps, shuffled);
+        const dropped = this.surprises.drop(this.board);
+        this.surpriseTiles.sync();
+
+        if (freed)
+        {
+            this.surpriseTiles.freed(freed);
+            audio.sfx.sticky(true);
+        }
+
+        for (const s of dropped)
+        {
+            this.surpriseTiles.appear(s, settings.takeTip(s.kind));
+            audio.sfx.surprise(s.kind);
+        }
+    }
+
+    /** Протечку не собрали вовремя: угроза подскакивает (но сама не добивает). */
+    private onSpill (id: number): void
+    {
+        const before = this.threat.level;
+        this.threat.raise(SURPRISE_RULES.leakThreat, SURPRISE_RULES.leakCeiling);
+        this.surpriseTiles.spill(id, Math.round((this.threat.level - before) * 100));
+        this.surpriseTiles.sync();
+        audio.sfx.leakSpill();
+        haptics.invalid();
+    }
+
+    /** Хулиган меняется местами с соседом. Палец игрока отпускаем, подсказку пересчитаем. */
+    private async onBully (id: number): Promise<void>
+    {
+        const swap = this.superMode === 'idle' ? this.surprises.bullySwap(this.board) : null;
+
+        if (!swap)
+        {
+            return;
+        }
+
+        this.busy = true;
+        this.boardInput.enabled = false;
+        this.boardInput.clearSelection();
+        this.hintShown = false;
+        this.view.clearHint();
+        audio.sfx.bully();
+        await this.view.playPrankSwap(swap.a, swap.b);
+        this.surpriseTiles.giggle(id);
+        this.releaseInput();
+    }
+
+    /** Ход закончен: поле снова принимает касания; лапку нажали во время хода — сразу выбор цвета. */
+    private releaseInput (): void
+    {
+        this.busy = false;
+        this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.intro;
+
+        if (this.pendingArm)
+        {
+            this.pendingArm = false;
+
+            if (this.state === 'playing' && this.meter.full)
+            {
+                this.enterTargeting();
+            }
+        }
+    }
+
+    /** Ход не трогает прилипшую фишку. */
+    private readonly notStuck = (m: Move): boolean => !this.surprises.isStuck(this.board, m.a) && !this.surprises.isStuck(this.board, m.b);
 
     /** Фишки шага начали исчезать: звук «чпока» с тоном по каскаду, луч/взрыв спецфишек, вибрация. */
     private onClearStep (step: CascadeStep, index: number): void
@@ -292,6 +428,8 @@ export class Level extends Phaser.Scene
         {
             this.chargeSuper(step, index);
         }
+
+        this.collectSurprises(step);
 
         // Угрозу понижают только фишки целевого цвета (обычные и линейные; у бомбы цвета нет).
         let collected = 0;
@@ -371,6 +509,9 @@ export class Level extends Phaser.Scene
         }
 
         this.state = state;
+        this.rescue.bonus.stop();
+        this.rescue.setTimeFrozen(false);
+        this.surpriseTiles.clear();
         this.boardInput.enabled = false;
         this.boardInput.clearSelection();
         this.view.clearHint();
@@ -429,6 +570,17 @@ export class Level extends Phaser.Scene
             return;
         }
 
+        // Прилипшую фишку не сдвинуть: она тянется и отпружинивает, ход не тратится.
+        if (!this.notStuck({ a, b }))
+        {
+            this.resetIdle();
+            this.surpriseTiles.stuck(a, b);
+            audio.sfx.sticky();
+            haptics.invalid();
+
+            return;
+        }
+
         this.busy = true;
         this.boardInput.enabled = false;
         this.resetIdle();
@@ -454,21 +606,10 @@ export class Level extends Phaser.Scene
                 onClear: (step, index) => this.onClearStep(step, index),
                 onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
             });
+            this.settleSurprises(result.steps, result.shuffle !== null);
         }
 
-        this.busy = false;
-        this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.intro;
-
-        // Лапку нажали во время хода — выбор цвета сразу после него.
-        if (this.pendingArm)
-        {
-            this.pendingArm = false;
-
-            if (this.state === 'playing' && this.meter.full)
-            {
-                this.enterTargeting();
-            }
-        }
+        this.releaseInput();
     }
 
     // ---------- супер-приём «Лапка-батарейка» ----------
@@ -515,7 +656,7 @@ export class Level extends Phaser.Scene
         this.view.setTargeting(true);
         this.superFx.setTargeting(true);
         this.rescue.superMeter.setArmed(true);
-        this.rescue.setTimeFrozen(true);
+        this.syncFrozen();
         audio.sfx.superArm();
         haptics.select();
     }
@@ -527,7 +668,7 @@ export class Level extends Phaser.Scene
         this.view.setTargeting(false);
         this.superFx.setTargeting(false);
         this.rescue.superMeter.setArmed(false);
-        this.rescue.setTimeFrozen(false);
+        this.syncFrozen();
         this.resetIdle();
 
         if (cancelled)
@@ -541,7 +682,7 @@ export class Level extends Phaser.Scene
     private onSuperPreview (pos: Pos | null): void
     {
         const tile = pos ? this.board.grid.get(pos) : null;
-        this.view.setTargetPreview(tile && tile.special !== 'colorBomb' ? this.board.cellsOfColor(tile.color) : null);
+        this.view.setTargetPreview(tile && tile.color >= 0 ? this.board.cellsOfColor(tile.color) : null);
     }
 
     private onSuperPick (pos: Pos): void
@@ -558,8 +699,8 @@ export class Level extends Phaser.Scene
             return;
         }
 
-        // У цветной бомбы цвета нет — подсказка вздрагивает, выбор продолжается.
-        if (tile.special === 'colorBomb')
+        // У цветной бомбы и радужной цвета нет — подсказка вздрагивает, выбор продолжается.
+        if (tile.color < 0)
         {
             this.superFx.nudgeTip();
             audio.sfx.invalid();
@@ -586,7 +727,7 @@ export class Level extends Phaser.Scene
         // Фишки замирают сразу (хит-стоп), подсказка и затемнение уходят.
         this.view.setTargeting(false);
         this.superFx.setTargeting(false);
-        this.rescue.setTimeFrozen(false);
+        this.syncFrozen();
         this.rescue.superMeter.discharge();
         this.threatAtMoveStart = this.threat.level;
         audio.sfx.superArm();
@@ -618,6 +759,7 @@ export class Level extends Phaser.Scene
         });
 
         this.superMode = 'idle';
+        this.settleSurprises(result.steps, result.shuffle !== null);
         this.busy = false;
         this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.intro;
         this.resetIdle();
@@ -652,7 +794,7 @@ export class Level extends Phaser.Scene
 
         // Предпочитаем ход, который двигает фишку целевого цвета.
         const grid = this.board.grid;
-        const move = this.board.findHint((m) => grid.get(m.a)?.color === this.targetColor || grid.get(m.b)?.color === this.targetColor);
+        const move = this.board.findHint((m) => grid.get(m.a)?.color === this.targetColor || grid.get(m.b)?.color === this.targetColor, this.notStuck);
 
         if (move)
         {
@@ -734,7 +876,46 @@ export class Level extends Phaser.Scene
 
     // ---------- отладка ----------
 
-    /** Только для dev: экранные координаты клетки и подсказка хода (используется автотестами). */
+    /** Только для dev: посадить сюрприз на поле сейчас (скриншоты и автотесты). Возвращает его клетку. */
+    debugSurprise (kind: SurpriseKind): Pos | null
+    {
+        const s = this.surprises.place(this.board, kind);
+
+        if (!s)
+        {
+            return null;
+        }
+
+        if (kind === 'helper' || kind === 'rainbow')
+        {
+            this.surprises.bonus = s;
+        }
+        else
+        {
+            this.surprises.prank = s;
+        }
+
+        this.surpriseTiles.sync();
+        this.surpriseTiles.appear(s, true);
+
+        return this.board.find(s.id);
+    }
+
+    /** Только для dev: сыграть сбор сюрприза, который сейчас на поле. */
+    debugCollect (): void
+    {
+        const ids = [ this.surprises.bonus?.id, this.surprises.prank?.id ];
+        const cleared = ids.flatMap((id) =>
+        {
+            const pos = id === undefined ? null : this.board.find(id);
+            const tile = pos ? this.board.grid.get(pos) : null;
+
+            return pos && tile ? [ { tile, pos } ] : [];
+        });
+        this.collectSurprises({ cleared, activated: [], created: [], falls: [], spawns: [] });
+        this.surpriseTiles.sync();
+    }
+
     /** Только для dev: зарядить шкалу супер-приёма до доли fraction (0..1) — для скриншотов и автотестов. */
     debugSetCharge (fraction: number): void
     {
@@ -742,6 +923,7 @@ export class Level extends Phaser.Scene
         this.rescue.superMeter.setCharge(this.meter.fraction);
     }
 
+    /** Только для dev: экранные координаты клетки и подсказка хода (используется автотестами). */
     debugInfo (): { hint: { a: Pos; b: Pos } | null; cellToScreen: (p: Pos) => { x: number; y: number }; busy: boolean; threat: number; state: LevelState; superMode: SuperMode; charge: number }
     {
         const cam = this.cameras.main;
@@ -749,7 +931,7 @@ export class Level extends Phaser.Scene
         const canvas = this.game.canvas.getBoundingClientRect();
 
         return {
-            hint: this.board.findHint(),
+            hint: this.board.findHint(undefined, this.notStuck),
             busy: this.busy,
             threat: this.threat.level,
             state: this.state,

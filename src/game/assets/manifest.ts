@@ -5,6 +5,7 @@ import { DEFAULT_HERO_OUTFIT, MAX_COLORS } from '../../core/level';
 import { drawHero, drawHeroBlink, HERO_BLINK } from './heroArt';
 import * as P from './placeholders';
 import * as W from './worldArt';
+import { drawFreezeHaze, drawGem, drawGemRays } from './bonusArt';
 import { BRAND_WORD_TEX, drawBrandWord, drawLoadingBg, drawPawStampTexture, drawSuperButton, PAW_STAMP_TEX, SUPER_BUTTON_TEX } from './pawArt';
 import { STRINGS } from '../../config/strings';
 import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
@@ -52,6 +53,14 @@ function tileEntries (): TextureEntry[]
     }
 
     out.push(canvas(TEX.tileBomb, T, T, P.drawBombTile));
+    // Радужный бриллиант: радиус 40 единиц в поле 128 (запас на обводку и блик).
+    out.push(canvas(TEX.gem, 128, 128, (g) =>
+    {
+        g.translate(64, 64);
+        drawGem(g, 40, 0.1);
+    }));
+    out.push(canvas(TEX.gemRays, 256, 256, (g) => drawGemRays(g, 256)));
+    out.push(canvas(TEX.bonusHaze, 128, 128, (g) => drawFreezeHaze(g, 128)));
 
     return out;
 }

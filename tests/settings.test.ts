@@ -48,6 +48,20 @@ describe('SettingsStore', () =>
         expect(b.difficulty).toBe('normal');
     });
 
+    it('подсказка показывается один раз на устройстве', async () =>
+    {
+        const storage = new MemoryStorage();
+        const a = new SettingsStore(storage);
+        await a.load();
+        expect(a.takeTip('leak')).toBe(true);
+        expect(a.takeTip('leak')).toBe(false);
+
+        const b = new SettingsStore(storage);
+        await b.load();
+        expect(b.takeTip('leak')).toBe(false);
+        expect(b.takeTip('bully')).toBe(true);
+    });
+
     it('сообщает подписчикам сразу; отписка работает', async () =>
     {
         const store = new SettingsStore(new MemoryStorage());

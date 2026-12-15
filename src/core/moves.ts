@@ -1,7 +1,7 @@
 import type { Grid } from './Grid';
 import { hasMatches } from './matches';
-import type { Pos } from './types';
-import { areAdjacent } from './types';
+import type { ColorIndex, Pos } from './types';
+import { areAdjacent, WILD_COLOR } from './types';
 
 export interface Move
 {
@@ -50,12 +50,36 @@ export function isValidSwap (grid: Grid, a: Pos, b: Pos): boolean
 /** Быстрая локальная проверка: есть ли линия из 3+, проходящая через клетку p. */
 function createsMatchAround (grid: Grid, p: Pos): boolean
 {
-    const color = grid.matchColorAt(p.row, p.col);
+    const own = grid.matchColorAt(p.row, p.col);
 
-    if (color === null)
+    if (own === null)
     {
         return false;
     }
+
+    if (own !== WILD_COLOR)
+    {
+        return lineThrough(grid, p, own);
+    }
+
+    // Радужная подходит к цвету любого из соседей.
+    return [ [ 0, -1 ], [ 0, 1 ], [ -1, 0 ], [ 1, 0 ] ].some(([ dr, dc ]) =>
+    {
+        const color = grid.matchColorAt(p.row + dr, p.col + dc);
+
+        return color !== null && color !== WILD_COLOR && lineThrough(grid, p, color);
+    });
+}
+
+/** Есть ли линия из 3+ цвета color через клетку p (радужные фишки считаются этим цветом). */
+function lineThrough (grid: Grid, p: Pos, color: ColorIndex): boolean
+{
+    const fits = (r: number, c: number): boolean =>
+    {
+        const at = grid.matchColorAt(r, c);
+
+        return at === color || at === WILD_COLOR;
+    };
 
     const count = (dr: number, dc: number): number =>
     {
@@ -63,7 +87,7 @@ function createsMatchAround (grid: Grid, p: Pos): boolean
         let r = p.row + dr;
         let c = p.col + dc;
 
-        while (grid.matchColorAt(r, c) === color)
+        while (fits(r, c))
         {
             n++;
             r += dr;

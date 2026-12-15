@@ -3,13 +3,13 @@ import type { ShuffleResult } from './generate';
 import { applyGravity } from './gravity';
 import type { TileMove, TileSpawn } from './gravity';
 import { Grid, TileFactory } from './Grid';
-import { findMatches, planSpecial } from './matches';
+import { findMatches, hasMatches, planSpecial } from './matches';
 import type { SpecialPlan } from './matches';
 import { findPossibleMoves, hasAnyMove, isValidSwap } from './moves';
 import type { Move } from './moves';
 import { cellsAffectedBySpecial, mostFrequentColor } from './specials';
 import type { ColorIndex, Pos, Rng, Tile } from './types';
-import { posKey } from './types';
+import { posKey, WILD_COLOR } from './types';
 
 /** Защита от бесконечного каскада (на практике каскады короче). */
 const MAX_CASCADE_STEPS = 100;
@@ -167,6 +167,64 @@ export class Board
         return { color, struck, steps, shuffle };
     }
 
+    /** Где сейчас фишка с таким id (null — её уже нет на поле). */
+    find (id: number): Pos | null
+    {
+        let found: Pos | null = null;
+
+        this.grid.forEach((tile, pos) =>
+        {
+            if (tile?.id === id)
+            {
+                found = pos;
+            }
+        });
+
+        return found;
+    }
+
+    /** Делает обычную фишку радужной. Если от этого сразу собрался бы ряд, поле не меняется (false). */
+    makeWild (pos: Pos): boolean
+    {
+        const tile = this.grid.get(pos);
+
+        if (!tile || tile.special !== 'none')
+        {
+            return false;
+        }
+
+        this.grid.set(pos, { id: tile.id, color: WILD_COLOR, special: 'none' });
+
+        if (hasMatches(this.grid))
+        {
+            this.grid.set(pos, tile);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** Меняет две клетки местами без хода игрока. Если собрался бы ряд или не осталось ходов — не меняет (false). */
+    quietSwap (a: Pos, b: Pos): boolean
+    {
+        if (!this.grid.get(a) || !this.grid.get(b))
+        {
+            return false;
+        }
+
+        this.grid.swap(a, b);
+
+        if (hasMatches(this.grid) || !hasAnyMove(this.grid))
+        {
+            this.grid.swap(a, b);
+
+            return false;
+        }
+
+        return true;
+    }
+
     /** Перемешивает поле, если ходов нет. Возвращает null, если перемешивать не нужно. */
     ensurePlayable (): ShuffleResult | null
     {
@@ -178,10 +236,10 @@ export class Board
         return shuffleGrid(this.grid, this.colors, this.rng);
     }
 
-    /** Любой допустимый ход (для подсказки) или null. */
-    findHint (prefer?: (move: Move) => boolean): Move | null
+    /** Любой допустимый ход (для подсказки) или null. allowed отсекает запрещённые (липучка). */
+    findHint (prefer?: (move: Move) => boolean, allowed: (move: Move) => boolean = () => true): Move | null
     {
-        const moves = findPossibleMoves(this.grid);
+        const moves = findPossibleMoves(this.grid).filter(allowed);
 
         if (moves.length === 0)
         {
@@ -221,6 +279,15 @@ export class Board
             const bombPos = ta.special === 'colorBomb' ? a : b;
             const other = ta.special === 'colorBomb' ? tb : ta;
             const otherPos = ta.special === 'colorBomb' ? b : a;
+
+            // Бомба + радужная: вместе убирают самый частый цвет поля.
+            if (other.color === WILD_COLOR)
+            {
+                bombColors.set(posKey(bombPos), mostFrequentColor(this.grid));
+
+                return { cells: [ bombPos, otherPos ], bombColors };
+            }
+
             bombColors.set(posKey(bombPos), other.color);
 
             // Комбо «бомба + линия»: все фишки цвета партнёра становятся линиями и срабатывают разом.
@@ -296,7 +363,17 @@ export class Board
 
             for (const group of groups)
             {
-                group.cells.forEach(addClear);
+                for (const pos of group.cells)
+                {
+                    const wild = this.grid.get(pos)?.color === WILD_COLOR;
+
+                    // Радужная засчитывается цветом ряда, который с ней собрали.
+                    if (addClear(pos) && wild)
+                    {
+                        const entry = clear.get(posKey(pos)) as PlacedTile;
+                        clear.set(posKey(pos), { pos, tile: { ...entry.tile, color: group.color } });
+                    }
+                }
 
                 const plan = planSpecial(group, isFirst ? preferred : []);
 

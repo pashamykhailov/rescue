@@ -18,6 +18,8 @@ interface SettingsData extends Settings
 {
     version: 1;
     difficulty: Difficulty;
+    /** Подсказки, которые игрок уже видел (плитки-сюрпризы). */
+    tips: readonly string[];
 }
 
 /** По умолчанию всё включено. */
@@ -33,6 +35,7 @@ export class SettingsStore
     private readonly key: string;
     private data: Settings = { ...DEFAULT_SETTINGS };
     private mode: Difficulty = DEFAULT_DIFFICULTY;
+    private tips = new Set<string>();
     private readonly listeners = new Set<(s: Settings) => void>();
 
     constructor (storage: KeyValueStorage, key = 'minty.settings')
@@ -58,11 +61,26 @@ export class SettingsStore
         await this.save();
     }
 
+    /** Первая встреча? Возвращает true один раз на устройстве для каждой подсказки id. */
+    takeTip (id: string): boolean
+    {
+        if (this.tips.has(id))
+        {
+            return false;
+        }
+
+        this.tips.add(id);
+        void this.save();
+
+        return true;
+    }
+
     async load (): Promise<void>
     {
         const raw = await this.storage.get(this.key);
         this.data = parseSettings(raw);
         this.mode = parseDifficulty(raw);
+        this.tips = new Set(parseTips(raw));
         this.emit();
     }
 
@@ -81,7 +99,7 @@ export class SettingsStore
 
     private async save (): Promise<void>
     {
-        const out: SettingsData = { version: 1, ...this.data, difficulty: this.mode };
+        const out: SettingsData = { version: 1, ...this.data, difficulty: this.mode, tips: [ ...this.tips ] };
         await this.storage.set(this.key, JSON.stringify(out));
     }
 
@@ -122,6 +140,20 @@ function parseDifficulty (raw: string | null): Difficulty
     catch
     {
         return DEFAULT_DIFFICULTY;
+    }
+}
+
+function parseTips (raw: string | null): string[]
+{
+    try
+    {
+        const tips = (JSON.parse(raw ?? '{}') as Partial<SettingsData> | null)?.tips;
+
+        return Array.isArray(tips) ? tips.filter((t): t is string => typeof t === 'string') : [];
+    }
+    catch
+    {
+        return [];
     }
 }
 

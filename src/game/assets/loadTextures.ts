@@ -1,9 +1,14 @@
 import type Phaser from 'phaser';
+import type { WorldId } from '../../core/chapters';
 import type { HeroOutfit } from '../../core/level';
+import type { SurpriseKind } from '../../core/surprises';
 import { DEFAULT_HERO_OUTFIT, HERO_OUTFITS } from '../../core/level';
 import type { TextureEntry } from './manifest';
 import { heroTextureEntries, TEXTURE_MANIFEST } from './manifest';
 import { addHiResCanvas } from '../view/renderScale';
+import { drawSurpriseTile } from './bonusArt';
+import { TILE_TEXTURE_SIZE } from './placeholders';
+import { surpriseTextureKey } from './textureKeys';
 
 /** Ставит в очередь загрузчика все текстуры-файлы из манифеста. Вызывать в preload(). */
 export function queueManifestFiles (scene: Phaser.Scene): void
@@ -86,6 +91,19 @@ export function ensureHeroTextures (scene: Phaser.Scene, outfit: HeroOutfit): vo
     const g = scene.make.graphics({}, false);
     entries.forEach((e) => generateEntry(scene, g, e));
     g.destroy();
+}
+
+/** Плитка-сюрприз: рисуется, когда впервые выпала (одна фишка — пара миллисекунд). Возвращает ключ. */
+export function ensureSurpriseTexture (scene: Phaser.Scene, kind: SurpriseKind, color: number, world: WorldId): string
+{
+    const key = surpriseTextureKey(kind, color, world);
+
+    if (!scene.textures.exists(key))
+    {
+        addHiResCanvas(scene, key, TILE_TEXTURE_SIZE, TILE_TEXTURE_SIZE, (g) => drawSurpriseTile(g, kind, color, world));
+    }
+
+    return key;
 }
 
 function generateEntry (scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, entry: TextureEntry): void

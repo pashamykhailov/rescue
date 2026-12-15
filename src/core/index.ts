@@ -12,3 +12,4 @@ export * from './threat';
 export * from './level';
 export * from './superMeter';
 export * from './rescueRun';
+export * from './surprises';

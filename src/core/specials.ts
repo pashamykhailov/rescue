@@ -1,14 +1,14 @@
 import type { Grid } from './Grid';
 import type { ColorIndex, Pos, Tile } from './types';
 
-/** Самый частый цвет на поле среди обычных и линейных фишек (для бомбы, взорванной не обменом). */
+/** Самый частый цвет на поле среди обычных и линейных фишек, без радужной (для бомбы, взорванной не обменом). */
 export function mostFrequentColor (grid: Grid, exclude?: ReadonlySet<string>): ColorIndex | null
 {
     const counts = new Map<ColorIndex, number>();
 
     grid.forEach((tile, pos) =>
     {
-        if (!tile || tile.special === 'colorBomb' || exclude?.has(`${pos.row},${pos.col}`))
+        if (!tile || tile.color < 0 || exclude?.has(`${pos.row},${pos.col}`))
         {
             return;
         }

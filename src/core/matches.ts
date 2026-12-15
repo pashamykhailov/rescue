@@ -1,6 +1,6 @@
 import type { Grid } from './Grid';
 import type { ColorIndex, Pos, SpecialKind } from './types';
-import { posKey } from './types';
+import { posKey, WILD_COLOR } from './types';
 
 /** Минимальная длина совпадения. */
 export const MIN_MATCH = 3;
@@ -21,6 +21,57 @@ export interface MatchGroup
     readonly runs: Run[];
 }
 
+/**
+ * Линии из 3+ вдоль одного ряда или колонки. Радужная фишка подходит к любому цвету, поэтому может
+ * закончить одну линию и начать следующую (красная, красная, радужная, синяя, синяя — две линии).
+ */
+function scanLine (length: number, colorAt: (i: number) => ColorIndex | null, cellAt: (i: number) => Pos, orientation: 'h' | 'v', out: Run[]): void
+{
+    let start = 0;
+
+    while (start < length)
+    {
+        let color: ColorIndex | null = null;
+        let end = start;
+        // Начало хвоста из радужных: с него может пойти линия следующего цвета.
+        let wildTail = -1;
+
+        for (; end < length; end++)
+        {
+            const c = colorAt(end);
+
+            if (c === WILD_COLOR)
+            {
+                wildTail = wildTail < 0 ? end : wildTail;
+                continue;
+            }
+
+            if (c === null || (color !== null && c !== color))
+            {
+                break;
+            }
+
+            color = c;
+            wildTail = -1;
+        }
+
+        if (color !== null && end - start >= MIN_MATCH)
+        {
+            const cells: Pos[] = [];
+
+            for (let i = start; i < end; i++)
+            {
+                cells.push(cellAt(i));
+            }
+
+            out.push({ cells, orientation, color });
+        }
+
+        const next = wildTail > start && end < length && colorAt(end) !== null ? wildTail : end;
+        start = Math.max(next, start + 1);
+    }
+}
+
 /** Ищет все горизонтальные и вертикальные линии из 3+ фишек одного цвета. */
 export function findRuns (grid: Grid): Run[]
 {
@@ -28,58 +79,12 @@ export function findRuns (grid: Grid): Run[]
 
     for (let row = 0; row < grid.rows; row++)
     {
-        let start = 0;
-
-        for (let col = 1; col <= grid.cols; col++)
-        {
-            const startColor = grid.matchColorAt(row, start);
-            const same = col < grid.cols && startColor !== null && grid.matchColorAt(row, col) === startColor;
-
-            if (!same)
-            {
-                if (startColor !== null && col - start >= MIN_MATCH)
-                {
-                    const cells: Pos[] = [];
-
-                    for (let c = start; c < col; c++)
-                    {
-                        cells.push({ row, col: c });
-                    }
-
-                    runs.push({ cells, orientation: 'h', color: startColor });
-                }
-
-                start = col;
-            }
-        }
+        scanLine(grid.cols, (col) => grid.matchColorAt(row, col), (col) => ({ row, col }), 'h', runs);
     }
 
     for (let col = 0; col < grid.cols; col++)
     {
-        let start = 0;
-
-        for (let row = 1; row <= grid.rows; row++)
-        {
-            const startColor = grid.matchColorAt(start, col);
-            const same = row < grid.rows && startColor !== null && grid.matchColorAt(row, col) === startColor;
-
-            if (!same)
-            {
-                if (startColor !== null && row - start >= MIN_MATCH)
-                {
-                    const cells: Pos[] = [];
-
-                    for (let r = start; r < row; r++)
-                    {
-                        cells.push({ row: r, col });
-                    }
-
-                    runs.push({ cells, orientation: 'v', color: startColor });
-                }
-
-                start = row;
-            }
-        }
+        scanLine(grid.rows, (row) => grid.matchColorAt(row, col), (row) => ({ row, col }), 'v', runs);
     }
 
     return runs;
@@ -102,14 +107,14 @@ export function findMatches (grid: Grid): MatchGroup[]
         return i;
     };
 
-    // Линии, делящие клетку, попадают в одну группу.
+    // Линии одного цвета, делящие клетку, попадают в одну группу (радужная может быть в двух группах разных цветов).
     const owner = new Map<string, number>();
 
     runs.forEach((run, i) =>
     {
         for (const cell of run.cells)
         {
-            const key = posKey(cell);
+            const key = `${posKey(cell)}:${run.color}`;
             const other = owner.get(key);
 
             if (other === undefined)

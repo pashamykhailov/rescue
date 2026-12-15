@@ -322,6 +322,70 @@ async function run ()
         });
     }
 
+    // Плитки-сюрпризы: помощник каждого мира выходит без ошибок, из его сценки можно уйти в меню.
+    for (const [ id, world ] of [ [ 3, 'вода' ], [ 8, 'лава' ], [ 13, 'пустыня' ], [ 18, 'мороз' ], [ 23, 'джунгли' ], [ 28, 'космос' ] ])
+    {
+        await step(`помощник мира «${world}»: угроза стоит → пауза → «Меню»`, async () =>
+        {
+            await startLevel(id);
+            const before = await page.evaluate(() =>
+            {
+                window.__level.debugSurprise('helper');
+                window.__level.debugCollect();
+
+                return window.__level.threat.value;
+            });
+            await page.waitForTimeout(1800);
+            const after = await page.evaluate(() => window.__level.threat.value);
+            await page.evaluate(() => window.__level.setPaused(true));
+            await page.waitForTimeout(400);
+            await tap('Level', 'btn-menu');
+
+            return Math.abs(after - before) < 0.001 && await activeIs('Menu');
+        });
+    }
+
+    await step('сюрпризы: липучку не сдвинуть, хулиган и радужная переживают настоящие ходы', async () =>
+    {
+        await startLevel(23);
+        const stuck = await page.evaluate(async () =>
+        {
+            const l = window.__level;
+            const at = l.debugSurprise('sticky');
+            const id = l.surprises.prank.id;
+            await l.handleSwap(at, { row: at.row + 1, col: at.col });
+            const now = l.board.find(id);
+
+            return now.row === at.row && now.col === at.col;
+        });
+        await page.evaluate(() => { window.__level.debugSurprise('bully'); window.__level.debugSurprise('rainbow'); });
+
+        for (let i = 0; i < 5; i++)
+        {
+            await page.waitForFunction(() => !window.__level.debugInfo().busy, null, { timeout: 15000 });
+            const whole = await page.evaluate(() =>
+            {
+                const l = window.__level;
+                const ok = [ ...l.view.sprites.values() ].every((s) => s.texture.key !== '__MISSING');
+                const m = l.debugInfo().hint;
+
+                if (m)
+                {
+                    void l.handleSwap(m.a, m.b);
+                }
+
+                return ok;
+            });
+
+            if (!whole)
+            {
+                return false;
+            }
+        }
+
+        return stuck;
+    });
+
     await browser.close();
 }
 

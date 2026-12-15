@@ -3,6 +3,7 @@ import type { TileMove } from './gravity';
 import { isStablePlayable } from './moves';
 import { randomInt, shuffleInPlace } from './rng';
 import type { ColorIndex, Pos, Rng, Tile } from './types';
+import { WILD_COLOR } from './types';
 
 const MAX_ATTEMPTS = 200;
 
@@ -127,7 +128,7 @@ export function shuffleGrid (grid: Grid, colors: number, rng: Rng): ShuffleResul
 
         entries.forEach((e) =>
         {
-            const tile: Tile = e.tile.special === 'none'
+            const tile: Tile = e.tile.special === 'none' && e.tile.color !== WILD_COLOR
                 ? { id: e.tile.id, color: pickSafeColor(grid, e.from.row, e.from.col, colors, rng), special: 'none' }
                 : e.tile;
             grid.set(e.from, tile);

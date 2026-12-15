@@ -133,7 +133,11 @@ export class SeaThreatRenderer extends SceneThreatRenderer
             this.drawFin(back, fx, fy, fa, u);
         }
 
-        this.drawRing(back, ringY, u, puff, 'back', tilt);
+        // Мишка в подлодке — круг ему не нужен.
+        if (!this.helper)
+        {
+            this.drawRing(back, ringY, u, puff, 'back', tilt);
+        }
 
         // Передняя вода (полупрозрачная: видно ноги мишки).
         const front = this.front;
@@ -151,14 +155,22 @@ export class SeaThreatRenderer extends SceneThreatRenderer
 
         front.lineStyle(4, 0xffffff, 0.9);
         this.poly.line(wave, this.L - 4, this.R + 4).stroke(front);
-        this.drawRing(front, ringY, u, puff, 'front', tilt);
+
+        if (!this.helper)
+        {
+            this.drawRing(front, ringY, u, puff, 'front', tilt);
+        }
 
         if (!finBehind)
         {
             this.drawFin(front, fx, fy, fa, u);
         }
 
-        this.drawLeak(ringY, u, t, time);
+        if (!this.helper)
+        {
+            this.drawLeak(ringY, u, t, time);
+        }
+
         this.drawBubbles(seaY, time);
         this.drawPump(pulse, ringY, u, act);
     }

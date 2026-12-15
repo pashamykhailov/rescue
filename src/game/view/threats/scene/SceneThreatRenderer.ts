@@ -9,6 +9,9 @@ import type { ThreatArea, ThreatRenderer } from '../ThreatRenderer';
 /** Сколько длится ответ мишки на сбор фишек (насос, ведро, скотч, лопата…), мс. */
 export const ACTION_MS = 900;
 
+/** Во сколько раз медленнее живёт сцена, пока помощник держит угрозу. */
+const HELPER_SLOW = 0.3;
+
 /** Ломаная из переиспользуемых точек (без выделения памяти в кадре). */
 export class Poly
 {
@@ -146,6 +149,7 @@ export abstract class SceneThreatRenderer implements ThreatRenderer
     /** Ответ на сбор фишек: 0..1 во время действия, −1 — не идёт. */
     protected action = -1;
     private actionMs = 0;
+    protected helper = false;
     /** Экран результата: 'won' / 'lost'; null — идёт игра. */
     protected outcome: 'won' | 'lost' | null = null;
 
@@ -214,9 +218,16 @@ export abstract class SceneThreatRenderer implements ThreatRenderer
         this.target = Phaser.Math.Clamp(level, 0, 1);
     }
 
+    /** Помощник прилетел: мишка не качает насос и не копает, реплики сцены молчат, время еле идёт. */
+    setHelper (on: boolean): void
+    {
+        this.helper = on;
+        this.action = -1;
+    }
+
     pulse (amount: number): void
     {
-        if (amount > 0)
+        if (amount > 0 && !this.helper)
         {
             this.action = 0;
             this.actionMs = 0;
@@ -235,7 +246,7 @@ export abstract class SceneThreatRenderer implements ThreatRenderer
     update (_time: number, delta: number): void
     {
         const dt = Math.min(delta, 50) / 1000;
-        this.time += dt;
+        this.time += this.helper ? dt * HELPER_SLOW : dt;
         this.shown += (this.target - this.shown) * Math.min(1, dt * 4);
 
         if (this.action >= 0)
@@ -280,6 +291,11 @@ export abstract class SceneThreatRenderer implements ThreatRenderer
      */
     protected say (id: string, text: string, x: number, y: number, alpha = 1, size = 26, bubble = true): void
     {
+        if (this.helper)
+        {
+            return;
+        }
+
         let label = this.labels.get(id);
 
         if (!label)

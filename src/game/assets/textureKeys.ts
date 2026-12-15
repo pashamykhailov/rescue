@@ -1,5 +1,6 @@
-import type { Difficulty } from '../../core/rescueRun';
 import type { WorldId } from '../../core/chapters';
+import type { SurpriseKind } from '../../core/surprises';
+import type { Difficulty } from '../../core/rescueRun';
 import type { HeroOutfit } from '../../core/level';
 import type { ColorIndex, SpecialKind } from '../../core/types';
 
@@ -7,6 +8,10 @@ import type { ColorIndex, SpecialKind } from '../../core/types';
 // поэтому замена заглушек на настоящую графику не трогает логику.
 
 export const TEX = {
+    /** Бонусы: радужный бриллиант, его лучи, прохладная дымка «время стоит». */
+    gem: 'bonus-gem',
+    gemRays: 'bonus-gem-rays',
+    bonusHaze: 'bonus-haze',
     tileBomb: 'tile-bomb',
     boardCell: 'board-cell',
     selectRing: 'select-ring',
@@ -133,6 +138,12 @@ export function roomDecorTextureKey (themeId: WorldId): string
 export function hudTextureKeys (themeId: WorldId): { pill: string; alarm: string; flask: string }
 {
     return { pill: `hud-pill-${themeId}`, alarm: `hud-alarm-${themeId}`, flask: `hud-flask-${themeId}` };
+}
+
+/** Ключ плитки-сюрприза «Капсула»: у помощника значок свой в каждом мире, радужная — одна на всех. */
+export function surpriseTextureKey (kind: SurpriseKind, color: ColorIndex, world: WorldId): string
+{
+    return kind === 'rainbow' ? 'surprise-rainbow' : kind === 'helper' ? `surprise-helper-${world}-${color}` : `surprise-${kind}-${color}`;
 }
 
 /** Ключ текстуры фишки по её цвету и виду. */

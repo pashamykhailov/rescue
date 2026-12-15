@@ -5,10 +5,12 @@ import { STRINGS } from '../../config/strings';
 import type { LevelData } from '../../core/level';
 import type { RoomTheme } from '../../config/gameConfig';
 import { colorIndexOf } from '../../core/level';
+import { worldOfThreat } from '../../core/chapters';
 import { HERO_LINES } from '../assets/heroArt';
 import { HUD_FLASK, HUD_PILL, RELIEF_PILL } from '../assets/placeholders';
 import { hudTextureKeys, TEX, tileTextureKey } from '../assets/textureKeys';
 import { HeroView } from './HeroView';
+import { BonusScene } from './bonus/BonusScene';
 import type { ThreatArea, ThreatRenderer } from './threats';
 import { threatLineY } from './threats/ThreatRenderer';
 import { createThreatRenderer } from './threats';
@@ -75,6 +77,8 @@ export class RescueView
     readonly hero: HeroView;
     /** Шкала супер-приёма в строке HUD. */
     readonly superMeter: SuperMeterView;
+    /** Сценки бонусов: помощник мира и радужный бриллиант. */
+    readonly bonus: BonusScene;
     private readonly scene: Phaser.Scene;
     private readonly threat: ThreatRenderer;
     /** Звёзды, которые ещё можно получить за этот забег. */
@@ -282,6 +286,13 @@ export class RescueView
         // Под строкой HUD (если она в комнате) или от верха стены (вытянутый экран).
         const contentTop = room.tall ? room.innerTop + 14 : pillTop + PILL_FACE + HUD_PILL.thickness + 14;
 
+        this.bonus = new BonusScene(scene, this.hero, {
+            area,
+            world: worldOfThreat(level.threatType),
+            top: contentTop,
+            onHelper: (on) => this.threat.setHelper?.(on)
+        });
+
         // Колба-шкала справа: тег со значением сверху, корпус до пола, отметка порога паники с тегом «60%».
         this.gaugeX = Math.min(room.innerRight - 46, 650);
         const gx = this.gaugeX;
@@ -399,6 +410,7 @@ export class RescueView
     {
         this.threat.setLevel(level);
         this.threatLevel = level;
+        this.bonus.threat = level;
         const panic = level > RESCUE.panicThreshold;
         this.numeral?.setValue(level, panic);
         this.drawGauge(level, panic);
@@ -549,9 +561,14 @@ export class RescueView
         f.pill.setPosition(f.x0, f.y0).setScale(0.2).setAlpha(1).setVisible(true);
     }
 
-    /** Режим выбора цвета супер-приёма: угроза стоит — плашка цели бледнеет, на углу снежинка. */
+    /** Угроза стоит (выбор цвета супер-приёма, помощник мира) — плашка цели бледнеет, на углу снежинка. */
     setTimeFrozen (frozen: boolean): void
     {
+        if (frozen === this.frozen)
+        {
+            return;
+        }
+
         this.frozen = frozen;
         this.freezeBadge.setVisible(frozen).setScale(frozen ? 1 : 0.5);
         this.goalGroup.setAlpha(frozen ? 0.55 : 1);
@@ -682,6 +699,8 @@ export class RescueView
     {
         this.clock += delta;
         this.threat.update(time, delta);
+        // После сцены мира: она уже поставила мишку, бонус может его перехватить.
+        this.bonus.update(delta);
         this.numeral?.update(time, this.surfaceAt);
         this.hero.update(delta);
 

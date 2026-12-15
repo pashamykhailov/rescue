@@ -97,6 +97,12 @@ export class BoardView
     private readonly hintRings: Image[] = [];
     private readonly theme: BoardTheme;
     private destroyed = false;
+    /** Капсулы сюрпризов: id фишки → текстура поверх обычной. */
+    private skins: ReadonlyMap<number, string> = new Map();
+    /** Фишки, которые «выскакивают» (превратились в капсулу или отлипли): id → прошло мс. */
+    private readonly pops = new Map<number, number>();
+    /** Фишка, сдвинутая рывком липучки. */
+    private nudgedId: number | null = null;
     /** Высота текстуры фишки: для сплющивания «от пола» (низ фишки стоит на месте). */
     private readonly texH: number;
     private readonly landings: Landing[] = [];
@@ -379,6 +385,7 @@ export class BoardView
         }
 
         this.updateLandings(delta);
+        this.updatePops(delta);
         this.updatePress(delta);
         this.updateRings(delta);
         this.updateGloss(delta);
@@ -430,6 +437,150 @@ export class BoardView
             // Низ фишки стоит на месте: при сплющивании центр опускается.
             sprite.setScale(bs * (1 + MOTION.landSquashX * k), sy).setY(l.baseY + (bs - sy) * half);
         }
+    }
+
+    // ---------- плитки-сюрпризы ----------
+
+    /** Вид сюрпризов: капсулы на перечисленных фишках, остальные — обычные. */
+    setSkins (skins: ReadonlyMap<number, string>, grid: Grid): void
+    {
+        const before = this.skins;
+        this.skins = skins;
+
+        grid.forEach((tile) =>
+        {
+            const sprite = tile ? this.sprites.get(tile.id) : undefined;
+
+            if (tile && sprite && (skins.has(tile.id) || before.has(tile.id)))
+            {
+                sprite.setTexture(this.textureOf(tile));
+
+                if (!skins.has(tile.id))
+                {
+                    sprite.setAngle(0);
+                }
+            }
+        });
+    }
+
+    private textureOf (tile: Tile): string
+    {
+        return this.skins.get(tile.id) ?? tileTextureKey(tile.color, tile.special);
+    }
+
+    /** Фишка сейчас (x, y, масштаб) и центр её клетки; null — фишки нет. */
+    spritePos (id: number): { x: number; y: number; scale: number; homeX: number; homeY: number } | null
+    {
+        const sprite = this.sprites.get(id);
+        const cell = this.cellIds.indexOf(id);
+
+        if (!sprite || cell < 0)
+        {
+            return null;
+        }
+
+        return { x: sprite.x, y: sprite.y, scale: sprite.scaleX, homeX: this.cellX(cell % this.cols), homeY: this.cellY(Math.floor(cell / this.cols)) };
+    }
+
+    /** Наклон фишки-шалости (в режиме выбора цвета фишки качаются сами). */
+    tilt (id: number, degrees: number): void
+    {
+        if (!this.targeting)
+        {
+            this.sprites.get(id)?.setAngle(degrees);
+        }
+    }
+
+    /** Сдвиг фишки от её клетки (рывок липучки). Пока проигрывается ход, не мешаем. */
+    nudge (id: number, dx: number, dy: number): void
+    {
+        const sprite = this.sprites.get(id);
+        const p = this.spritePos(id);
+
+        if (this.playing || !sprite || !p)
+        {
+            return;
+        }
+
+        this.cancelLanding(sprite);
+        sprite.setPosition(p.homeX + dx, p.homeY + dy);
+        this.nudgedId = dx === 0 && dy === 0 ? null : id;
+    }
+
+    /** Фишка выскакивает пружинкой. */
+    popIn (id: number): void
+    {
+        const sprite = this.sprites.get(id);
+
+        if (sprite)
+        {
+            this.claim(sprite);
+            this.pops.set(id, 0);
+        }
+    }
+
+    private updatePops (delta: number): void
+    {
+        for (const [ id, was ] of this.pops)
+        {
+            const sprite = this.sprites.get(id);
+            const k = Math.min(1, (was + delta) / 340);
+
+            if (!sprite || k >= 1)
+            {
+                sprite?.setScale(this.baseScale);
+                this.pops.delete(id);
+                continue;
+            }
+
+            this.pops.set(id, was + delta);
+            const v = k - 1;
+            sprite.setScale(this.baseScale * (0.4 + 0.6 * (1 + 3.7 * v * v * v + 2.7 * v * v)));
+        }
+    }
+
+    /** Хулиган меняется местами с соседом: сам — дугой с переворотом, сосед уступает. */
+    async playPrankSwap (a: Pos, b: Pos): Promise<void>
+    {
+        const sa = this.spriteAt(a);
+        const sb = this.spriteAt(b);
+
+        if (!sa || !sb)
+        {
+            return;
+        }
+
+        this.startPlaying();
+        this.claim(sa);
+        this.claim(sb);
+        sa.setDepth(DEPTH.tiles + 0.5);
+        const [ ax, ay, bx, by ] = [ this.cellX(a.col), this.cellY(a.row), this.cellX(b.col), this.cellY(b.row) ];
+        const side = this.tileSize * 0.34;
+        const idA = this.idAt(a);
+        this.setCell(a, this.idAt(b));
+        this.setCell(b, idA);
+        await progressAsync(this.scene, TIMING.swap * 2.2, (k) =>
+        {
+            const e = k * k * (3 - 2 * k);
+            const bow = Math.sin(k * Math.PI) * side;
+            const across = a.row === b.row;
+            sa.setPosition(ax + (bx - ax) * e + (across ? 0 : bow), ay + (by - ay) * e - (across ? bow : 0)).setAngle(360 * e);
+            sb.setPosition(bx + (ax - bx) * e - (across ? 0 : bow), by + (ay - by) * e + (across ? bow : 0));
+        });
+        sa.setPosition(bx, by).setAngle(0).setDepth(DEPTH.tiles);
+        sb.setPosition(ax, ay);
+        this.playing = false;
+    }
+
+    /** Начинается проигрывание: сдвинутая рывком фишка возвращается в клетку. */
+    private startPlaying (): void
+    {
+        if (this.nudgedId !== null)
+        {
+            this.nudge(this.nudgedId, 0, 0);
+        }
+
+        this.playing = true;
     }
 
     private updatePress (delta: number): void
@@ -581,6 +732,15 @@ export class BoardView
     {
         this.cancelLanding(sprite);
 
+        for (const id of this.pops.keys())
+        {
+            if (this.sprites.get(id) === sprite)
+            {
+                this.pops.delete(id);
+                sprite.setScale(this.baseScale);
+            }
+        }
+
         if (sprite === this.pressed)
         {
             this.resetPress();
@@ -618,7 +778,7 @@ export class BoardView
             ease: 'Sine.easeInOut'
         });
 
-        this.playing = true;
+        this.startPlaying();
         await Promise.all([ tweenAsync(this.scene, config(sa, b)), tweenAsync(this.scene, config(sb, a)) ]);
         this.playing = false;
     }
@@ -632,7 +792,7 @@ export class BoardView
         const sa = this.spriteAt(a);
         const sb = this.spriteAt(b);
 
-        this.playing = true;
+        this.startPlaying();
 
         if (sa && sb)
         {
@@ -776,7 +936,7 @@ export class BoardView
     async playColorStrike (result: ColorStrikeResult, source: { x: number; y: number }, hooks: PlaybackHooks & { onBolt?: (i: number) => void; onImpact?: () => void } = {}): Promise<void>
     {
         this.setTargeting(false);
-        this.playing = true;
+        this.startPlaying();
 
         // Волна слева направо, в столбце — сверху вниз.
         const order = [ ...result.struck ].sort((a, b) => a.col - b.col || a.row - b.row);
@@ -921,7 +1081,7 @@ export class BoardView
 
             if (shuffle.recolored)
             {
-                sprite.setTexture(tileTextureKey(move.tile.color, move.tile.special));
+                sprite.setTexture(this.textureOf(move.tile));
             }
 
             tweens.push(tweenAsync(this.scene, {
@@ -1404,7 +1564,7 @@ export class BoardView
     {
         const sprite = this.tilePool.acquire();
 
-        sprite.setTexture(tileTextureKey(tile.color, tile.special))
+        sprite.setTexture(this.textureOf(tile))
             .setPosition(x, y)
             .setScale(this.baseScale)
             .setAlpha(1)

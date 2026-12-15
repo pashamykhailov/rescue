@@ -52,6 +52,10 @@ export class HeroView
     /** Масштаб спрайта: в высокой комнате мишка крупнее. */
     private readonly scale: number;
     private state: HeroState | null = null;
+    /** Состояние, которое попросил уровень, и временное поверх него (сценка бонуса). */
+    private wanted: HeroState = 'calm';
+    private forced: HeroState | null = null;
+    private hidden = false;
     private loop: Phaser.Tweens.Tween | null = null;
     /** Закрытые глаза поверх спрайта (тот же origin в координатах текстуры мишки). */
     private readonly blink: Phaser.GameObjects.Image;
@@ -102,6 +106,39 @@ export class HeroView
     {
         this.pose = pose;
         this.root.setPosition(this.baseX + pose.x, this.baseY + pose.y).setRotation(pose.rot).setScale(pose.scale);
+    }
+
+    get currentPose (): HeroPose
+    {
+        return this.pose;
+    }
+
+    get depth (): number
+    {
+        return this.root.depth;
+    }
+
+    /** Спрятать мишку целиком: помощник рисует его сам (в подлодке, в иглу). */
+    setVisible (visible: boolean): void
+    {
+        this.root.setVisible(visible);
+        this.hidden = !visible;
+
+        if (!visible)
+        {
+            for (const d of this.sweat)
+            {
+                d.active = false;
+                d.img.setVisible(false);
+            }
+        }
+    }
+
+    /** Временное состояние поверх обычного (радуется бриллианту, спокоен на верёвке); null — вернуть обычное. */
+    force (state: HeroState | null): void
+    {
+        this.forced = state;
+        this.apply(state ?? this.wanted);
     }
 
     /** Слой мишки: сцена угрозы может переложить его (например, за переднюю волну). */
@@ -164,6 +201,12 @@ export class HeroView
     }
 
     setState (state: HeroState): void
+    {
+        this.wanted = state;
+        this.apply(this.forced ?? state);
+    }
+
+    private apply (state: HeroState): void
     {
         if (state === this.state)
         {
@@ -326,7 +369,7 @@ export class HeroView
                 .setAlpha(k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
         }
 
-        if (this.state !== 'panic')
+        if (this.state !== 'panic' || this.hidden)
         {
             return;
         }

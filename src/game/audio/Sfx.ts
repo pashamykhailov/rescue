@@ -1,4 +1,6 @@
+import type { WorldId } from '../../core/chapters';
 import type { ThreatType } from '../../core/level';
+import type { SurpriseKind } from '../../core/surprises';
 import type { AudioEngine } from './AudioEngine';
 import { cascadeSemitones, midiToHz, pickVariant, randomDetune, semitoneRatio } from './tuning';
 
@@ -321,6 +323,153 @@ export class Sfx
             type: 'sawtooth', freq: midiToHz(64 - 12), freqEnd: midiToHz(62 - 12), at: 0.96, dur: 0.9, gain: 0.14, attack: 0.05,
             filter: { type: 'lowpass', freq: 1300, freqEnd: 350, q: 3 }, vibrato: { rate: 6, depth: 6 }
         });
+    }
+
+    /** На поле появился сюрприз: бонус — светлый «динь», шалость — хитрое «ту-дум». */
+    surprise (kind: SurpriseKind): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        if (kind === 'helper' || kind === 'rainbow')
+        {
+            [ 76, 83, 88 ].forEach((m, i) => this.e.tone({ type: 'sine', freq: midiToHz(m), at: i * 0.07, dur: 0.22, gain: 0.08, fm: { ratio: 2, index: 0.6 } }));
+
+            return;
+        }
+
+        this.e.tone({ type: 'triangle', freq: 220, freqEnd: 196, dur: 0.14, gain: 0.14 });
+        this.e.tone({ type: 'triangle', freq: 165, freqEnd: 185, at: 0.15, dur: 0.2, gain: 0.14, vibrato: { rate: 9, depth: 8 } });
+    }
+
+    /** Протечка лопнула: «плюх» и брызги. */
+    leakSpill (): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        this.e.tone({ type: 'sine', freq: 520, freqEnd: 130, dur: 0.22, gain: 0.2 });
+        this.e.noise({ at: 0.04, dur: 0.4, gain: 0.16, attack: 0.02, filter: { type: 'bandpass', freq: 1800, freqEnd: 600, q: 1 } });
+        [ 0.16, 0.27, 0.4 ].forEach((at, i) => this.e.tone({ type: 'sine', freq: 420 + i * 130, freqEnd: 760 + i * 130, at, dur: 0.07, gain: 0.08 }));
+    }
+
+    /** Липучка: free — «чпок» отлипла, иначе резиновый «бдыньк». */
+    sticky (free = false): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        if (free)
+        {
+            this.e.tone({ type: 'sine', freq: 300, freqEnd: 900, dur: 0.1, gain: 0.18 });
+            this.e.noise({ at: 0.06, dur: 0.04, gain: 0.12, filter: { type: 'highpass', freq: 2200 } });
+
+            return;
+        }
+
+        this.e.tone({ type: 'triangle', freq: 180, freqEnd: 320, dur: 0.12, gain: 0.16 });
+        this.e.tone({ type: 'triangle', freq: 300, freqEnd: 170, at: 0.12, dur: 0.26, gain: 0.14, vibrato: { rate: 18, depth: 26 } });
+    }
+
+    /** Хулиган хихикает: два коротких «хи». */
+    bully (): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        [ 0, 0.13, 0.24 ].forEach((at, i) => this.e.tone({
+            type: 'sawtooth', freq: 620 - i * 50, freqEnd: 760 - i * 50, at, dur: 0.08, gain: 0.07, filter: { type: 'bandpass', freq: 2100, q: 2 }
+        }));
+    }
+
+    /** Помощник мира: смерч и гудок подлодки, пёсик, пылесос, иглу, вертолётик, пришелец. */
+    helper (world: WorldId): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        this.e.duck(0.6);
+        const tone = (at: number, dur: number, type: OscillatorType, freq: number, freqEnd: number, gain: number): boolean => this.e.tone({ at, dur, type, freq, freqEnd, gain });
+
+        if (world === 'water' || world === 'snow')
+        {
+            // Смерч-волчок.
+            this.e.noise({ dur: 0.85, gain: 0.3, attack: 0.35, filter: { type: 'bandpass', freq: 300, freqEnd: 1900, q: 2.2 } });
+
+            for (let i = 0; i < 6; i++)
+            {
+                tone(i * 0.12, 0.12, 'triangle', 330 + i * 90, 520 + i * 110, 0.06);
+            }
+        }
+
+        switch (world)
+        {
+            case 'water':
+                [ 0.95, 1.6 ].forEach((at) => tone(at, 0.5, 'sine', 940, 900, 0.12));
+
+                for (let i = 0; i < 8; i++)
+                {
+                    tone(1.1 + i * 0.16, 0.07, 'sine', 300 + (i % 3) * 120, 640 + (i % 3) * 120, 0.07);
+                }
+                break;
+            case 'snow':
+                for (let i = 0; i < 5; i++)
+                {
+                    this.e.noise({ at: 0.5 + i * 0.09, dur: 0.06, gain: 0.3, filter: { type: 'lowpass', freq: 1400, freqEnd: 500 } });
+                }
+
+                [ 1047, 1319, 1568 ].forEach((f, i) => tone(1.05 + i * 0.1, 0.6, 'sine', f, f, 0.06));
+                break;
+            case 'vines':
+                for (let i = 0; i < 20; i++)
+                {
+                    this.e.noise({ at: i * 0.11, dur: 0.07, gain: 0.3 * Math.min(1, i / 5, (20 - i) / 6), attack: 0.01, filter: { type: 'lowpass', freq: 420, freqEnd: 160 } });
+                }
+                break;
+            case 'sand':
+                this.e.noise({ at: 0.6, dur: 3.6, gain: 0.16, attack: 0.5, filter: { type: 'bandpass', freq: 700, freqEnd: 1250, q: 1.4 } });
+                tone(0.6, 3.4, 'sawtooth', 120, 190, 0.025);
+                break;
+            case 'air':
+                tone(0, 0.8, 'sine', 420, 1100, 0.08);
+                tone(0.9, 0.5, 'sine', 2400, 500, 0.1);
+                this.e.noise({ at: 0.9, dur: 0.08, gain: 0.2, filter: { type: 'highpass', freq: 4000, freqEnd: 6000 } });
+                break;
+            case 'lava':
+                [ 0.35, 0.6 ].forEach((at) =>
+                {
+                    tone(at, 0.1, 'sawtooth', 520, 260, 0.09);
+                    this.e.noise({ at, dur: 0.07, gain: 0.18, attack: 0.01, filter: { type: 'bandpass', freq: 1200, freqEnd: 700 } });
+                });
+                this.e.noise({ at: 1.05, dur: 3.3, gain: 0.12, attack: 0.3, filter: { type: 'highpass', freq: 3200, freqEnd: 5200 } });
+                break;
+        }
+    }
+
+    /** Радужный бриллиант: сияющая гамма вверх и россыпь. */
+    gem (): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        [ 523, 659, 784, 988, 1175, 1568 ].forEach((f, i) => this.e.tone({ type: 'triangle', freq: f, at: 0.25 + i * 0.09, dur: 0.5, gain: 0.08 }));
+
+        for (let i = 0; i < 10; i++)
+        {
+            this.e.tone({ type: 'sine', freq: 1200 + i * 90, at: 0.8 + i * 0.1, dur: 0.12, gain: 0.03 });
+        }
     }
 
     /** Шкала супер-приёма заполнилась: мягкий «дзынь» вверх с электрическим потрескиванием. */

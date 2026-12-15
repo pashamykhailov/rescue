@@ -57,6 +57,8 @@ export interface ThreatRenderer
      * иначе — угроза 1 (смешной провал). Мишку в нужное состояние ставит сама сцена.
      */
     finale? (won: boolean): void;
+    /** Необязательно: в сцене помощник — мишка занят, время сцены почти стоит. */
+    setHelper? (on: boolean): void;
     destroy (): void;
 }
 
