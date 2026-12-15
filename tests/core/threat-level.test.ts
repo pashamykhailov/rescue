@@ -55,7 +55,7 @@ describe('parseLevel', () =>
 
     it('отклоняет неизвестный тип угрозы и цвет', () =>
     {
-        expect(() => parseLevel({ ...valid, threatType: 'sand' })).toThrow(/threatType/);
+        expect(() => parseLevel({ ...valid, threatType: 'quicksand' })).toThrow(/threatType/);
         expect(() => parseLevel({ ...valid, targetColor: 'pink' })).toThrow(/targetColor/);
     });
 

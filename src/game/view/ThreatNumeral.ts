@@ -161,7 +161,7 @@ export class ThreatNumeral
         {
             const piece = scene.add.image(opts.x, opts.baseline, TEX.threatNumeralUnder)
                 .setDepth(opts.depthUnder)
-                .setAlpha(opts.underAlpha ?? (melt ? 0.9 : 0.72))
+                .setAlpha(opts.underAlpha ?? (melt ? 0.9 : opts.underMode === 'still' ? 0.5 : 0.72))
                 .setVisible(false);
 
             if (melt)
@@ -263,7 +263,8 @@ export class ThreatNumeral
 
             // Колыхание: сдвиг полоски по горизонтали зависит от её высоты на экране.
             const worldY = baseline + (top - this.m.base) * scale;
-            const off = Math.sin(worldY * 0.049 + t * 3.1) * 4.4;
+            // still (песок, снег, лианы): засыпанная часть не колышется.
+            const off = this.opts.underMode === 'still' ? 0 : Math.sin(worldY * 0.049 + t * 3.1) * 4.4;
             strip.setPosition(centerX + off, baseline).setScale(scale).setVisible(true);
         }
     }

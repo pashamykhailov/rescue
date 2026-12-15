@@ -229,6 +229,22 @@ async function run ()
         return activeIs('Menu');
     });
 
+    // Новые миры (главы 3–6): угроза каждого мира рисуется без ошибок, выход в меню работает.
+    for (const [ id, world ] of [ [ 11, 'пустыня' ], [ 16, 'мороз' ], [ 21, 'джунгли' ], [ 26, 'космос' ] ])
+    {
+        await step(`мир «${world}»: угроза растёт → пауза → «Меню»`, async () =>
+        {
+            await startLevel(id);
+            await page.evaluate(() => { window.__level.threat.value = 0.75; });
+            await page.waitForTimeout(900);
+            await page.evaluate(() => window.__level.setPaused(true));
+            await page.waitForTimeout(400);
+            await tap('Level', 'btn-menu');
+
+            return activeIs('Menu');
+        });
+    }
+
     await browser.close();
 }
 

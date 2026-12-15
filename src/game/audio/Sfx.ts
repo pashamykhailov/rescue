@@ -158,7 +158,7 @@ export class Sfx
         });
     }
 
-    /** Угроза отступила: вода — бульканье, лава — шипение с треском. */
+    /** Угроза отступила: вода — бульканье, лава — шипение с треском, песок — шуршание, снег — хруст, лианы — шелест, космос — вдох. */
     relief (threat: ThreatType): void
     {
         if (!this.ok())
@@ -175,6 +175,43 @@ export class Sfx
             {
                 this.e.noise({ at: 0.04 + this.rng() * 0.3, dur: 0.015, gain: 0.12, filter: { type: 'highpass', freq: 1800 } });
             }
+
+            return;
+        }
+
+        if (threat === 'sand')
+        {
+            // Песок осыпается: мягкий шорох сверху вниз.
+            this.e.noise({ dur: 0.4, gain: 0.1, attack: 0.03, filter: { type: 'bandpass', freq: 4200, freqEnd: 1800, q: 0.8 } });
+
+            return;
+        }
+
+        if (threat === 'snow' || threat === 'freeze')
+        {
+            // Снег: несколько коротких «хрустов».
+            for (let i = 0; i < 4; i++)
+            {
+                this.e.noise({ at: i * 0.06 + this.rng() * 0.02, dur: 0.05, gain: 0.12, filter: { type: 'bandpass', freq: 2400 + this.rng() * 1600, q: 1.5 } });
+            }
+
+            return;
+        }
+
+        if (threat === 'vines')
+        {
+            // Лианы: шелест листьев и упругий «тынь» отпущенного стебля.
+            this.e.noise({ dur: 0.35, gain: 0.08, attack: 0.04, filter: { type: 'highpass', freq: 3000, freqEnd: 5000 } });
+            this.e.tone({ type: 'triangle', freq: 220, freqEnd: 330, dur: 0.18, gain: 0.08 });
+
+            return;
+        }
+
+        if (threat === 'air')
+        {
+            // Космос: глубокий «вдох» — шум с поднимающимся фильтром и мягкий звон.
+            this.e.noise({ dur: 0.5, gain: 0.09, attack: 0.12, filter: { type: 'bandpass', freq: 500, freqEnd: 2200, q: 1 } });
+            this.e.tone({ type: 'sine', freq: midiToHz(88), dur: 0.35, gain: 0.05, at: 0.1 });
 
             return;
         }

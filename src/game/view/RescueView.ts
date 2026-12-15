@@ -163,6 +163,10 @@ export class RescueView
             bottomY: room.floorY,
             topY: this.hero.chinY,
             panicY: this.hero.chestY,
+            ceilingY: room.innerTop,
+            heroX: this.hero.artX(0),
+            headY: this.hero.artY(HERO_LINES.headY),
+            headR: this.hero.artX(72) - this.hero.artX(0),
             depthWall: DEPTH.rescue + 0.3,
             depthBack: DEPTH.rescue + 1,
             depthFront: DEPTH.rescue + 3

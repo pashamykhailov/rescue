@@ -20,22 +20,50 @@ const FONT = '"Segoe UI Black", "Arial Black", system-ui, -apple-system, Roboto,
 const FONT_BOLD = '"Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", Arial, sans-serif';
 
 /** Цвета коврика: две основные плитки в шахматку, редкие цветные и цвет шва. */
-export const MAT = {
+export const MAT: Readonly<Record<MapWorld, { a: string; b: string; alt: readonly [ string, string, string ]; seam: string }>> = {
     water: { a: '#FFD3A8', b: '#FFE2C4', alt: [ '#CFF3E4', '#D2EEFA', '#FFE9A8' ], seam: '#C98B57' },
-    lava: { a: '#4A1B38', b: '#55203F', alt: [ '#3C142D', '#63294A', '#4E1A2E' ], seam: '#1E0814' }
-} as const;
+    lava: { a: '#4A1B38', b: '#55203F', alt: [ '#3C142D', '#63294A', '#4E1A2E' ], seam: '#1E0814' },
+    sand: { a: '#FFDFA0', b: '#FFE9BC', alt: [ '#FFD08A', '#F7E7C4', '#FFF0C8' ], seam: '#C9924F' },
+    snow: { a: '#D6EEFF', b: '#E6F5FF', alt: [ '#FFFFFF', '#CFE6FA', '#E8E0FF' ], seam: '#7FA8D0' },
+    vines: { a: '#CDEFB0', b: '#DDF6C6', alt: [ '#FFE9A8', '#C4E8A0', '#FFD6E0' ], seam: '#6FA858' },
+    air: { a: '#DCD2FF', b: '#E8E1FF', alt: [ '#CFE9FF', '#F5D6FF', '#D2C4FF' ], seam: '#8E7FD0' }
+};
+
+/**
+ * Облик мира на карте: тёмный ли (лава — вечер), табличка главы (лицо, толщина, акцент «Глава N»),
+ * цвет тумана «дальше — новые главы».
+ */
+export const MAP_LOOK: Readonly<Record<MapWorld, { dark: boolean; plate: string; plateDark: string; accent: string; fog: readonly [ number, number, number ] }>> = {
+    water: { dark: false, plate: '#0F4A50', plateDark: '#08292D', accent: '#7FE6FF', fog: [ 255, 226, 196 ] },
+    lava: { dark: true, plate: '#5A2140', plateDark: '#2E0D1F', accent: '#FFC24A', fog: [ 46, 13, 31 ] },
+    sand: { dark: false, plate: '#7A4A22', plateDark: '#4A2A10', accent: '#FFD27A', fog: [ 255, 232, 190 ] },
+    snow: { dark: false, plate: '#1F4E8C', plateDark: '#0F2C56', accent: '#BFE0FF', fog: [ 226, 242, 255 ] },
+    vines: { dark: false, plate: '#1F6B3A', plateDark: '#0E3D1E', accent: '#A8EE88', fog: [ 222, 245, 200 ] },
+    air: { dark: false, plate: '#3B2F8A', plateDark: '#1E1650', accent: '#7FE9FF', fog: [ 232, 224, 255 ] }
+};
 
 /** Желейная дорожка: пройденная часть яркая, впереди — бледная. */
-const ROAD = {
-    water: { dark: '#16977A', face: '#3BDDB0', lite: '#A8F3DC', dash: '#FFFFFF', lockFace: '#A9E4D1', lockDark: '#7DBBA6' },
-    lava: { dark: '#2E0D1F', face: '#7A2E55', lite: '#B05A86', dash: '#FFC24A', lockFace: '#5C2645', lockDark: '#2A0B1C' }
-} as const;
+const ROAD_DAY = { dark: '#16977A', face: '#3BDDB0', lite: '#A8F3DC', dash: '#FFFFFF', lockFace: '#A9E4D1', lockDark: '#7DBBA6' };
+// Мятная дорожка Лапкинса — во всех светлых мирах; вечером (лава) — винная со светящимся пунктиром.
+const ROAD: Readonly<Record<MapWorld, typeof ROAD_DAY>> = {
+    water: ROAD_DAY,
+    lava: { dark: '#2E0D1F', face: '#7A2E55', lite: '#B05A86', dash: '#FFC24A', lockFace: '#5C2645', lockDark: '#2A0B1C' },
+    sand: ROAD_DAY,
+    snow: ROAD_DAY,
+    vines: ROAD_DAY,
+    air: ROAD_DAY
+};
 
 /** Узлы: текущий (яркий) и закрытый (лицо, толщина, цвет цифры). */
-export const NODE_COLORS = {
-    water: { cur: [ '#FFB230', '#D06A0C' ], lock: [ '#C9BFAE', '#9A8E7C', '#6E6352' ] },
-    lava: { cur: [ '#FFD84A', '#D08A10' ], lock: [ '#8E6178', '#5A3149', '#F2D9E4' ] }
-} as const;
+const NODE_DAY = { cur: [ '#FFB230', '#D06A0C' ], lock: [ '#C9BFAE', '#9A8E7C', '#6E6352' ] } as const;
+export const NODE_COLORS: Readonly<Record<MapWorld, { cur: readonly [ string, string ]; lock: readonly [ string, string, string ] }>> = {
+    water: NODE_DAY,
+    lava: { cur: [ '#FFD84A', '#D08A10' ], lock: [ '#8E6178', '#5A3149', '#F2D9E4' ] },
+    sand: NODE_DAY,
+    snow: NODE_DAY,
+    vines: NODE_DAY,
+    air: NODE_DAY
+};
 
 // ---------- цвет ----------
 
@@ -408,7 +436,7 @@ function drawMat (c: C, layout: MapLayout, y0: number, y1: number): void
     // Швы плиток.
     tiles.forEach((o) =>
     {
-        c.strokeStyle = rgba(MAT[o.w].seam, o.w === 'lava' ? 0.5 : 0.2);
+        c.strokeStyle = rgba(MAT[o.w].seam, MAP_LOOK[o.w].dark ? 0.5 : 0.2);
         c.lineWidth = 1.3 * K;
         c.strokeRect(o.x + 1, o.y + 1, T - 2, T - 2);
     });
@@ -494,7 +522,7 @@ function drawRoad (c: C, layout: MapLayout, chapters: readonly number[], current
     {
         c.save();
 
-        if (p.w === 'lava')
+        if (MAP_LOOK[p.w].dark)
         {
             c.shadowColor = ROAD[p.w].dash;
             c.shadowBlur = p.done ? 8 * K : 0;
@@ -517,7 +545,24 @@ function J (c: C, shape: (c: C) => void, M: Mtl, th = 4, box: [ number, number, 
     jelly(c, shape, M.face, M.dark, th, { box });
 }
 
-const ITEMS: Record<string, (c: C, s: number) => void> = {
+/** Цветок из пяти круглых лепестков с жёлтой серединкой. */
+function flowerAt (c: C, x: number, y: number, r: number, col: string): void
+{
+    c.fillStyle = col;
+
+    for (let i = 0; i < 5; i++)
+    {
+        const a = (i / 5) * TAU;
+        circ(c, x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.5);
+        c.fill();
+    }
+
+    circ(c, x, y, r * 0.38);
+    c.fillStyle = '#FFE27A';
+    c.fill();
+}
+
+const ITEMS: Record<DecorItem['kind'] | 'pool' | 'duck', (c: C, s: number) => void> = {
     pool (c, s)
     {
         c.save();
@@ -944,6 +989,270 @@ const ITEMS: Record<string, (c: C, s: number) => void> = {
         c.globalCompositeOperation = 'lighter';
         glow(c, 0, 0, 44 * s, '#FF6A1A', 0.35);
         c.restore();
+    },
+
+    // ---------- пустыня ----------
+    cactus (c, s)
+    {
+        shadowEll(c, 2, 3, 26 * s, 6 * s, 0.22);
+        // Горшок.
+        J(c, (cc) =>
+        {
+            cc.beginPath();
+            cc.moveTo(-15 * s, -16 * s);
+            cc.lineTo(15 * s, -16 * s);
+            cc.lineTo(11 * s, 0);
+            cc.lineTo(-11 * s, 0);
+            cc.closePath();
+        }, MTL('#FF8A5C', '#C2502A'), 3, [ 0, -16 * s, 0, 16 * s ]);
+        J(c, (cc) => rrPath(cc, -17 * s, -20 * s, 34 * s, 7 * s, 3), MTL('#FFA77E', '#C2502A'), 2, [ 0, -20 * s, 0, 7 * s ]);
+        const green = MTL('#5BCF6A', '#2C8A42');
+        J(c, (cc) => rrPath(cc, -7 * s, -62 * s, 14 * s, 44 * s, 7 * s), green, 2, [ 0, -62 * s, 0, 44 * s ]);
+        J(c, (cc) => rrPath(cc, -19 * s, -48 * s, 10 * s, 22 * s, 5 * s), green, 2, [ 0, -48 * s, 0, 22 * s ]);
+        J(c, (cc) => rrPath(cc, -19 * s, -32 * s, 16 * s, 8 * s, 4 * s), green, 1, [ 0, -32 * s, 0, 8 * s ]);
+        J(c, (cc) => rrPath(cc, 9 * s, -54 * s, 10 * s, 20 * s, 5 * s), green, 2, [ 0, -54 * s, 0, 20 * s ]);
+        J(c, (cc) => rrPath(cc, 3 * s, -40 * s, 16 * s, 8 * s, 4 * s), green, 1, [ 0, -40 * s, 0, 8 * s ]);
+        // Цветок на макушке.
+        c.fillStyle = '#FF6A8A';
+        [ 0, 1, 2, 3, 4 ].forEach((i) =>
+        {
+            const a = (i / 5) * TAU;
+            circ(c, Math.cos(a) * 4 * s, -64 * s + Math.sin(a) * 4 * s, 3.4 * s);
+            c.fill();
+        });
+        circ(c, 0, -64 * s, 2.4 * s);
+        c.fillStyle = '#FFE27A';
+        c.fill();
+    },
+    pyramid (c, s)
+    {
+        shadowEll(c, 4, 3, 36 * s, 7 * s, 0.22);
+        const tri = (cc: C) =>
+        {
+            cc.beginPath();
+            cc.moveTo(0, -46 * s);
+            cc.lineTo(34 * s, 0);
+            cc.lineTo(-34 * s, 0);
+            cc.closePath();
+        };
+        J(c, tri, MTL('#FFD27A', '#C98A3E'), 4, [ 0, -46 * s, 0, 46 * s ]);
+        // Тёмный бок и кирпичики.
+        c.fillStyle = 'rgba(160,90,30,.28)';
+        c.beginPath();
+        c.moveTo(0, -46 * s);
+        c.lineTo(34 * s, 0);
+        c.lineTo(6 * s, 0);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = 'rgba(160,90,30,.35)';
+        c.lineWidth = 1.6;
+        [ -12, -24, -35 ].forEach((y) =>
+        {
+            const w = (46 + y) / 46 * 34;
+            c.beginPath();
+            c.moveTo(-w * s, y * s);
+            c.lineTo(w * s, y * s);
+            c.stroke();
+        });
+        J(c, (cc) => rrPath(cc, -6 * s, -12 * s, 12 * s, 12 * s, 5 * s), MTL('#7A4A22', '#4A2A10'), 0, [ 0, -12 * s, 0, 12 * s ]);
+    },
+
+    // ---------- мороз ----------
+    snowman (c, s)
+    {
+        shadowEll(c, 2, 3, 26 * s, 6 * s, 0.2, '#1F4E8C');
+        const snow = MTL('#FFFFFF', '#AFCDEB');
+        J(c, (cc) => circ(cc, 0, -15 * s, 17 * s), snow, 3, [ 0, -32 * s, 0, 34 * s ]);
+        J(c, (cc) => circ(cc, 0, -40 * s, 12 * s), snow, 3, [ 0, -52 * s, 0, 24 * s ]);
+        // Шарф и ведёрко.
+        J(c, (cc) => rrPath(cc, -12 * s, -31 * s, 24 * s, 6 * s, 3), MTL('#FF4D5E', '#B81F3C'), 1, [ 0, -31 * s, 0, 6 * s ]);
+        J(c, (cc) => rrPath(cc, 4 * s, -31 * s, 6 * s, 14 * s, 3), MTL('#FF4D5E', '#B81F3C'), 1, [ 0, -31 * s, 0, 14 * s ]);
+        J(c, (cc) =>
+        {
+            cc.beginPath();
+            cc.moveTo(-9 * s, -50 * s);
+            cc.lineTo(9 * s, -50 * s);
+            cc.lineTo(6 * s, -63 * s);
+            cc.lineTo(-6 * s, -63 * s);
+            cc.closePath();
+        }, MTL('#2F8CFF', '#1A55C4'), 2, [ 0, -63 * s, 0, 13 * s ]);
+        c.fillStyle = INK;
+        [ [ -4, -43 ], [ 4, -43 ], [ 0, -20 ], [ 0, -12 ] ].forEach(([ x, y ]) =>
+        {
+            circ(c, x * s, y * s, 1.8 * s);
+            c.fill();
+        });
+        c.fillStyle = '#FF8A3D';
+        c.beginPath();
+        c.moveTo(0, -40 * s);
+        c.lineTo(11 * s, -38 * s);
+        c.lineTo(0, -36 * s);
+        c.closePath();
+        c.fill();
+    },
+    pine (c, s)
+    {
+        shadowEll(c, 2, 3, 26 * s, 6 * s, 0.2, '#1F4E8C');
+        J(c, (cc) => rrPath(cc, -4 * s, -12 * s, 8 * s, 12 * s, 2), MTL('#9A5A24', '#5E3410'), 2, [ 0, -12 * s, 0, 12 * s ]);
+        const tier = (y: number, w: number, h: number) => (cc: C) =>
+        {
+            cc.beginPath();
+            cc.moveTo(0, (y - h) * s);
+            cc.lineTo(w * s, y * s);
+            cc.lineTo(-w * s, y * s);
+            cc.closePath();
+        };
+        const green = MTL('#2CA86A', '#16704A');
+        J(c, tier(-10, 24, 24), green, 3, [ 0, -34 * s, 0, 24 * s ]);
+        J(c, tier(-26, 19, 22), green, 3, [ 0, -48 * s, 0, 22 * s ]);
+        J(c, tier(-40, 14, 22), green, 3, [ 0, -62 * s, 0, 22 * s ]);
+        // Снег на лапах.
+        c.fillStyle = '#FFFFFF';
+        [ [ -10, -13, 7 ], [ 9, -14, 6 ], [ -6, -29, 6 ], [ 7, -30, 5 ], [ 0, -46, 5 ] ].forEach(([ x, y, r ]) =>
+        {
+            ell(c, x * s, y * s, r * s, 2.6 * s);
+            c.fill();
+        });
+        starPath(c, 0, -63 * s, 6 * s);
+        c.fillStyle = '#FFD23A';
+        c.fill();
+    },
+    snowballs (c, s)
+    {
+        [ [ -9, 0, 9 ], [ 8, 2, 7 ], [ 0, -9, 6 ] ].forEach(([ x, y, r ]) =>
+        {
+            shadowEll(c, x * s, (y + r * 0.6) * s, r * s, 2.4 * s, 0.16, '#1F4E8C');
+            J(c, (cc) => circ(cc, x * s, (y - r * 0.4) * s, r * s), MTL('#FFFFFF', '#AFCDEB'), 2, [ 0, (y - r) * s, 0, r * 2 * s ]);
+        });
+    },
+
+    // ---------- джунгли ----------
+    palm (c, s)
+    {
+        shadowEll(c, 4, 3, 30 * s, 6 * s, 0.22);
+        c.lineCap = 'round';
+        [ [ '#7A4A22', 9 ], [ '#C07A3C', 6 ] ].forEach(([ col, lw ]) =>
+        {
+            c.strokeStyle = col as string;
+            c.lineWidth = (lw as number) * s;
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.quadraticCurveTo(-8 * s, -30 * s, 4 * s, -58 * s);
+            c.stroke();
+        });
+        const leaf = (rot: number, len: number) =>
+        {
+            c.save();
+            c.translate(4 * s, -58 * s);
+            c.rotate(rot);
+            jelly(c, (cc) =>
+            {
+                cc.beginPath();
+                cc.moveTo(0, 0);
+                cc.quadraticCurveTo(len * 0.5 * s, -12 * s, len * s, 4 * s);
+                cc.quadraticCurveTo(len * 0.5 * s, 2 * s, 0, 0);
+                cc.closePath();
+            }, '#5BCF3A', '#2C8F22', 2, { box: [ 0, -12 * s, 0, 16 * s ], inner: false });
+            c.restore();
+        };
+        leaf(-2.6, 30);
+        leaf(-0.5, 30);
+        leaf(-1.6, 24);
+        leaf(-3.4, 22);
+        leaf(0.3, 22);
+        c.fillStyle = '#8A5A34';
+        [ [ -2, -55 ], [ 6, -54 ] ].forEach(([ x, y ]) =>
+        {
+            circ(c, x * s, y * s, 3.6 * s);
+            c.fill();
+        });
+    },
+    flowerBush (c, s)
+    {
+        shadowEll(c, 2, 3, 30 * s, 6 * s, 0.2);
+        const green = MTL('#5BCF3A', '#2C8F22');
+        J(c, (cc) => circ(cc, -12 * s, -14 * s, 14 * s), green, 3, [ 0, -28 * s, 0, 28 * s ]);
+        J(c, (cc) => circ(cc, 12 * s, -14 * s, 13 * s), green, 3, [ 0, -27 * s, 0, 26 * s ]);
+        J(c, (cc) => circ(cc, 0, -24 * s, 15 * s), green, 3, [ 0, -39 * s, 0, 30 * s ]);
+        ([ [ -12, -20, '#FF6A8A' ], [ 6, -30, '#FFC93A' ], [ 14, -12, '#FF8A3D' ], [ -2, -12, '#FF6A8A' ] ] as const).forEach(([ x, y, col ]) =>
+        {
+            flowerAt(c, x * s, y * s, 5 * s, col);
+        });
+    },
+    flowers (c, s)
+    {
+        ([ [ -10, 0, '#FF6A8A' ], [ 8, 4, '#FFC93A' ], [ 1, -8, '#FF8A3D' ] ] as const).forEach(([ x, y, col ]) =>
+        {
+            c.strokeStyle = '#2C8F22';
+            c.lineWidth = 2.5;
+            c.beginPath();
+            c.moveTo(x * s, (y + 8) * s);
+            c.lineTo(x * s, y * s);
+            c.stroke();
+            flowerAt(c, x * s, y * s, 6 * s, col);
+        });
+    },
+
+    // ---------- космос ----------
+    rocket (c, s)
+    {
+        shadowEll(c, 2, 3, 26 * s, 6 * s, 0.24, '#1E1650');
+        // Стабилизаторы.
+        [ -1, 1 ].forEach((sd) => J(c, (cc) =>
+        {
+            cc.beginPath();
+            cc.moveTo(sd * 8 * s, -26 * s);
+            cc.lineTo(sd * 20 * s, -4 * s);
+            cc.lineTo(sd * 8 * s, -8 * s);
+            cc.closePath();
+        }, MTL('#FF4D5E', '#B81F3C'), 2, [ 0, -26 * s, 0, 22 * s ]));
+        J(c, (cc) =>
+        {
+            cc.beginPath();
+            cc.moveTo(0, -66 * s);
+            cc.quadraticCurveTo(14 * s, -48 * s, 11 * s, -6 * s);
+            cc.lineTo(-11 * s, -6 * s);
+            cc.quadraticCurveTo(-14 * s, -48 * s, 0, -66 * s);
+            cc.closePath();
+        }, MTL('#FFF3DA', '#B8A8D8'), 3, [ 0, -66 * s, 0, 60 * s ]);
+        J(c, (cc) => circ(cc, 0, -40 * s, 6.5 * s), MTL('#7FE9FF', '#3B2F8A'), 2, [ 0, -46 * s, 0, 13 * s ]);
+        c.fillStyle = '#FF4D5E';
+        c.beginPath();
+        c.moveTo(0, -66 * s);
+        c.quadraticCurveTo(7 * s, -58 * s, 9 * s, -52 * s);
+        c.lineTo(-9 * s, -52 * s);
+        c.quadraticCurveTo(-7 * s, -58 * s, 0, -66 * s);
+        c.fill();
+        // Пламя.
+        c.fillStyle = '#FFC93A';
+        ell(c, 0, -1 * s, 6 * s, 7 * s);
+        c.fill();
+        c.fillStyle = '#FF8A3D';
+        ell(c, 0, -3 * s, 3.4 * s, 4.4 * s);
+        c.fill();
+    },
+    planetToy (c, s)
+    {
+        shadowEll(c, 2, 3, 30 * s, 6 * s, 0.22, '#1E1650');
+        J(c, (cc) => rrPath(cc, -3 * s, -18 * s, 6 * s, 18 * s, 2), MTL('#9AA8C8', '#4A5678'), 1, [ 0, -18 * s, 0, 18 * s ]);
+        J(c, (cc) => ell(cc, 0, -1 * s, 14 * s, 5 * s), MTL('#9AA8C8', '#4A5678'), 2, [ 0, -6 * s, 0, 10 * s ]);
+        J(c, (cc) => circ(cc, 0, -36 * s, 18 * s), MTL('#B89CFF', '#6A4CC8'), 3, [ 0, -54 * s, 0, 36 * s ]);
+        c.strokeStyle = '#FFE27A';
+        c.lineWidth = 3.5 * s;
+        ell(c, 0, -36 * s, 30 * s, 8 * s, -0.25);
+        c.stroke();
+        c.fillStyle = 'rgba(255,255,255,.35)';
+        circ(c, -7 * s, -42 * s, 5 * s);
+        c.fill();
+    },
+    stars (c, s)
+    {
+        ([ [ -10, -4, 7, '#FFE27A' ], [ 9, 2, 5, '#FFFFFF' ], [ 2, -14, 4, '#7FE9FF' ] ] as const).forEach(([ x, y, r, col ]) =>
+        {
+            starPath(c, x * s, y * s, r * s);
+            c.fillStyle = col;
+            c.fill();
+        });
     }
 };
 
@@ -1016,13 +1325,14 @@ function block (c: C, x: number, y: number, sz: number, i: number, sym: number):
 function chapterPlate (c: C, ch: number, w: number): void
 {
     const h = 50;
-    const lava = worldOfChapter(ch) === 'lava';
-    const face = lava ? '#5A2140' : '#0F4A50';
-    const dark = lava ? '#2E0D1F' : '#08292D';
+    const world = worldOfChapter(ch);
+    const look = MAP_LOOK[world];
+    const face = look.plate;
+    const dark = look.plateDark;
     jelly(c, (cc) => rrPath(cc, -w / 2, -h / 2, w, h, 16), face, dark, 6, { box: [ 0, -h / 2, 0, h ], light: mix(face, '#FFFFFF', 0.18) });
     gloss(c, -w * 0.12, -h * 0.28, w * 0.34, 4, 0.18);
-    label(c, STRINGS.map.chapter(ch), 0, -7, 13, lava ? '#FFC24A' : '#7FE6FF');
-    label(c, STRINGS.world[lava ? 'lava' : 'water'], 0, 11, 18, CREAM);
+    label(c, STRINGS.map.chapter(ch), 0, -7, 13, look.accent);
+    label(c, STRINGS.world[world], 0, 11, 18, CREAM);
 }
 
 /** Х таблички над швом под главой ch + 1. */
@@ -1077,13 +1387,11 @@ function drawStart (c: C): void
     });
 }
 
-const FOG = { water: [ 255, 226, 196 ], lava: [ 46, 13, 31 ] } as const;
-
 function drawTopFog (c: C, layout: MapLayout): void
 {
     const yT = levelY(layout.lastLevel) - 70 * K;
     const world = worldOfChapter(layout.maxChapter);
-    const [ r, g, b ] = FOG[world];
+    const [ r, g, b ] = MAP_LOOK[world].fog;
     const grad = c.createLinearGradient(0, yT - 240 * K, 0, yT + 30 * K);
     grad.addColorStop(0, `rgba(${r},${g},${b},.96)`);
     grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
@@ -1178,7 +1486,7 @@ export function drawDoneNode (c: C, world: MapWorld, stars: number): void
     const r = 26;
     at(c, t.cx, t.cy, () =>
     {
-        shadowEll(c, 0, 13, 30, 8, world === 'lava' ? 0.45 : 0.22, world === 'lava' ? '#14030C' : '#3C141E');
+        shadowEll(c, 0, 13, 30, 8, MAP_LOOK[world].dark ? 0.45 : 0.22, MAP_LOOK[world].dark ? '#14030C' : '#3C141E');
         jelly(c, (cc) => circ(cc, 0, 0, r), '#FFF3DA', '#D9B98A', 6, { box: [ 0, -r, 0, r * 2 ] });
         gloss(c, -3, -r * 0.55, r * 0.5, r * 0.16, 0.7);
         starArc(c, 0, -r - 9, stars, 8.5);
@@ -1195,7 +1503,7 @@ export function drawLockedNode (c: C, world: MapWorld): void
     const r = 26;
     at(c, t.cx, t.cy, () =>
     {
-        shadowEll(c, 0, 13, 30, 8, world === 'lava' ? 0.45 : 0.22, world === 'lava' ? '#14030C' : '#3C141E');
+        shadowEll(c, 0, 13, 30, 8, MAP_LOOK[world].dark ? 0.45 : 0.22, MAP_LOOK[world].dark ? '#14030C' : '#3C141E');
         jelly(c, (cc) => circ(cc, 0, 0, r), N.lock[0], N.lock[1], 6, { box: [ 0, -r, 0, r * 2 ] });
         gloss(c, -3, -r * 0.55, r * 0.45, r * 0.14, 0.3);
         c.save();
@@ -1204,9 +1512,9 @@ export function drawLockedNode (c: C, world: MapWorld): void
         c.fillStyle = N.lock[1];
         c.fill();
         circ(c, 0, 0, 11);
-        c.fillStyle = world === 'lava' ? '#3A1530' : '#FFF3DA';
+        c.fillStyle = MAP_LOOK[world].dark ? '#3A1530' : '#FFF3DA';
         c.fill();
-        lockIcon(c, 0, -1, 11, world === 'lava' ? '#C99AB2' : '#9A8E7C', world === 'lava' ? '#7A4A63' : '#6E6352');
+        lockIcon(c, 0, -1, 11, MAP_LOOK[world].dark ? '#C99AB2' : '#9A8E7C', MAP_LOOK[world].dark ? '#7A4A63' : '#6E6352');
         c.restore();
     });
 }
@@ -1264,9 +1572,9 @@ export function drawFadeStrip (c: C, w: number, h: number): void
 }
 
 /** Подписи плашки главы: «Глава N» и мир. */
-export function chapterLabel (ch: number): { title: string; world: string; lava: boolean }
+export function chapterLabel (ch: number): { title: string; world: string; worldId: MapWorld }
 {
-    const lava = chapterInfo(ch).threatType === 'lava';
+    const worldId = chapterInfo(ch).threatType;
 
-    return { title: STRINGS.map.chapter(ch), world: STRINGS.world[lava ? 'lava' : 'water'], lava };
+    return { title: STRINGS.map.chapter(ch), world: STRINGS.world[worldId], worldId };
 }

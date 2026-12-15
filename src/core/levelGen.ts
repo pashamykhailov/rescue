@@ -1,10 +1,18 @@
-import { CHAPTER_SIZE, chapterInfo, chapterOf } from './chapters';
+import type { WorldId } from './chapters';
+import { CHAPTER_SIZE, chapterInfo, chapterOf, WORLD_CYCLE } from './chapters';
 import type { ColorName, HeroOutfit, LevelData } from './level';
 import { COLOR_NAMES } from './level';
 import { createSeededRng } from './rng';
 
-const WATER_OUTFITS: readonly HeroOutfit[] = [ 'diver', 'pirate', 'astronaut', 'agent', 'superhero' ];
-const LAVA_OUTFITS: readonly HeroOutfit[] = [ 'firefighter', 'wizard', 'detective', 'rockstar', 'ninja' ];
+/** Образы Лапкинса по мирам (по 5 — по одному на уровень главы). */
+export const WORLD_OUTFITS: Readonly<Record<WorldId, readonly HeroOutfit[]>> = {
+    water: [ 'diver', 'pirate', 'astronaut', 'agent', 'superhero' ],
+    lava: [ 'firefighter', 'wizard', 'detective', 'rockstar', 'ninja' ],
+    sand: [ 'explorer', 'cowboy', 'racer', 'sandboarder', 'tourist' ],
+    snow: [ 'skier', 'polar', 'hockey', 'snowman', 'fisher' ],
+    vines: [ 'ranger', 'botanist', 'pilot', 'scout', 'bugcatcher' ],
+    air: [ 'cadet', 'alien', 'robot', 'captain', 'mechanic' ]
+};
 
 /** Целевой цвет последнего ручного уровня (level-10.json) — первый сгенерированный уровень не повторяет его. */
 const HANDMADE_LAST_TARGET = COLOR_NAMES.indexOf('purple');
@@ -32,7 +40,7 @@ export const LEVEL_GEN = {
 
 /**
  * Уровень для любого номера после ручных (JSON). Детерминированно: один номер — всегда один и тот же уровень.
- * Мир — по главе (нечётная — вода, чётная — лава), образ Лапкинса — из образов этого мира,
+ * Мир — по главе (WORLD_CYCLE по кругу), образ Лапкинса — из образов этого мира,
  * сложность — «пила»: растёт внутри главы, в начале следующей отпускает; общий рост медленный и с потолком.
  */
 export function generateLevel (id: number): LevelData
@@ -40,10 +48,9 @@ export function generateLevel (id: number): LevelData
     const n = Math.max(1, Math.floor(id));
     const chapter = chapterOf(n);
     const slot = n - chapter.firstLevel; // 0..4 внутри главы
-    const water = chapter.threatType === 'water';
-    const outfits = water ? WATER_OUTFITS : LAVA_OUTFITS;
+    const outfits = WORLD_OUTFITS[chapter.threatType];
     // Образы по кругу, но каждая новая глава мира начинается с другого образа.
-    const outfitShift = Math.floor((chapter.index - 1) / 2);
+    const outfitShift = Math.floor((chapter.index - 1) / WORLD_CYCLE.length);
 
     const tier = difficultyTier(chapter.index);
     const ramp = LEVEL_GEN.rampBySlot[slot];

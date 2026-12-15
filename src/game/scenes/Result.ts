@@ -4,6 +4,7 @@ import { FEEL, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../
 import { STRINGS } from '../../config/strings';
 import { redrawCanvasTexture } from '../assets/loadTextures';
 import { drawPawStampTexture, PAW_STAMP_TEX } from '../assets/pawArt';
+import { HERO_LINES } from '../assets/heroArt';
 import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
 import { audio, haptics, progress } from '../services';
@@ -87,7 +88,7 @@ export class Result extends Phaser.Scene
         const hero = new HeroView(this, level.hero, cx, R.floorY + dy - 4, D.hero, R.heroScale);
         this.hero = hero;
         // Подписи под коробкой — на фоне мира: на мятном тёмные, на винном кремовые.
-        const noteColor = theme.id === 'lava' ? CREAM_CSS : STYLE_COLORS.inkCss;
+        const noteColor = theme.dark ? CREAM_CSS : STYLE_COLORS.inkCss;
 
         if (won)
         {
@@ -112,9 +113,17 @@ export class Result extends Phaser.Scene
             {
                 this.sooty(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
             }
-            else
+            else if (theme.id === 'water')
             {
                 this.soaked(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
+            }
+            else if (theme.id === 'air')
+            {
+                this.breathless(hero);
+            }
+            else
+            {
+                this.buried(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
             }
 
             makeJellyPill(this, cx, R.infoY + dy, STRINGS.lostComic[theme.id], { kind: 'cream', faceHeight: 62, fontSize: 30 }).setDepth(D.fx);
@@ -352,6 +361,74 @@ export class Result extends Phaser.Scene
             frequency: 120,
             scale: { start: 0.45, end: 0.1 },
             blendMode: Phaser.BlendModes.ADD
+        }).setDepth(D.fx);
+    }
+
+    /** Песок, снег, лианы: мишка по колено в куче своего мира, сверху ещё сыплется (листья кружатся). */
+    private buried (hero: HeroView, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
+    {
+        const top = floorY - 40;
+        const pile = this.add.graphics().setDepth(D.liquid);
+        const pts: Phaser.Math.Vector2[] = [];
+        const snow = theme.id === 'snow';
+
+        for (let x = left - 4; x <= right + 4; x += 12)
+        {
+            // Снег — буграми, песок и чаща — пологими волнами.
+            const bump = snow ? -Math.abs(Math.sin(x / 26)) * 12 : Math.sin(x / 34) * 6 + Math.sin(x / 13) * 2;
+            pts.push(new Phaser.Math.Vector2(x, top + bump));
+        }
+
+        pts.push(new Phaser.Math.Vector2(right + 4, bottom + 4), new Phaser.Math.Vector2(left - 4, bottom + 4));
+        const body = snow ? 0xffffff : theme.hud.gauge;
+        const light = snow ? 0xd6ecff : theme.hud.gaugeLight;
+        pile.fillStyle(body, 1);
+        pile.fillPoints(pts, true);
+        pile.lineStyle(5, light, 1);
+        pile.strokePoints(pts.slice(0, -2), false);
+
+        const cx = hero.artX(0);
+        const texture = theme.id === 'vines' ? TEX.threatLeaf : TEX.particleDot;
+        this.add.particles(0, 0, texture, {
+            x: { min: cx - 120, max: cx + 120 },
+            y: hero.artY(-260),
+            speedY: { min: 60, max: 140 },
+            speedX: { min: -20, max: 20 },
+            rotate: theme.id === 'vines' ? { min: 0, max: 360 } : 0,
+            lifespan: 1400,
+            frequency: theme.id === 'vines' ? 260 : 60,
+            scale: theme.id === 'vines' ? { min: 0.5, max: 0.8 } : { min: 0.25, max: 0.5 },
+            alpha: { start: 1, end: 0.3 },
+            tint: snow ? 0xffffff : theme.id === 'vines' ? 0xffffff : theme.hud.gauge
+        }).setDepth(D.fx);
+    }
+
+    /** Космос: вокруг головы мишки — крошечный пузырь воздуха, вокруг мерцают звёздочки. */
+    private breathless (hero: HeroView): void
+    {
+        const cx = hero.artX(0);
+        const cy = hero.artY(HERO_LINES.headY) + 6;
+        const r = (hero.artX(72) - cx) * 1.35;
+        const rim = this.add.graphics().setDepth(D.fx);
+        rim.lineStyle(14, 0x7fe9ff, 0.25);
+        rim.strokeCircle(cx, cy, r);
+        rim.lineStyle(4, 0xbfefff, 1);
+        rim.strokeCircle(cx, cy, r);
+        rim.lineStyle(7, 0xffffff, 0.85);
+        rim.beginPath();
+        rim.arc(cx, cy, r - 12, Math.PI * 1.08, Math.PI * 1.36);
+        rim.strokePath();
+        // Пузырь чуть «дышит».
+        this.tweens.add({ targets: rim, scale: 1.03, x: -cx * 0.03, y: -cy * 0.03, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+
+        this.add.particles(0, 0, TEX.particleStar, {
+            x: { min: cx - 180, max: cx + 180 },
+            y: { min: cy - 120, max: cy + 160 },
+            lifespan: 1200,
+            frequency: 160,
+            scale: { start: 0, end: 0.6, ease: 'Sine.easeOut' },
+            alpha: { start: 1, end: 0 },
+            tint: [ 0xffe27a, 0xffffff, 0x7fe9ff ]
         }).setDepth(D.fx);
     }
 

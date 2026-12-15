@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import type { RoomTheme } from '../../config/gameConfig';
 import { DEPTH, LAYOUT, ROOM } from '../../config/gameConfig';
 import { ROOM_FRAME } from '../assets/placeholders';
-import { roomAlarmFrameTextureKey, roomFrameTextureKey, TEX } from '../assets/textureKeys';
+import { roomAlarmFrameTextureKey, roomDecorTextureKey, roomFrameTextureKey, TEX } from '../assets/textureKeys';
+import { ROOM_WINDOW } from '../assets/worldArt';
 import { safeInsets } from './safeArea';
 
 /** Геометрия комнаты-коробки в координатах сцены. */
@@ -123,6 +124,9 @@ export function buildRoom (scene: Phaser.Scene, vis: Phaser.Geom.Rectangle, them
         .setAlpha(theme.topShade.alpha)
         .setDepth(DEPTH.rescue);
 
+    // ---------- рисунок стены мира (окно, иллюминатор, листья) ----------
+    addWallDecor(scene, theme, innerLeft, innerRight, innerTop, floorY, grow);
+
     // ---------- гирлянда ----------
     // Над светом лавы на стене (он — слой угрозы depthWall) и над цифрой.
     const garland = scene.add.graphics().setDepth(DEPTH.rescue + 0.7);
@@ -140,15 +144,17 @@ export function buildRoom (scene: Phaser.Scene, vis: Phaser.Geom.Rectangle, them
     const at = new Phaser.Math.Vector2();
     const colors = theme.garlandColors;
 
-    if (theme.garland === 'flags')
+    if (theme.garland !== 'lights')
     {
+        // Флажки (днём), листочки (джунгли) или звёздочки (космос) — одна логика, разная картинка.
+        const tex = theme.garland === 'leaves' ? TEX.roomLeaf : theme.garland === 'stars' ? TEX.roomStar : TEX.roomFlag;
         const flags = Math.max(6, Math.round((innerRight - innerLeft) / 58));
 
         // Флажки — отдельные картинки, каждый качается на шнурке (по твину на флажок, без кода в кадре).
         for (let i = 0; i < flags; i++)
         {
             curve.getPoint((i + 0.5) / flags, at);
-            const flag = scene.add.image(at.x, at.y - 2, TEX.roomFlag)
+            const flag = scene.add.image(at.x, at.y - 2, tex)
                 .setOrigin(0.5, 0.05)
                 .setTint(colors[i % colors.length])
                 .setAngle(i % 2 ? 4 : -4)
@@ -248,4 +254,87 @@ export function buildRoom (scene: Phaser.Scene, vis: Phaser.Geom.Rectangle, them
         alarmFrame,
         vignette
     };
+}
+
+/**
+ * Рисунок на стене (новые миры, направление «Яркий день»): окно с видом слева над огромной цифрой
+ * (цифра может немного заходить на него), снежинки, листья монстеры, панели обшивки.
+ * Вода и лава — без рисунка (как были).
+ */
+function addWallDecor (scene: Phaser.Scene, theme: RoomTheme, innerLeft: number, innerRight: number, innerTop: number, floorY: number, grow: number): void
+{
+    const depth = DEPTH.rescue + 0.05;
+    const id = theme.id;
+    // Верх огромной цифры (как в RescueView: база и кегль растут с высотой комнаты).
+    const numeralTop = floorY - ROOM.numeralLift - (grow - 1) * 200 - ROOM.numeralFont * grow * 0.72;
+    // Над окном — плашка «Собирай» и гирлянда.
+    const topLimit = innerTop + 96;
+
+    if (id === 'sand' || id === 'snow' || id === 'air')
+    {
+        const avail = numeralTop + 40 - topLimit;
+        const s = Phaser.Math.Clamp(avail / ROOM_WINDOW.height, 0.55, 0.9);
+        scene.add.image(innerLeft + 26 + (ROOM_WINDOW.width * s) / 2, numeralTop + 40, roomDecorTextureKey(id))
+            .setOrigin(0.5, 1)
+            .setScale(s)
+            .setDepth(depth);
+    }
+
+    const g = scene.add.graphics().setDepth(depth);
+
+    if (id === 'snow')
+    {
+        // Белые снежинки на обоях.
+        g.lineStyle(3.5, 0xffffff, 0.8);
+
+        for (let i = 0; i < 7; i++)
+        {
+            const x = innerLeft + 290 + (i % 4) * 96;
+            const y = topLimit + Math.floor(i / 4) * 130 + (i % 2) * 36;
+            const r = 13;
+
+            for (let k = 0; k < 6; k++)
+            {
+                const a = (k / 6) * Math.PI * 2;
+                g.lineBetween(x, y, x + Math.cos(a) * r, y + Math.sin(a) * r);
+                g.lineBetween(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, x + Math.cos(a + 0.5) * r * 0.8, y + Math.sin(a + 0.5) * r * 0.8);
+            }
+        }
+    }
+    else if (id === 'air')
+    {
+        // Панели обшивки каюты: швы и заклёпки.
+        g.lineStyle(3, 0x5a4cb8, 0.16);
+        g.fillStyle(0x5a4cb8, 0.18);
+
+        for (let y = innerTop + 130; y < floorY; y += 120)
+        {
+            g.lineBetween(innerLeft, y, innerRight, y);
+
+            for (let x = innerLeft + 22; x < innerRight; x += 64)
+            {
+                g.fillCircle(x, y + 11, 3);
+            }
+        }
+
+        for (let x = innerLeft + 150; x < innerRight; x += 205)
+        {
+            g.lineBetween(x, innerTop, x, floorY);
+        }
+    }
+    else if (id === 'vines')
+    {
+        // Большие полупрозрачные листья монстеры на обоях.
+        const W = innerRight - innerLeft;
+        const H = floorY - innerTop;
+        for (const [ fx, fy, sc, rot ] of [ [ 0.2, 0.36, 1.15, -0.4 ], [ 0.86, 0.58, 1, 0.6 ], [ 0.7, 0.24, 0.75, 2.2 ] ] as const)
+        {
+            scene.add.image(innerLeft + W * fx, innerTop + H * fy, TEX.roomMonstera)
+                .setScale(sc)
+                .setRotation(rot)
+                .setTint(0x5bb450)
+                .setAlpha(0.32)
+                .setDepth(depth);
+        }
+    }
 }

@@ -1,8 +1,9 @@
+import type { WorldId } from '../../core/chapters';
 import type { AudioEngine } from './AudioEngine';
 import { eighthSec, MAJOR_PENTATONIC, midiToHz, MINOR_PENTATONIC, musicIntensity, musicTempo, nextMelodyDegree, scaleDegreeToSemitones } from './tuning';
 
 /** Мир для музыки: вода — светлый мажор, лава — тёплый минор. */
-export type MusicWorld = 'water' | 'lava';
+export type MusicWorld = WorldId;
 
 interface WorldFlavor
 {
@@ -35,6 +36,38 @@ const FLAVORS: Record<MusicWorld, WorldFlavor> = {
         scale: MINOR_PENTATONIC,
         pluck: 'sawtooth',
         padCutoff: 900
+    },
+    // Пустыня: Dm — C — Bb — C, тёплый щипок, минорная пентатоника.
+    sand: {
+        chords: [ { root: 62, notes: MINOR }, { root: 60, notes: MAJOR }, { root: 58, notes: MAJOR }, { root: 60, notes: MAJOR } ],
+        melodyRoot: 74,
+        scale: MINOR_PENTATONIC,
+        pluck: 'triangle',
+        padCutoff: 1200
+    },
+    // Мороз: F — C — Dm — Bb, высоко и звонко (как колокольчики).
+    snow: {
+        chords: [ { root: 65, notes: MAJOR }, { root: 60, notes: MAJOR }, { root: 62, notes: MINOR }, { root: 58, notes: MAJOR } ],
+        melodyRoot: 77,
+        scale: MAJOR_PENTATONIC,
+        pluck: 'sine',
+        padCutoff: 1800
+    },
+    // Джунгли: G — Em — C — D, мягко и бодро.
+    vines: {
+        chords: [ { root: 55, notes: MAJOR }, { root: 52, notes: MINOR }, { root: 48, notes: MAJOR }, { root: 50, notes: MAJOR } ],
+        melodyRoot: 67,
+        scale: MAJOR_PENTATONIC,
+        pluck: 'triangle',
+        padCutoff: 1100
+    },
+    // Космос: Em — C — G — D, светлый пэд, чистый синус.
+    air: {
+        chords: [ { root: 64, notes: MINOR }, { root: 60, notes: MAJOR }, { root: 55, notes: MAJOR }, { root: 62, notes: MAJOR } ],
+        melodyRoot: 76,
+        scale: MINOR_PENTATONIC,
+        pluck: 'sine',
+        padCutoff: 2200
     }
 };
 

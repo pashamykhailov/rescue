@@ -868,6 +868,51 @@ export function drawRoomFlag (ctx: Ctx): void
     ctx.fill();
 }
 
+/** Листочек гирлянды джунглей: белый, сверху черенок (красится tint-ом). */
+export function drawRoomLeaf (ctx: Ctx): void
+{
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(20, 2);
+    ctx.bezierCurveTo(38, 14, 34, 36, 20, 46);
+    ctx.bezierCurveTo(6, 36, 2, 14, 20, 2);
+    ctx.fill();
+    // Жилка и тень по одной половинке — лист не плоский.
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.beginPath();
+    ctx.moveTo(20, 4);
+    ctx.bezierCurveTo(36, 16, 33, 36, 20, 46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(20, 6);
+    ctx.lineTo(20, 42);
+    ctx.stroke();
+}
+
+/** Звёздочка гирлянды космоса: белая пятиконечная, со скруглёнными углами. */
+export function drawRoomStar (ctx: Ctx): void
+{
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++)
+    {
+        const r = i % 2 === 0 ? 18 : 8;
+        const a = -Math.PI / 2 + i * Math.PI / 5;
+        const x = 22 + Math.cos(a) * r;
+        const y = 23 + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+}
+
 // ---------- значки настроек (звук, музыка, вибрация) ----------
 
 /** Размер значков настроек (квадрат). Рисуются «чернилами» — лягут на мятное или кремовое желе. */

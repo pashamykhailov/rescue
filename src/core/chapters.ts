@@ -1,16 +1,37 @@
 import type { ThreatType } from './level';
 
 /**
- * Главы бесконечной карты: уровни идут главами по CHAPTER_SIZE, миры чередуются
- * (глава 1 — вода, 2 — лава, 3 — вода, …). Уровни 1–10 из JSON попадают ровно в главы 1 и 2.
+ * Главы бесконечной карты: уровни идут главами по CHAPTER_SIZE, миры сменяют друг друга по кругу WORLD_CYCLE
+ * (глава 1 — вода, 2 — лава, 3 — пустыня, 4 — мороз, 5 — джунгли, 6 — космос, 7 — снова вода, …).
+ * Уровни 1–10 из JSON попадают ровно в главы 1 и 2.
  */
 export const CHAPTER_SIZE = 5;
+
+/** Миры по порядку глав. Мир = тип угрозы его уровней. */
+export const WORLD_CYCLE = [ 'water', 'lava', 'sand', 'snow', 'vines', 'air' ] as const satisfies readonly ThreatType[];
+export type WorldId = typeof WORLD_CYCLE[number];
+
+/** Мир для любого типа угрозы: старые типы-заготовки показываются в похожем мире. */
+export function worldOfThreat (t: ThreatType): WorldId
+{
+    switch (t)
+    {
+        case 'fire':
+            return 'lava';
+        case 'freeze':
+            return 'snow';
+        case 'crush':
+            return 'water';
+        default:
+            return t;
+    }
+}
 
 export interface ChapterInfo
 {
     /** Номер главы, с 1. */
     readonly index: number;
-    readonly threatType: ThreatType;
+    readonly threatType: WorldId;
     /** Первый и последний уровень главы (включительно). */
     readonly firstLevel: number;
     readonly lastLevel: number;
@@ -28,7 +49,7 @@ export function chapterInfo (index: number): ChapterInfo
 
     return {
         index: i,
-        threatType: i % 2 === 1 ? 'water' : 'lava',
+        threatType: WORLD_CYCLE[(i - 1) % WORLD_CYCLE.length],
         firstLevel,
         lastLevel: firstLevel + CHAPTER_SIZE - 1
     };

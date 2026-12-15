@@ -4,10 +4,11 @@ import type { HeroOutfit } from '../../core/level';
 import { DEFAULT_HERO_OUTFIT, MAX_COLORS } from '../../core/level';
 import { drawHero, drawHeroBlink, HERO_BLINK } from './heroArt';
 import * as P from './placeholders';
+import * as W from './worldArt';
 import { BRAND_WORD_TEX, drawBrandWord, drawLoadingBg, drawPawStampTexture, drawSuperButton, PAW_STAMP_TEX, SUPER_BUTTON_TEX } from './pawArt';
 import { STRINGS } from '../../config/strings';
 import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
-import { heroTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
+import { heroTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, roomDecorTextureKey, roomFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
 
 /**
  * Источник текстуры:
@@ -71,6 +72,7 @@ function hudEntries (): TextureEntry[]
         out.push(canvas(keys.pill, pw, ph, (g) => P.drawHudPill(g, hud.pill, hud.pillDark)));
         out.push(canvas(keys.alarm, pw, ph, (g) => P.drawHudPill(g, hud.alarm, hud.alarmDark)));
         out.push(canvas(keys.flask, P.HUD_FLASK.width, P.HUD_FLASK.height, (g) => P.drawHudFlask(g, hud.track, hud.flaskDark)));
+        out.push(canvas(roomFrameTextureKey(theme.id), P.ROOM_FRAME.width, P.ROOM_FRAME.height, (g) => P.drawRoomFrame(g, theme)));
         // Тревожная рамка: та же форма в цветах паники.
         out.push(canvas(roomAlarmFrameTextureKey(theme.id), P.ROOM_FRAME.width, P.ROOM_FRAME.height,
             (g) => P.drawRoomFrame(g, { ...theme, frame: hud.alarm, frameDark: hud.alarmDark, frameLight: hud.alarmFill })));
@@ -179,6 +181,8 @@ export const TEXTURE_MANIFEST: readonly TextureEntry[] = [
     canvas(TEX.fxVignette, 128, 128, P.drawVignette),
     canvas(TEX.fxSweat, 24, 32, P.drawSweatDrop),
     canvas(TEX.roomFlag, 40, 40, P.drawRoomFlag),
+    canvas(TEX.roomLeaf, 40, 48, P.drawRoomLeaf),
+    canvas(TEX.roomStar, 44, 44, P.drawRoomStar),
 
     gen(TEX.particleDot, 16, 16, P.drawParticleDot),
     gen(TEX.particleBubble, 24, 24, P.drawParticleBubble),
@@ -187,14 +191,19 @@ export const TEXTURE_MANIFEST: readonly TextureEntry[] = [
     gen(TEX.fxBeam, 64, 64, P.drawBeam),
 
     ...heroTextureEntries(DEFAULT_HERO_OUTFIT),
-    canvas(TEX.roomFrame, P.ROOM_FRAME.width, P.ROOM_FRAME.height, (g) => P.drawRoomFrame(g, ROOM_THEMES.water)),
-    canvas(TEX.roomFrameLava, P.ROOM_FRAME.width, P.ROOM_FRAME.height, (g) => P.drawRoomFrame(g, ROOM_THEMES.lava)),
     canvas(TEX.wallTopShade, 4, 64, P.drawWallTopShade),
     canvas(TEX.wallWash, 4, 64, P.drawWallWash),
     canvas(TEX.waterBubble, 24, 24, P.drawWaterBubble),
     canvas(TEX.waterDepth, 4, 64, P.drawWaterDepth),
     canvas(TEX.glowDot, 32, 32, P.drawGlowDot),
     canvas(TEX.lavaDepth, 4, 128, P.drawLavaDepth),
+    canvas(TEX.threatLeaf, W.THREAT_LEAF.width, W.THREAT_LEAF.height, W.drawThreatLeaf),
+    canvas(TEX.threatShade, 4, 64, W.drawThreatShade),
+    canvas(roomDecorTextureKey('sand'), W.ROOM_WINDOW.width, W.ROOM_WINDOW.height, W.drawSandWindow),
+    canvas(roomDecorTextureKey('snow'), W.ROOM_WINDOW.width, W.ROOM_WINDOW.height, W.drawSnowWindow),
+    canvas(roomDecorTextureKey('air'), W.ROOM_WINDOW.width, W.ROOM_WINDOW.height, W.drawAirPorthole),
+    canvas(TEX.roomMonstera, W.ROOM_MONSTERA.width, W.ROOM_MONSTERA.height, W.drawMonstera),
+    ...W.THREAT_FLOWER_COLORS.map((col, i) => canvas(`${TEX.threatFlower}-${i}`, W.THREAT_FLOWER, W.THREAT_FLOWER, (g) => W.drawThreatFlower(g, col))),
 
     ...hudEntries(),
 

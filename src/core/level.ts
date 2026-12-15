@@ -1,7 +1,7 @@
 import type { ColorIndex } from './types';
 
 /** Все типы угроз. Реализация отрисовки каждого — в src/game/view/threats/. */
-export const THREAT_TYPES = [ 'water', 'lava', 'fire', 'freeze', 'crush' ] as const;
+export const THREAT_TYPES = [ 'water', 'lava', 'sand', 'snow', 'vines', 'air', 'fire', 'freeze', 'crush' ] as const;
 export type ThreatType = typeof THREAT_TYPES[number];
 
 /** Имена цветов фишек; индекс в массиве — ColorIndex. */
@@ -16,7 +16,15 @@ export const MAX_COLORS = COLOR_NAMES.length;
  */
 export const HERO_OUTFITS = [
     'diver', 'pirate', 'astronaut', 'agent', 'superhero',
-    'firefighter', 'wizard', 'detective', 'rockstar', 'ninja'
+    'firefighter', 'wizard', 'detective', 'rockstar', 'ninja',
+    // пустыня
+    'explorer', 'cowboy', 'racer', 'sandboarder', 'tourist',
+    // мороз
+    'skier', 'polar', 'hockey', 'snowman', 'fisher',
+    // джунгли
+    'ranger', 'botanist', 'pilot', 'scout', 'bugcatcher',
+    // космос
+    'cadet', 'alien', 'robot', 'captain', 'mechanic'
 ] as const;
 export type HeroOutfit = typeof HERO_OUTFITS[number];
 

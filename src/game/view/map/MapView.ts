@@ -10,7 +10,7 @@ import { addHiResCanvas, renderZoom } from '../renderScale';
 import type { DecorItem, MapWorld, ScrollState } from './layout';
 import { decorOf, levelY, MAP_K, MAP_WIDTH, MapLayout, pathX, rubberBand, SCROLL, stepScroll, uOfY, worldOfChapter } from './layout';
 import { chapterOf } from '../../../core/chapters';
-import { drawChapterChunk, MAP_NODE_TEX, NODE_COLORS } from './mapArt';
+import { drawChapterChunk, MAP_LOOK, MAP_NODE_TEX, NODE_COLORS } from './mapArt';
 
 const K = MAP_K;
 
@@ -114,7 +114,7 @@ export class MapView
         const world = this.worldOfLevel(cur);
         const cx = pathX(cur);
         const cy = levelY(cur);
-        const lava = world === 'lava';
+        const lava = MAP_LOOK[world].dark;
 
         // Текущий узел: мягкое свечение и два расходящихся кольца под ним.
         this.curGlow = scene.add.image(cx, cy, TEX.uiSpotlight).setTint(lava ? 0xffb238 : 0xffffff);
@@ -573,7 +573,7 @@ export class MapView
     {
         const t = this.time;
         const cur = this.opts.current;
-        const lava = this.worldOfLevel(cur) === 'lava';
+        const lava = MAP_LOOK[this.worldOfLevel(cur)].dark;
 
         // Текущий узел пульсирует, от него расходятся кольца, под ним дышит свечение.
         const p = (Math.sin(t * 3.2) + 1) / 2;
@@ -694,7 +694,7 @@ export class MapView
 
         for (let c = L.chapterAtY(y0); c <= L.chapterAtY(y1); c++)
         {
-            const lava = worldOfChapter(c) === 'lava';
+            const lava = MAP_LOOK[worldOfChapter(c)].dark;
 
             this.decorOfChapter(c).forEach((d, i) =>
             {

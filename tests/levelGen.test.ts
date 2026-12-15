@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { chapterOf } from '../src/core/chapters';
 import { COLOR_NAMES, parseLevel } from '../src/core/level';
-import { difficultyTier, FIRST_GENERATED_LEVEL, generateLevel } from '../src/core/levelGen';
+import { HERO_OUTFITS } from '../src/core/level';
+import { difficultyTier, FIRST_GENERATED_LEVEL, generateLevel, WORLD_OUTFITS } from '../src/core/levelGen';
 
-const WATER = [ 'diver', 'pirate', 'astronaut', 'agent', 'superhero' ];
-const LAVA = [ 'firefighter', 'wizard', 'detective', 'rockstar', 'ninja' ];
 const ids = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 describe('генератор уровней', () =>
@@ -41,16 +40,28 @@ describe('генератор уровней', () =>
         {
             const level = generateLevel(id);
             expect(level.threatType).toBe(chapterOf(id).threatType);
-            expect(level.threatType === 'water' ? WATER : LAVA).toContain(level.hero);
+            expect(WORLD_OUTFITS[chapterOf(id).threatType]).toContain(level.hero);
         }
 
-        expect(generateLevel(11).threatType).toBe('water');
-        expect(generateLevel(16).threatType).toBe('lava');
+        expect(generateLevel(11).threatType).toBe('sand');
+        expect(generateLevel(16).threatType).toBe('snow');
+        expect(generateLevel(21).threatType).toBe('vines');
+        expect(generateLevel(26).threatType).toBe('air');
+        expect(generateLevel(31).threatType).toBe('water');
+        expect(generateLevel(36).threatType).toBe('lava');
+    });
+
+    it('у каждого мира 5 своих образов, все образы распределены и не повторяются', () =>
+    {
+        const all = Object.values(WORLD_OUTFITS).flat();
+        expect(Object.values(WORLD_OUTFITS).every((list) => list.length === 5)).toBe(true);
+        expect(new Set(all).size).toBe(all.length);
+        expect([ ...all ].sort()).toEqual([ ...HERO_OUTFITS ].sort());
     });
 
     it('в главе все пять образов мира', () =>
     {
-        for (const first of [ 11, 16, 41, 96 ])
+        for (const first of [ 11, 16, 21, 26, 31, 41, 96 ])
         {
             const heroes = new Set(ids(first, first + 4).map((id) => generateLevel(id).hero));
             expect(heroes.size).toBe(5);

@@ -133,7 +133,7 @@ export class Level extends Phaser.Scene
         };
 
         // Музыка мира: темп и плотность растут вместе с угрозой.
-        audio.music.play(roomThemeFor(this.level.threatType).id, this.level.startThreat);
+        audio.music.play(roomThemeFor(this.level.threatType).music, this.level.startThreat);
 
         // Мобильные прерывания (звонок, сворачивание, шторка уведомлений): ставим уровень на паузу,
         // чтобы игрок вернулся к меню паузы, а не к уже идущей угрозе.

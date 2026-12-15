@@ -1,5 +1,6 @@
 import type { ThreatType } from '../../../core/level';
-import { CHAPTER_SIZE, chapterIndexOf, chapterInfo } from '../../../core/chapters';
+import type { WorldId } from '../../../core/chapters';
+import { CHAPTER_SIZE, chapterIndexOf, chapterInfo, worldOfThreat as coreWorldOfThreat } from '../../../core/chapters';
 
 /**
  * Раскладка бесконечной карты уровней (макет design-demos/map-a.html «Игровой коврик»).
@@ -29,17 +30,17 @@ export const MAP = {
     chaptersAhead: 2
 } as const;
 
-/** Мир главы: нечётная — вода, чётная — лава (src/core/chapters.ts). */
-export type MapWorld = 'water' | 'lava';
+/** Мир главы: по кругу вода → лава → пустыня → мороз → джунгли → космос (src/core/chapters.ts). */
+export type MapWorld = WorldId;
 
 export function worldOfChapter (chapter: number): MapWorld
 {
-    return chapterInfo(chapter).threatType === 'lava' ? 'lava' : 'water';
+    return chapterInfo(chapter).threatType;
 }
 
 export function worldOfThreat (t: ThreatType): MapWorld
 {
-    return t === 'lava' ? 'lava' : 'water';
+    return coreWorldOfThreat(t);
 }
 
 /** Х дорожки в «номере уровня» u (дробный u — точка между узлами). */
@@ -217,7 +218,9 @@ export function seededRandom (seed: number): () => number
 
 export type DecorKind =
     | 'duckPool' | 'buoy' | 'lighthouse' | 'bucket' | 'boat' | 'starfish' | 'weedPool' | 'shells'
-    | 'volcano' | 'rocks' | 'lantern' | 'mushrooms' | 'truck' | 'lavaPool' | 'coals';
+    | 'volcano' | 'rocks' | 'lantern' | 'mushrooms' | 'truck' | 'lavaPool' | 'coals'
+    | 'cactus' | 'pyramid' | 'snowman' | 'pine' | 'snowballs' | 'palm' | 'flowerBush' | 'flowers'
+    | 'rocket' | 'planetToy' | 'stars';
 
 export interface DecorItem
 {
@@ -232,7 +235,21 @@ export interface DecorItem
 
 const DECOR_KINDS: Readonly<Record<MapWorld, readonly DecorKind[]>> = {
     water: [ 'duckPool', 'buoy', 'lighthouse', 'bucket', 'boat', 'starfish', 'weedPool', 'duckPool', 'buoy', 'boat' ],
-    lava: [ 'volcano', 'rocks', 'lantern', 'mushrooms', 'truck', 'lavaPool', 'volcano', 'lantern', 'rocks', 'mushrooms' ]
+    lava: [ 'volcano', 'rocks', 'lantern', 'mushrooms', 'truck', 'lavaPool', 'volcano', 'lantern', 'rocks', 'mushrooms' ],
+    sand: [ 'cactus', 'pyramid', 'bucket', 'cactus', 'palm', 'pyramid', 'bucket', 'cactus' ],
+    snow: [ 'snowman', 'pine', 'pine', 'snowman', 'bucket', 'pine', 'snowman', 'pine' ],
+    vines: [ 'palm', 'flowerBush', 'weedPool', 'palm', 'mushrooms', 'flowerBush', 'palm', 'duckPool' ],
+    air: [ 'rocket', 'planetToy', 'rocket', 'planetToy', 'planetToy', 'rocket' ]
+};
+
+/** Мелочь на свободный край у дорожки посередине. */
+const SMALL_KINDS: Readonly<Record<MapWorld, readonly [ DecorKind, DecorKind ]>> = {
+    water: [ 'shells', 'starfish' ],
+    lava: [ 'coals', 'rocks' ],
+    sand: [ 'shells', 'starfish' ],
+    snow: [ 'snowballs', 'snowballs' ],
+    vines: [ 'flowers', 'flowers' ],
+    air: [ 'stars', 'stars' ]
 };
 
 /**
@@ -274,7 +291,7 @@ export function decorOf (layout: MapLayout, c: number): DecorItem[]
         // Дорожка посередине — место есть с обеих сторон: мелочь на другой край.
         if (Math.abs(px - MAP_WIDTH / 2) < 40 * MAP_K && R() < 0.8)
         {
-            const small: DecorKind = world === 'water' ? (R() < 0.5 ? 'shells' : 'starfish') : (R() < 0.5 ? 'coals' : 'rocks');
+            const small: DecorKind = SMALL_KINDS[world][R() < 0.5 ? 0 : 1];
             out.push({ kind: small, x: side < 0 ? MAP_WIDTH - 46 * MAP_K : 46 * MAP_K, y: y + 18 * MAP_K, s: 0.8, flip: side < 0 ? 1 : -1 });
         }
     }

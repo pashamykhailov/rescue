@@ -1,3 +1,4 @@
+import type { WorldId } from '../../core/chapters';
 import type { HeroOutfit } from '../../core/level';
 import type { ColorIndex, SpecialKind } from '../../core/types';
 
@@ -24,9 +25,16 @@ export const TEX = {
     fxSweat: 'fx-sweat',
     /** Флажок гирлянды (белый, красится tint-ом; качается). */
     roomFlag: 'room-flag',
-    roomFrame: 'room-frame',
-    roomFrameLava: 'room-frame-lava',
+    /** Листочек и звёздочка гирлянды (джунгли, космос; белые, красятся tint-ом). */
+    roomLeaf: 'room-leaf',
+    roomStar: 'room-star',
+    /** Лист монстеры на стене джунглей (белый, красится tint-ом). */
+    roomMonstera: 'room-monstera',
     wallTopShade: 'room-wall-shade',
+    /** Новые миры: лист и цветы лиан, белый градиент глубины песка/снега (красится tint-ом). */
+    threatLeaf: 'threat-leaf',
+    threatFlower: 'threat-flower',
+    threatShade: 'threat-shade',
     waterBubble: 'water-bubble',
     waterDepth: 'water-depth',
     /** Мягкая светящаяся точка (угольки лавы, ореолы лампочек), рисуется в режиме ADD. */
@@ -76,10 +84,15 @@ export const TEX = {
     loadBg: 'load-bg'
 } as const;
 
-/** Узел карты уровней: пройден (с 1–3 звёздами), закрыт или текущий — по миру главы. */
-export function mapNodeTextureKey (world: 'water' | 'lava', state: 'done' | 'locked' | 'current', stars = 0): string
+/**
+ * Узел карты уровней: пройден (с 1–3 звёздами), закрыт или текущий — по миру главы.
+ * Узлы бывают двух видов: вечерние (лава) и дневные (все светлые миры рисуют одинаково).
+ */
+export function mapNodeTextureKey (world: WorldId, state: 'done' | 'locked' | 'current', stars = 0): string
 {
-    return state === 'done' ? `map-node-done-${world}-${stars}` : `map-node-${state}-${world}`;
+    const look = world === 'lava' ? 'lava' : 'water';
+
+    return state === 'done' ? `map-node-done-${look}-${stars}` : `map-node-${state}-${look}`;
 }
 
 /** Слои кнопки-желе по виду (JELLY_KINDS): основа с толщиной и лицо, которое проседает при нажатии. */
@@ -89,19 +102,25 @@ export function jellyTextureKeys (kind: string): { base: string; face: string }
 }
 
 /** Тревожная рамка комнаты (цвета паники), проявляется поверх обычной при пульсе. */
-export function roomAlarmFrameTextureKey (themeId: 'water' | 'lava'): string
+export function roomAlarmFrameTextureKey (themeId: WorldId): string
 {
     return `room-frame-alarm-${themeId}`;
 }
 
 /** Текстура рамки комнаты для темы (RoomTheme.id). */
-export function roomFrameTextureKey (themeId: 'water' | 'lava'): string
+export function roomFrameTextureKey (themeId: WorldId): string
 {
-    return themeId === 'lava' ? TEX.roomFrameLava : TEX.roomFrame;
+    return `room-frame-${themeId}`;
+}
+
+/** Рисунок на стене комнаты мира (окно, иллюминатор, листья) — запекается под размер комнаты (RoomView). */
+export function roomDecorTextureKey (themeId: WorldId): string
+{
+    return `room-decor-${themeId}`;
 }
 
 /** Текстуры HUD, зависящие от мира: тёмная плашка (уровень, тег шкалы), тревожная плашка, колба. */
-export function hudTextureKeys (themeId: 'water' | 'lava'): { pill: string; alarm: string; flask: string }
+export function hudTextureKeys (themeId: WorldId): { pill: string; alarm: string; flask: string }
 {
     return { pill: `hud-pill-${themeId}`, alarm: `hud-alarm-${themeId}`, flask: `hud-flask-${themeId}` };
 }

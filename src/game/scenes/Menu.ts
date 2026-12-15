@@ -48,7 +48,11 @@ const HUD = {
 /** Цвета затемнений и плашки главы по миру. */
 const WORLD_HUD: Readonly<Record<MapWorld, { fade: number; fadeAlpha: number; chip: number; chipDark: number; dot: number }>> = {
     water: { fade: 0xffd3a8, fadeAlpha: 1, chip: 0x0f4a50, chipDark: 0x08292d, dot: 0x46c8ea },
-    lava: { fade: 0x2e0d1f, fadeAlpha: 0.97, chip: 0x5a2140, chipDark: 0x2e0d1f, dot: 0xff8a3a }
+    lava: { fade: 0x2e0d1f, fadeAlpha: 0.97, chip: 0x5a2140, chipDark: 0x2e0d1f, dot: 0xff8a3a },
+    sand: { fade: 0xffdfa0, fadeAlpha: 1, chip: 0x7a4a22, chipDark: 0x4a2a10, dot: 0xffc24a },
+    snow: { fade: 0xd6eeff, fadeAlpha: 1, chip: 0x1f4e8c, chipDark: 0x0f2c56, dot: 0x7fc8ff },
+    vines: { fade: 0xcdefb0, fadeAlpha: 1, chip: 0x1f6b3a, chipDark: 0x0e3d1e, dot: 0x7ed957 },
+    air: { fade: 0xdcd2ff, fadeAlpha: 1, chip: 0x3b2f8a, chipDark: 0x1e1650, dot: 0x9c7bff }
 };
 
 interface MenuData
@@ -452,7 +456,7 @@ export class Menu extends Phaser.Scene
     private drawChip (ch: number): void
     {
         const info = chapterLabel(ch);
-        const c = WORLD_HUD[info.lava ? 'lava' : 'water'];
+        const c = WORLD_HUD[info.worldId];
         this.chipTitle.setText(info.title);
         this.chipWorld.setText(info.world).setX(this.chipTitle.x + this.chipTitle.width + 14);
         const x = HUD.side;
