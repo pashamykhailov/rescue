@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minty Rescue · экраны победы и проигрыша</title>
+<style>
+:root{--ink:#0B2E33}
+*{box-sizing:border-box}
+body{margin:0;background:#F3ECDF;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,Inter,sans-serif}
+header{max-width:1240px;margin:0 auto;padding:34px 24px 6px}
+h1{font:900 36px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 10px}
+header p{max-width:880px;font-size:17px;margin:0 0 8px}
+nav{position:sticky;top:0;z-index:5;background:rgba(243,236,223,.94);backdrop-filter:blur(6px)}
+nav .in{max-width:1240px;margin:0 auto;padding:10px 24px;display:flex;gap:8px;flex-wrap:wrap}
+nav a{padding:7px 14px;border-radius:999px;background:#fff;color:var(--ink);text-decoration:none;font-weight:800;box-shadow:0 2px 0 #E2D3BA}
+section{max-width:1240px;margin:0 auto;padding:28px 24px 12px}
+section h2{font:900 30px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 6px}
+section .ask{margin:0 0 18px;font-size:16px;max-width:900px}
+.worlds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.world{background:#fff;border-radius:22px;padding:12px 12px 10px;box-shadow:0 4px 0 #E2D3BA}
+.world h3{margin:0 0 8px;font:900 18px "Segoe UI Black","Arial Black",sans-serif}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pair figure{margin:0}
+.pair figcaption{font-size:13px;font-weight:800;opacity:.7;margin:4px 2px 0}
+canvas.ph{width:100%;aspect-ratio:360/740;border-radius:18px;display:block;cursor:zoom-in;background:#ddd}
+.chips{display:grid;grid-template-columns:120px repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.chips .hd{font-weight:900;font-size:15px}
+.chips .hd small{display:block;font-weight:600;font-size:13px;opacity:.75}
+.chips canvas{width:100%;aspect-ratio:390/470;border-radius:14px;display:block;background:#ddd}
+.chips .wn{font-weight:900;padding-top:8px}
+.zoom{position:fixed;inset:0;background:rgba(11,46,51,.7);display:none;align-items:center;justify-content:center;z-index:20}
+.zoom.on{display:flex}
+.zoom canvas{height:min(92vh,740px);aspect-ratio:360/740;border-radius:24px}
+</style></head><body>
+<header>
+<h1>Экраны победы и проигрыша по мирам</h1>
+<p>Сейчас итог уровня у всех миров одинаковый: коробка с мишкой и надпись. Здесь три способа сделать его «своим» в каждом мире — финальный кадр той же сцены, что была в уровне: акула уплывает или кружит, лава остыла или мишка подкоптился, и так далее. Нажмите на телефон, чтобы увеличить.</p>
+<p>Ниже — три варианта маленькой плашки «Собирай», чтобы она не закрывала сцену (на настоящих кадрах из игры).</p>
+</header>
+<nav><div class="in"><a href="#A">А · Кадр из сцены</a><a href="#B">Б · Предмет мира</a><a href="#C">В · Открытка</a><a href="#chip">Плашка «Собирай»</a></div></nav>
+
+<section id="A"><h2>А · Кадр из сцены</h2>
+<p class="ask">Весь верх экрана — финальный кадр мира крупно, без коробки. Снизу «шторка» из материала мира (волна, камень с лавой, плита с узором майя, снежный край, доска с листьями, обшивка ракеты), на ней надпись мира, звёзды и кнопки. Самый «киношный»: продолжение уровня.</p>
+<div class="worlds" data-dir="A"></div></section>
+
+<section id="B"><h2>Б · Предмет мира</h2>
+<p class="ask">Итог — на предмете из этого мира: спасательный круг, базальтовая плита, каменный календарь майя, ледяной блок, деревянная табличка на лианах, иллюминатор. Внутри — окошко в финальный кадр. При проигрыше предмет тоже «пострадал»: круг сдулся с заплаткой, табличка висит на одной лиане, на календарь сыплется песок, на иллюминаторе трещина и скотч.</p>
+<div class="worlds" data-dir="B"></div></section>
+
+<section id="C"><h2>В · Открытка</h2>
+<p class="ask">Итог — фото-открытка «Привет с острова!» на поверхности мира (пляжный песок, вулканический камень, старая карта, вязаный плед, листья, обшивка). Снимок финального кадра, подпись от руки, почтовая марка мира со штемпелем. Проигрыш — «фото на память» с подписью «ещё разок!». Можно собирать открытки в альбом на карте (идея на потом).</p>
+<div class="worlds" data-dir="C"></div></section>
+
+<section id="chip"><h2>Плашка «Собирай»</h2>
+<p class="ask">Слева — как сейчас (плашка 130×42 закрывает угол сцены). 1 — фишка цели переезжает в плашку таймера: в комнате ничего лишнего. 2 — фишка на ярлыке колбы рядом с процентом: «собирай это — колба падает». 3 — маленький значок в углу; в начале уровня 2 секунды показывается крупная плашка «Собирай: …», потом сжимается в значок.</p>
+<div class="chips" id="chips"></div></section>
+
+<div class="zoom" id="zoom"><canvas id="zc" width="720" height="1480"></canvas></div>
+<script>__BEAR__</script>
+<script>__LIB__</script>
+<script>__SCENES__</script>
+<script>__RESSCENES__</script>
+<script>window.RES_ASSETS = __ASSETS__;</script>
+<script>__RES__</script>
+<script>
+(function(){
+const WORLDS=['water','lava','sand','snow','vines','air'];
+const NAMES={water:'Вода · остров',lava:'Лава · вулкан',sand:'Пустыня · храм',snow:'Мороз · горы',vines:'Джунгли · ущелье',air:'Космос · ракета'};
+const FN={A:RES.dirA,B:RES.dirB,C:RES.dirC};
+const live=[];
+document.querySelectorAll('.worlds').forEach(box=>{
+  const d=box.dataset.dir;
+  WORLDS.forEach(w=>{
+    const el=document.createElement('div');el.className='world';
+    el.innerHTML=`<h3>${NAMES[w]}</h3><div class="pair"><figure><canvas class="ph" width="720" height="1480"></canvas><figcaption>Победа</figcaption></figure><figure><canvas class="ph" width="720" height="1480"></canvas><figcaption>Проигрыш</figcaption></figure></div>`;
+    box.appendChild(el);
+    el.querySelectorAll('canvas').forEach((cv,i)=>{const it={cv,d,w,won:i===0,vis:false};live.push(it);cv.onclick=()=>openZoom(it);});
+  });
+});
+const io=new IntersectionObserver(es=>es.forEach(e=>{const it=live.find(x=>x.cv===e.target);if(it)it.vis=e.isIntersecting;}),{rootMargin:'200px'});
+live.forEach(it=>io.observe(it.cv));
+let zoomIt=null;const zc=document.getElementById('zc');const zoom=document.getElementById('zoom');
+function openZoom(it){zoomIt=it;zoom.classList.add('on');}
+zoom.onclick=()=>{zoom.classList.remove('on');zoomIt=null;};
+function draw(cv,it,t){const c=cv.getContext('2d');c.setTransform(cv.width/RES.PW,0,0,cv.height/RES.PH,0,0);c.clearRect(0,0,RES.PW,RES.PH);FN[it.d](c,it.w,it.won,t);}
+const t0=performance.now();let last=0;
+window.__drawAll=(t)=>{live.forEach(it=>draw(it.cv,it,t));};
+function loop(now){if(now-last>33){last=now;const t=(now-t0)/1000;live.forEach(it=>{if(it.vis)draw(it.cv,it,t);});if(zoomIt)draw(zc,zoomIt,t);}requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+// Плашка.
+const chips=document.getElementById('chips');
+const heads=['','Сейчас<small>плашка 130×42</small>','1 · В таймере<small>сцена свободна</small>','2 · На колбе<small>рядом с процентом</small>','3 · Значок<small>42×42 в углу</small>'];
+heads.forEach(h=>{const d=document.createElement('div');d.className='hd';d.innerHTML=h;chips.appendChild(d);});
+const LV={water:1,lava:6,sand:11,snow:16,vines:21,air:26};
+const pend=[];
+WORLDS.forEach(w=>{const n=document.createElement('div');n.className='wn';n.textContent=NAMES[w];chips.appendChild(n);
+  for(let v=0;v<4;v++){const cv=document.createElement('canvas');cv.width=780;cv.height=940;chips.appendChild(cv);pend.push({cv,lvl:LV[w],v});}});
+function tryChips(){let left=0;pend.forEach(p=>{if(p.done)return;const c=p.cv.getContext('2d');c.setTransform(2,0,0,2,0,0);if(RES.drawChipVariant(c,p.lvl,p.v))p.done=true;else left++;});if(left)setTimeout(tryChips,100);else window.__chipsDone=true;}
+tryChips();
+})();
+</script>
+</body></html>

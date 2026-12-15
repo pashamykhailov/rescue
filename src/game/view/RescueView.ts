@@ -206,16 +206,24 @@ export class RescueView
 
         // Таймер: кремовая плашка с секундомером; при панике или в конце времени — тревожная (красная / красно-оранжевая).
         const timerX = 24 + this.superMeter.width + 14;
-        const timerW = 186;
+        const timerW = 196;
         // Всё в контейнере с центром в середине плашки: в тревоге таймер «стучит» (пульс масштабом).
         const tl = -timerW / 2;
         this.timerCalm = hudPill(scene, TEX.hudPillCream, tl, -PILL_FACE / 2, timerW, PILL_FACE, 0);
         this.timerAlarm = hudPill(scene, hudKeys.alarm, tl, -PILL_FACE / 2, timerW, PILL_FACE, 0).setVisible(false);
-        this.timerIcon = scene.add.image(tl + 38, 0, TEX.hudStopwatch).setTint(STYLE_COLORS.ink);
-        this.timerText = scene.add.text(tl + 66, 1, '0:00', {
+        // Фишка цели — прямо в плашке таймера (вместо крупной плашки «Собирай:» в комнате, которая закрывала сцену).
+        const tileSize = 50;
+        const target = scene.add.image(tl + 12 + tileSize / 2, 0, tileTextureKey(colorIndexOf(level.targetColor), 'none'));
+        target.setScale(tileSize / target.width);
+        this.targetChip = target;
+        this.targetScale = target.scaleX;
+        // Тонкая черта между фишкой и временем.
+        this.timerIcon = scene.add.image(tl + 12 + tileSize + 9, 0, TEX.particleDot)
+            .setDisplaySize(3, 34).setTint(STYLE_COLORS.ink).setAlpha(0.2);
+        this.timerText = scene.add.text(tl + 12 + tileSize + 20, 1, '0:00', {
             fontFamily: FONT_NUMERIC, fontSize: '48px', fontStyle: 'bold', color: STYLE_COLORS.inkCss
         }).setOrigin(0, 0.5);
-        this.timerGroup = scene.add.container(timerX + timerW / 2, hudY, [ this.timerCalm, this.timerAlarm, this.timerIcon, this.timerText ])
+        this.timerGroup = scene.add.container(timerX + timerW / 2, hudY, [ this.timerCalm, this.timerAlarm, target, this.timerIcon, this.timerText ])
             .setDepth(hudDepth);
 
         // Значок «время стоит» (снежинка) на углу таймера: в режиме выбора цвета супер-приёма. Над затемнением.
@@ -261,21 +269,6 @@ export class RescueView
 
         // Под строкой HUD (если она в комнате) или от верха стены (вытянутый экран).
         const contentTop = room.tall ? room.innerTop + 14 : pillTop + PILL_FACE + HUD_PILL.thickness + 14;
-
-        // «Собирай:» — кремовая плашка с целевой фишкой.
-        const chipX = Math.max(room.innerLeft + 14, 24);
-        const chipFace = 66;
-        const collectLabel = scene.add.text(chipX + 24, contentTop + chipFace / 2, STRINGS.collect, {
-            fontFamily: FONT_HEAVY, fontSize: '28px', fontStyle: '900', color: STYLE_COLORS.inkCss
-        }).setOrigin(0, 0.5).setDepth(hudDepth + 0.1);
-        const tileSize = 54;
-        const chipW = Math.ceil(collectLabel.width) + 24 + 12 + tileSize + 14;
-        hudPill(scene, TEX.hudPillCream, chipX, contentTop, chipW, chipFace, hudDepth);
-        const target = scene.add.image(chipX + chipW - 14 - tileSize / 2, contentTop + chipFace / 2, tileTextureKey(colorIndexOf(level.targetColor), 'none'))
-            .setDepth(hudDepth + 0.1);
-        target.setScale(tileSize / target.width);
-        this.targetChip = target;
-        this.targetScale = target.scaleX;
 
         // Колба-шкала справа: тег со значением сверху, корпус до пола, отметка порога паники с тегом «60%».
         this.gaugeX = Math.min(room.innerRight - 46, 650);
@@ -381,8 +374,8 @@ export class RescueView
             .setVisible(false);
         // На 9:16 (HUD внутри комнаты) места меньше — реплика мельче.
         this.bubbleScale = room.tall ? 1 : 0.8;
-        // Верх реплики — не выше низа плашки «Собирай:» (иначе на 9:16 она заходит на HUD).
-        this.bubbleMinTop = contentTop + chipFace + HUD_PILL.thickness + 8;
+        // Верх реплики — не выше начала содержимого комнаты (иначе на 9:16 она заходит на HUD).
+        this.bubbleMinTop = contentTop;
 
         this.setThreat(level.startThreat);
         this.panic = level.startThreat > RESCUE.panicThreshold;

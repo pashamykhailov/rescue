@@ -146,6 +146,8 @@ export abstract class SceneThreatRenderer implements ThreatRenderer
     /** Ответ на сбор фишек: 0..1 во время действия, −1 — не идёт. */
     protected action = -1;
     private actionMs = 0;
+    /** Экран результата: 'won' / 'lost'; null — идёт игра. */
+    protected outcome: 'won' | 'lost' | null = null;
 
     constructor (scene: Phaser.Scene, area: ThreatArea, hero: HeroView)
     {
@@ -220,6 +222,14 @@ export abstract class SceneThreatRenderer implements ThreatRenderer
             this.actionMs = 0;
             this.onAction();
         }
+    }
+
+    finale (won: boolean): void
+    {
+        this.outcome = won ? 'won' : 'lost';
+        this.target = won ? 0 : 1;
+        this.shown = this.target;
+        this.hero.setState(won ? 'saved' : 'panic');
     }
 
     update (_time: number, delta: number): void

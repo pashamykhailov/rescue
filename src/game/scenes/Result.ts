@@ -1,51 +1,76 @@
 import Phaser from 'phaser';
-import type { RoomTheme } from '../../config/gameConfig';
-import { FEEL, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
+import { FEEL, HERO_ART, ROOM, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
+import type { WorldId } from '../../core/chapters';
+import { starsFor } from '../../core/chapters';
 import { STRINGS } from '../../config/strings';
 import { redrawCanvasTexture } from '../assets/loadTextures';
 import { drawPawStampTexture, PAW_STAMP_TEX } from '../assets/pawArt';
 import { HERO_LINES } from '../assets/heroArt';
 import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
-import { audio, haptics, progress } from '../services';
+import { audio, haptics } from '../services';
 import { HeroView } from '../view/HeroView';
 import { sceneShaker } from '../view/TraumaShake';
+import type { ThreatArea, ThreatRenderer } from '../view/threats';
+import { createThreatRenderer } from '../view/threats';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
-import { CREAM_CSS, drawWorldBackground, fadeIn, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyPanel, makeToyText } from '../view/ui';
+import { CREAM_CSS, drawWorldBackground, fadeIn, fadeTo, makeHeavyText, makeJellyButton, makeJellyPill, makeToyText } from '../view/ui';
 import type { ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
-/** Раскладка экрана результата в координатах безопасной области 720×1280. */
+/**
+ * Раскладка экрана результата «Кадр из сцены» (координаты безопасной области 720×1280):
+ * сверху во весь экран — финальный кадр сцены мира, снизу — «лист» мира с итогом и кнопками.
+ * Отступы на листе — от его верха.
+ */
 const R = {
-    /** Все отступы — от верха группы (группа центрируется по видимой области с учётом вырезов). */
-    groupH: 1030,
-    panelW: 640,
-    panelH: 600,
-    titleY: 110,
-    floorY: 510,
-    heroScale: 0.7,
-    infoY: 678,
-    noteY: 746,
-    primaryY: 852,
-    secondaryY: 972,
-    /** Печать «СПАСЁН • УРОВЕНЬ N» на победе: центр (от середины и от верха группы), радиус края, наклон. */
-    stampDX: 220,
-    stampY: 372,
-    stampR: 100,
+    /** Высота листа (без полосы «домой»): победа и провал. */
+    sheetWon: 600,
+    sheetLost: 480,
+    titleY: 84,
+    titleSize: 58,
+    subY: 140,
+    starsY: 206,
+    starGap: 78,
+    starScale: 1.25,
+    timeY: 278,
+    noteY: 196,
+    primaryWon: 390,
+    primaryLost: 286,
+    secondaryGap: 112,
+    /** Мишка в кадре чуть крупнее, чем в комнате уровня. */
+    heroScale: 1.05,
+    /** Печать «СПАСЁН • УРОВЕНЬ N» — в правом верхнем углу кадра, над мишкой (от правого края и от верха видимой области). */
+    stampDX: 104,
+    stampDY: 150,
+    stampR: 70,
     stampAngle: -14
 } as const;
 
-/** Глубины внутри сцены: мишка, жидкость перед ним, эффекты. */
-const D = { hero: 2, liquid: 3, fx: 4 } as const;
+/** Глубины: фон сцены и задний слой, мишка, передний слой, лист, эффекты. */
+const D = { wall: 0.3, back: 1, hero: 2, front: 3, sheet: 5, fx: 6 } as const;
+
+/** Лист мира: цвет, тёмный ли (подписи кремовые). */
+const SHEET: Record<WorldId, { body: number; dark: boolean }> = {
+    water: { body: 0xfff3da, dark: false },
+    lava: { body: 0x3a1530, dark: true },
+    sand: { body: 0xe3ae7c, dark: false },
+    snow: { body: 0xe6f3ff, dark: false },
+    vines: { body: 0xb97a47, dark: false },
+    air: { body: 0x4b3f8f, dark: true }
+};
 
 /**
- * Экран результата в коробке мира уровня, мишка — в образе уровня. Победа — мишка прыгает, конфетти,
- * оставшееся время и рекорд. Провал — смешной: в воде мишка промок (капли, пузыри), в лаве — закопчён и дымится.
+ * Экран результата «Кадр из сцены» (направление А, design-demos/results.html): сцена мира уровня (та же, что
+ * в игре) показывает финал — победа: угроза ушла, мишка рад, сцена изредка повторяет ответ на сбор
+ * (насос, ведро, скотч…); провал: угроза дошла до конца, смешная беда своего мира. Снизу — лист мира
+ * (волна, лава, орнамент майя, сугроб, доски, металл) с заголовком, звёздами, временем и кнопками.
  */
 export class Result extends Phaser.Scene
 {
     private data_!: ResultSceneData;
     private hero: HeroView | null = null;
+    private threat: ThreatRenderer | null = null;
 
     constructor ()
     {
@@ -66,99 +91,143 @@ export class Result extends Phaser.Scene
         const { levelId, won, timeLeftSec, reason } = this.data_;
         const level = getLevel(levelId);
         const theme = roomThemeFor(level.threatType);
+        const world = theme.id;
         const cx = SAFE_AREA.width / 2;
         // Уровни бесконечные: после победы следующий уровень есть всегда.
         const next = getNextLevel(levelId);
         const vis = visibleRect(this);
         const insets = safeInsets(this);
-        // Группа (коробка, подписи, кнопки) по центру между «чёлкой» и полосой «домой».
-        const top = vis.top + insets.top + 24;
-        const bottom = vis.bottom - insets.bottom - 24;
-        const oy = Math.round(top + Math.max(0, (bottom - top - R.groupH) / 2));
+        const bottom = vis.bottom - insets.bottom;
+        const sheetTop = Math.round(bottom - (won ? R.sheetWon : R.sheetLost));
 
         drawWorldBackground(this, theme.board, vis);
 
-        const panel = makeToyPanel(this, cx, oy + R.panelH / 2, R.panelW, R.panelH, theme);
-        const dy = oy;
-        makeJellyPill(this, cx, panel.innerTop - 14, STRINGS.level(levelId), { kind: theme.id, faceHeight: 56, fontSize: 30, minWidth: 240 })
+        // ---------- кадр сцены во весь экран над листом ----------
+        const floorY = sheetTop + 18;
+        const hero = new HeroView(this, level.hero, ROOM.heroX, floorY, D.hero, HERO_ART.scale * R.heroScale);
+        this.hero = hero;
+        const area: ThreatArea = {
+            left: vis.left,
+            right: vis.right,
+            bottomY: floorY,
+            topY: hero.chinY,
+            panicY: hero.chestY,
+            ceilingY: vis.top,
+            heroX: hero.artX(0),
+            headY: hero.artY(HERO_LINES.headY),
+            headR: hero.artX(72) - hero.artX(0),
+            depthWall: D.wall,
+            depthBack: D.back,
+            depthFront: D.front
+        };
+        const threat = createThreatRenderer(level.threatType, this, area, hero);
+        this.threat = threat;
+
+        if (threat.finale)
+        {
+            threat.finale(won);
+        }
+        else
+        {
+            threat.setLevel(won ? 0 : 1);
+            hero.setState(won ? 'saved' : 'panic');
+        }
+
+        makeJellyPill(this, cx, vis.top + insets.top + 46, STRINGS.level(levelId), { kind: theme.id, faceHeight: 52, fontSize: 28, minWidth: 220 })
             .setDepth(D.fx);
 
-        makeToyText(this, cx, R.titleY + dy, won ? STRINGS.won : STRINGS.lost, { size: won ? 66 : 76 }).setDepth(D.fx);
+        // ---------- лист мира ----------
+        const look = SHEET[world];
+        const sheet = this.add.graphics().setDepth(D.sheet);
+        drawSheet(sheet, world, vis.left - 4, vis.right + 4, sheetTop, vis.bottom + 4);
+        const textColor = look.dark ? CREAM_CSS : STYLE_COLORS.inkCss;
+        const words = STRINGS.resultWorld[world];
 
-        const hero = new HeroView(this, level.hero, cx, R.floorY + dy - 4, D.hero, R.heroScale);
-        this.hero = hero;
-        // Подписи под коробкой — на фоне мира: на мятном тёмные, на винном кремовые.
-        const noteColor = theme.dark ? CREAM_CSS : STYLE_COLORS.inkCss;
+        makeToyText(this, cx, sheetTop + R.titleY, won ? words.win : words.lose, { size: R.titleSize }).setDepth(D.fx);
+        makeHeavyText(this, cx, sheetTop + R.subY, won ? words.winSub : words.loseSub, 28, textColor).setDepth(D.fx);
 
         if (won)
         {
-            hero.setState('saved');
-            this.celebrate(R.floorY + dy - 120);
-
-            const timePill = makeJellyPill(this, cx, R.infoY + dy, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 62, fontSize: 32 }).setDepth(D.fx);
+            this.celebrate(sheetTop - 260);
+            this.starsRow(cx, sheetTop + R.starsY, starsFor(timeLeftSec, level.timeLimitSec));
+            const timePill = makeJellyPill(this, cx, sheetTop + R.timeY, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 56, fontSize: 30 })
+                .setDepth(D.fx);
             this.countUp(timePill, timeLeftSec);
-            this.stampWin(levelId, cx + R.stampDX, R.stampY + dy);
-            const best = progress.bestTimeLeft(levelId);
-
-            if (best !== null)
-            {
-                makeHeavyText(this, cx, R.noteY + dy, STRINGS.best(best), 26, noteColor).setDepth(D.fx);
-            }
+            this.stampWin(levelId, vis.right - R.stampDX, vis.top + insets.top + R.stampDY);
+            // Сцена изредка повторяет «ответ на сбор» (насос, ведро, скотч…) — кадр живой.
+            this.time.addEvent({ delay: 2600, startAt: 1600, loop: true, callback: () => threat.pulse(1) });
         }
         else
         {
-            hero.setState('panic');
-
-            if (theme.id === 'lava')
+            if (world === 'lava')
             {
-                this.sooty(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
-            }
-            else if (theme.id === 'water' || theme.id === 'vines')
-            {
-                // Джунгли: лиана порвалась — мишка плюхнулся в реку и вынырнул с кувшинкой на голове.
-                this.soaked(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
-
-                if (theme.id === 'vines')
-                {
-                    this.lilyPad(hero);
-                }
-            }
-            else if (theme.id === 'air')
-            {
-                this.breathless(hero);
-            }
-            else
-            {
-                this.buried(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
+                this.sooty(hero);
             }
 
-            makeJellyPill(this, cx, R.infoY + dy, STRINGS.lostComic[theme.id], { kind: 'cream', faceHeight: 62, fontSize: 30 }).setDepth(D.fx);
-            makeHeavyText(this, cx, R.noteY + dy, reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 26, noteColor).setDepth(D.fx);
+            makeHeavyText(this, cx, sheetTop + R.noteY, reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 24, textColor)
+                .setAlpha(0.8).setDepth(D.fx);
         }
+
+        const primaryY = sheetTop + (won ? R.primaryWon : R.primaryLost);
 
         if (won)
         {
-            makeJellyButton(this, cx, R.primaryY + dy, STRINGS.next, () => this.go(SceneKeys.Level, { levelId: next.id }),
-                { kind: 'mint', width: 420, name: 'btn-primary' });
+            makeJellyButton(this, cx, primaryY, STRINGS.next, () => this.go(SceneKeys.Level, { levelId: next.id }),
+                { kind: 'mint', width: 420, name: 'btn-primary' }).setDepth(D.fx);
         }
         else
         {
-            makeJellyButton(this, cx, R.primaryY + dy, won ? STRINGS.restart : STRINGS.retry, () => this.go(SceneKeys.Level, { levelId }),
-                { kind: 'mint', width: 420, name: 'btn-primary' });
+            makeJellyButton(this, cx, primaryY, STRINGS.retry, () => this.go(SceneKeys.Level, { levelId }),
+                { kind: 'mint', width: 420, name: 'btn-primary' }).setDepth(D.fx);
         }
 
-        makeJellyButton(this, cx, R.secondaryY + dy, STRINGS.menu, () => this.go(SceneKeys.Menu, {}),
-            { kind: 'cream', width: 320, faceHeight: 80, fontSize: 36, name: 'btn-menu' });
+        makeJellyButton(this, cx, primaryY + R.secondaryGap, STRINGS.menu, () => this.go(SceneKeys.Menu, {}),
+            { kind: 'cream', width: 320, faceHeight: 76, fontSize: 34, name: 'btn-menu' }).setDepth(D.fx);
 
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
         {
+            // Объекты сцены Phaser уберёт сам — только забываем ссылки (камеры здесь не трогаем).
             this.hero = null;
+            this.threat = null;
         });
     }
 
-    override update (_time: number, delta: number): void
+    override update (time: number, delta: number): void
     {
+        this.threat?.update(time, delta);
         this.hero?.update(delta);
+    }
+
+    /** Звёзды за этот забег: заработанные вылетают по очереди с «тиком», пустые — бледные. */
+    private starsRow (cx: number, y: number, stars: number): void
+    {
+        for (let i = 0; i < 3; i++)
+        {
+            const x = cx + (i - 1) * R.starGap;
+            const lit = i < stars;
+            const star = this.add.image(x, y, TEX.mapStar).setDepth(D.fx).setScale(R.starScale);
+
+            if (!lit)
+            {
+                star.setTint(0x000000).setAlpha(0.22);
+                continue;
+            }
+
+            star.setScale(0).setAngle(-30);
+            this.tweens.add({
+                targets: star,
+                scale: R.starScale,
+                angle: 0,
+                delay: 500 + i * 260,
+                duration: 360,
+                ease: 'Back.easeOut',
+                onStart: () =>
+                {
+                    audio.sfx.countTick(0.5 + i * 0.25);
+                    haptics.tick();
+                }
+            });
+        }
     }
 
     /**
@@ -269,110 +338,12 @@ export class Result extends Phaser.Scene
         this.time.delayedCall(800, () => confetti.explode(40, SAFE_AREA.width * 0.75, y + 40));
     }
 
-    /** Вода: мишка стоит по колено в луже, с макушки капает, всплывают пузырьки. */
-    private soaked (hero: HeroView, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
-    {
-        const top = floorY - 46;
-        const water = this.add.graphics().setDepth(D.liquid);
-        const wave = (y0: number, amp: number, phase: number): Phaser.Math.Vector2[] =>
-        {
-            const pts: Phaser.Math.Vector2[] = [];
-
-            for (let x = left - 4; x <= right + 4; x += 16)
-            {
-                pts.push(new Phaser.Math.Vector2(x, y0 + Math.sin(x / 38 + phase) * amp));
-            }
-
-            pts.push(new Phaser.Math.Vector2(right + 4, bottom + 4), new Phaser.Math.Vector2(left - 4, bottom + 4));
-
-            return pts;
-        };
-
-        water.fillStyle(0x0d86bf, 0.85);
-        water.fillPoints(wave(top - 6, 5, 1.3), true);
-        water.fillStyle(0x22b8e0, 0.78);
-        water.fillPoints(wave(top, 6, 0), true);
-        water.lineStyle(4, 0xffffff, 0.85);
-        water.strokePoints(wave(top, 6, 0).slice(0, -2), false);
-        // Вода чуть колышется.
-        this.tweens.add({ targets: water, y: 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-
-        // Капли с головы и ушей.
-        this.add.particles(0, 0, TEX.fxSweat, {
-            x: { min: hero.artX(-60), max: hero.artX(60) },
-            y: { min: hero.artY(-170), max: hero.artY(-110) },
-            speedY: { min: 40, max: 90 },
-            gravityY: 520,
-            lifespan: 700,
-            frequency: 140,
-            scale: { min: 0.7, max: 1 },
-            alpha: { start: 1, end: 0.2 },
-            tint: theme.id === 'vines' ? 0x7fd8f0 : theme.hud.gaugeLight
-        }).setDepth(D.fx);
-
-        this.add.particles(0, 0, TEX.waterBubble, {
-            x: { min: left + 20, max: right - 20 },
-            y: { min: top + 20, max: bottom - 10 },
-            speedY: { min: -60, max: -30 },
-            lifespan: 900,
-            frequency: 260,
-            scale: { start: 0.6, end: 1 },
-            alpha: { start: 0.9, end: 0 }
-        }).setDepth(D.liquid + 0.1);
-    }
-
-    /** Кувшинка на макушке (провал в джунглях): лист с вырезом и розовый цветок, чуть покачивается. */
-    private lilyPad (hero: HeroView): void
-    {
-        const x = hero.artX(0);
-        const y = hero.artY(-172);
-        const g = this.add.graphics({ x, y }).setDepth(D.fx);
-        g.fillStyle(0x2e9a55, 1);
-        g.fillEllipse(0, 2, 112, 34);
-        g.fillStyle(0x3bb86a, 1);
-        g.fillEllipse(0, -2, 104, 26);
-        g.lineStyle(2, 0x9be8a8, 1);
-        g.lineBetween(0, -2, 40, -8);
-        g.lineBetween(0, -2, -36, 4);
-        const flower = this.add.graphics({ x: x - 14, y: y - 10 }).setDepth(D.fx + 0.1);
-
-        for (let i = 0; i < 6; i++)
-        {
-            const a = (i / 6) * Math.PI * 2;
-            flower.fillStyle(0xff6aa2, 1);
-            flower.fillEllipse(Math.cos(a) * 8, Math.sin(a) * 5, 14, 9);
-        }
-
-        flower.fillStyle(0xffd84a, 1);
-        flower.fillCircle(0, 0, 5);
-        this.tweens.add({ targets: [ g, flower ], angle: { from: -5, to: 5 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    }
-
-    /** Лава: мишка закопчён и дымится, внизу светится остывающая лава, летят угольки. */
-    private sooty (hero: HeroView, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
+    /** Лава: мишка закопчён и дымится. */
+    private sooty (hero: HeroView): void
     {
         const cx = hero.artX(0);
-        // Закопчён: мишка темнее, с него сыплются хлопья сажи (вместо капель пота).
         hero.sprite.setTint(0x7c6c6e);
         hero.setSweatTint(0x3a2a30);
-
-        const top = floorY - 30;
-        const lava = this.add.graphics().setDepth(D.liquid);
-        const pts: Phaser.Math.Vector2[] = [];
-
-        for (let x = left - 4; x <= right + 4; x += 16)
-        {
-            pts.push(new Phaser.Math.Vector2(x, top + Math.sin(x / 30) * 4 + Math.sin(x / 11) * 2));
-        }
-
-        pts.push(new Phaser.Math.Vector2(right + 4, bottom + 4), new Phaser.Math.Vector2(left - 4, bottom + 4));
-        lava.fillStyle(0xe2401e, 1);
-        lava.fillPoints(pts, true);
-        lava.lineStyle(5, theme.hud.gaugeLight, 1);
-        lava.strokePoints(pts.slice(0, -2), false);
-        this.add.image(cx, top + 4, TEX.glowDot).setDisplaySize(right - left, 90).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setDepth(D.liquid + 0.1);
-
-        // Дым над макушкой: облачка поднимаются, растут и тают.
         this.add.particles(0, 0, TEX.uiPuff, {
             x: { min: cx - 40, max: cx + 40 },
             y: hero.artY(-185),
@@ -383,90 +354,168 @@ export class Result extends Phaser.Scene
             scale: { start: 0.7, end: 1.9 },
             alpha: { start: 0.65, end: 0 },
             tint: 0x4a3a44
-        }).setDepth(D.fx);
-
-        this.add.particles(0, 0, TEX.glowDot, {
-            x: { min: left + 20, max: right - 20 },
-            y: top,
-            speedY: { min: -120, max: -50 },
-            speedX: { min: -25, max: 25 },
-            lifespan: 1000,
-            frequency: 120,
-            scale: { start: 0.45, end: 0.1 },
-            blendMode: Phaser.BlendModes.ADD
-        }).setDepth(D.fx);
-    }
-
-    /** Песок, снег, лианы: мишка по колено в куче своего мира, сверху ещё сыплется (листья кружатся). */
-    private buried (hero: HeroView, floorY: number, left: number, right: number, bottom: number, theme: RoomTheme): void
-    {
-        const top = floorY - 40;
-        const pile = this.add.graphics().setDepth(D.liquid);
-        const pts: Phaser.Math.Vector2[] = [];
-        const snow = theme.id === 'snow';
-
-        for (let x = left - 4; x <= right + 4; x += 12)
-        {
-            // Снег — буграми, песок и чаща — пологими волнами.
-            const bump = snow ? -Math.abs(Math.sin(x / 26)) * 12 : Math.sin(x / 34) * 6 + Math.sin(x / 13) * 2;
-            pts.push(new Phaser.Math.Vector2(x, top + bump));
-        }
-
-        pts.push(new Phaser.Math.Vector2(right + 4, bottom + 4), new Phaser.Math.Vector2(left - 4, bottom + 4));
-        const body = snow ? 0xffffff : theme.hud.gauge;
-        const light = snow ? 0xd6ecff : theme.hud.gaugeLight;
-        pile.fillStyle(body, 1);
-        pile.fillPoints(pts, true);
-        pile.lineStyle(5, light, 1);
-        pile.strokePoints(pts.slice(0, -2), false);
-
-        const cx = hero.artX(0);
-        const texture = theme.id === 'vines' ? TEX.threatLeaf : TEX.particleDot;
-        this.add.particles(0, 0, texture, {
-            x: { min: cx - 120, max: cx + 120 },
-            y: hero.artY(-260),
-            speedY: { min: 60, max: 140 },
-            speedX: { min: -20, max: 20 },
-            rotate: theme.id === 'vines' ? { min: 0, max: 360 } : 0,
-            lifespan: 1400,
-            frequency: theme.id === 'vines' ? 260 : 60,
-            scale: theme.id === 'vines' ? { min: 0.5, max: 0.8 } : { min: 0.25, max: 0.5 },
-            alpha: { start: 1, end: 0.3 },
-            tint: snow ? 0xffffff : theme.id === 'vines' ? 0xffffff : theme.hud.gauge
-        }).setDepth(D.fx);
-    }
-
-    /** Космос: вокруг головы мишки — крошечный пузырь воздуха, вокруг мерцают звёздочки. */
-    private breathless (hero: HeroView): void
-    {
-        const cx = hero.artX(0);
-        const cy = hero.artY(HERO_LINES.headY) + 6;
-        const r = (hero.artX(72) - cx) * 1.35;
-        const rim = this.add.graphics().setDepth(D.fx);
-        rim.lineStyle(14, 0x7fe9ff, 0.25);
-        rim.strokeCircle(cx, cy, r);
-        rim.lineStyle(4, 0xbfefff, 1);
-        rim.strokeCircle(cx, cy, r);
-        rim.lineStyle(7, 0xffffff, 0.85);
-        rim.beginPath();
-        rim.arc(cx, cy, r - 12, Math.PI * 1.08, Math.PI * 1.36);
-        rim.strokePath();
-        // Пузырь чуть «дышит».
-        this.tweens.add({ targets: rim, scale: 1.03, x: -cx * 0.03, y: -cy * 0.03, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-
-        this.add.particles(0, 0, TEX.particleStar, {
-            x: { min: cx - 180, max: cx + 180 },
-            y: { min: cy - 120, max: cy + 160 },
-            lifespan: 1200,
-            frequency: 160,
-            scale: { start: 0, end: 0.6, ease: 'Sine.easeOut' },
-            alpha: { start: 1, end: 0 },
-            tint: [ 0xffe27a, 0xffffff, 0x7fe9ff ]
-        }).setDepth(D.fx);
+        }).setDepth(D.front + 0.5);
     }
 
     private go (key: string, data: object): void
     {
         fadeTo(this, () => this.scene.start(key, data));
+    }
+}
+
+/**
+ * Лист мира под кадром: верхний край свой у каждого мира — волна (вода), рваный камень с огненной каймой (лава),
+ * орнамент майя (пустыня), сугроб-фестоны (мороз), доски с листьями (джунгли), металл с заклёпками (космос).
+ */
+function drawSheet (g: Phaser.GameObjects.Graphics, world: WorldId, left: number, right: number, top: number, bottom: number): void
+{
+    const body = SHEET[world].body;
+    const pts: Phaser.Math.Vector2[] = [];
+    const edge = (f: (x: number) => number, step: number): void =>
+    {
+        pts.length = 0;
+        pts.push(new Phaser.Math.Vector2(left, bottom));
+
+        for (let x = left; x < right; x += step)
+        {
+            pts.push(new Phaser.Math.Vector2(x, f(x)));
+        }
+
+        pts.push(new Phaser.Math.Vector2(right, f(right)), new Phaser.Math.Vector2(right, bottom));
+    };
+    const shadow = (dy: number, alpha: number): void =>
+    {
+        g.fillStyle(0x000000, alpha);
+        g.fillPoints(pts.map((p, i) => (i === 0 || i === pts.length - 1 ? p : new Phaser.Math.Vector2(p.x, p.y - dy))), true);
+    };
+
+    switch (world)
+    {
+        case 'water':
+        {
+            edge((x) => top + Math.sin(x / 40) * 9, 8);
+            shadow(6, 0.12);
+            g.fillStyle(0x7fd8f0, 1);
+            g.fillPoints(pts.map((p, i) => (i === 0 || i === pts.length - 1 ? p : new Phaser.Math.Vector2(p.x, p.y - 4))), true);
+            g.fillStyle(body, 1);
+            g.fillPoints(pts.map((p, i) => (i === 0 || i === pts.length - 1 ? p : new Phaser.Math.Vector2(p.x, p.y + 8))), true);
+            g.lineStyle(5, 0xffffff, 1);
+            g.strokePoints(pts.slice(1, -1).map((p) => new Phaser.Math.Vector2(p.x, p.y + 8)), false);
+            break;
+        }
+        case 'lava':
+        {
+            edge((x) => top + ((Math.floor(x / 34) * 7919) % 5) * 4 - 4 + (x % 34) * 0.18, 17);
+            g.fillStyle(0xff8a2a, 1);
+            g.fillPoints(pts.map((p, i) => (i === 0 || i === pts.length - 1 ? p : new Phaser.Math.Vector2(p.x, p.y - 6))), true);
+            g.fillStyle(0xffd23f, 0.9);
+            g.fillPoints(pts.map((p, i) => (i === 0 || i === pts.length - 1 ? p : new Phaser.Math.Vector2(p.x, p.y - 2))), true);
+            g.fillStyle(body, 1);
+            g.fillPoints(pts.map((p, i) => (i === 0 || i === pts.length - 1 ? p : new Phaser.Math.Vector2(p.x, p.y + 4))), true);
+            break;
+        }
+        case 'sand':
+        {
+            g.fillStyle(0x000000, 0.12);
+            g.fillRect(left, top - 6, right - left, bottom - top + 6);
+            g.fillStyle(0x2fa58a, 1);
+            g.fillRect(left, top, right - left, 34);
+            // Орнамент «меандр»: кремовые ступеньки на нефритовой ленте.
+            g.fillStyle(0xfff3da, 1);
+
+            for (let x = left - 10; x < right; x += 40)
+            {
+                g.fillRect(x, top + 6, 24, 5);
+                g.fillRect(x + 19, top + 6, 5, 22);
+                g.fillRect(x + 8, top + 23, 16, 5);
+                g.fillRect(x + 8, top + 15, 5, 13);
+            }
+
+            g.fillStyle(0x1d7a64, 1);
+            g.fillRect(left, top + 34, right - left, 5);
+            g.fillStyle(body, 1);
+            g.fillRect(left, top + 39, right - left, bottom - top - 39);
+            break;
+        }
+        case 'snow':
+        {
+            g.fillStyle(body, 1);
+            g.fillRect(left, top + 10, right - left, bottom - top - 10);
+            g.fillStyle(0xb9d8f2, 1);
+
+            for (let x = left; x < right + 40; x += 64)
+            {
+                g.fillCircle(x, top + 16, 38);
+            }
+
+            g.fillStyle(0xffffff, 1);
+
+            for (let x = left; x < right + 40; x += 64)
+            {
+                g.fillCircle(x, top + 12, 36);
+            }
+
+            g.fillRect(left, top + 12, right - left, 30);
+            g.fillStyle(body, 1);
+            g.fillRect(left, top + 42, right - left, bottom - top - 42);
+            break;
+        }
+        case 'vines':
+        {
+            g.fillStyle(0x000000, 0.18);
+            g.fillRect(left, top - 6, right - left, bottom - top + 6);
+            g.fillStyle(body, 1);
+            g.fillRect(left, top, right - left, bottom - top);
+            // Доски: тёмные стыки и сучки.
+            g.fillStyle(0x8a5530, 1);
+
+            for (let y = top; y < bottom; y += 64)
+            {
+                g.fillRect(left, y, right - left, 4);
+            }
+
+            for (let y = top + 18; y < bottom; y += 64)
+            {
+                for (let x = left + ((y * 7) % 90) + 40; x < right; x += 230)
+                {
+                    g.fillRect(x, y + 4, 4, 42);
+                    g.fillEllipse(x + 60, y + 22, 12, 7);
+                }
+            }
+
+            // Листья по краю.
+            for (let x = left + 10; x < right; x += 58)
+            {
+                const a = ((x * 31) % 7) / 7 - 0.5;
+                g.fillStyle(x % 3 ? 0x3bb86a : 0x2e9a55, 1);
+                g.fillEllipse(x, top - 2 + a * 6, 46, 18);
+            }
+
+            break;
+        }
+        case 'air':
+        {
+            g.fillStyle(0x000000, 0.2);
+            g.fillRect(left, top - 6, right - left, bottom - top + 6);
+            g.fillStyle(0x8f86c9, 1);
+            g.fillRect(left, top, right - left, 14);
+            g.fillStyle(body, 1);
+            g.fillRect(left, top + 14, right - left, bottom - top - 14);
+            g.fillStyle(0xd8d2ff, 1);
+
+            for (let x = left + 24; x < right; x += 56)
+            {
+                g.fillCircle(x, top + 7, 4);
+            }
+
+            g.lineStyle(2, 0x2c245e, 0.6);
+
+            for (let y = top + 140; y < bottom; y += 180)
+            {
+                g.lineBetween(left, y, right, y);
+            }
+
+            break;
+        }
     }
 }

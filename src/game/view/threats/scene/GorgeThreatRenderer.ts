@@ -83,6 +83,14 @@ export class GorgeThreatRenderer extends SceneThreatRenderer
         this.lastTime = time;
         this.drawWorld(time);
 
+        // Экран победы: мишка уже на дальнем краю у флажка, пустая лиана покачивается над ущельем.
+        if (this.outcome === 'won')
+        {
+            this.drawLanded(time);
+
+            return;
+        }
+
         // Срыв на 100%.
         if (t >= 0.995)
         {
@@ -159,6 +167,25 @@ export class GorgeThreatRenderer extends SceneThreatRenderer
         {
             this.say('swing', 'ух!', ex + 70, ey - 150 * u, act < 0.7 ? 1 : (0.8 - act) / 0.1);
         }
+    }
+
+    /** Победа: пустая лиана качается, мишка стоит на дальнем уступе рядом с флажком. */
+    private drawLanded (time: number): void
+    {
+        const theta = 0.12 * Math.sin(time * 1.3);
+        const ex = this.px + Math.sin(theta) * this.len;
+        const ey = this.py + Math.cos(theta) * this.len;
+        const g = this.back;
+        g.lineStyle(6, C.vine, 1);
+        g.lineBetween(this.px, this.py, ex, ey);
+
+        for (let i = 1; i < 5; i++)
+        {
+            const k = i / 5;
+            this.leaf(g, lerp(this.px, ex, k), lerp(this.py, ey, k), 16, -theta + Math.PI / 2 + (i % 2 ? 1.1 : -1.1), C.leaf);
+        }
+
+        this.placeHero(Math.min(this.ledgeX + this.W * 0.1, this.R - 80), this.ledgeY + 2, 0, POSE);
     }
 
     /** Водопад, туман, обрывки моста, флажок, река — всё, что шевелится. */
