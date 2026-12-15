@@ -12,6 +12,7 @@ import { makeLogoRow } from '../view/brand';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
 import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, makeSettingsToggles, uiPressFeedback } from '../view/ui';
 import type { TabId } from '../assets/tabArt';
+import { DifficultySwitch, SWITCH } from '../view/DifficultySwitch';
 import { TabBar } from '../view/tabbar/TabBar';
 import type { AnyTabScreen } from '../view/tabbar/TabScreens';
 import { SoonScreen, WardrobeScreen } from '../view/tabbar/TabScreens';
@@ -34,16 +35,18 @@ const HUD = {
     playW: 484,
     playH: 128,
     playBottom: 84,
+    /** Просвет между переключателем сложности и «Играть». */
+    modeGap: 34,
     /** Верхняя строка (звёзды, выключатели) — поверх экранов вкладок. */
     topDepth: 25,
     /** Карта видна чуть ниже верха нижнего меню (под его скруглёнными углами). */
     underBar: 40,
     /** «К текущему»: размер и высота над низом. */
     toCurSize: 96,
-    toCurAbovePlay: 64,
+    toCurAbovePlay: 30,
     /** Затемнения у краёв экрана: высота. */
     topFadeH: 300,
-    bottomFadeH: 330,
+    bottomFadeH: 440,
     /** Ниже/выше этой полосы (от краёв экрана) текущий узел считается ушедшим с экрана. */
     offscreen: 150 * K,
     /** Логотип, «Спаси Лапкинса!» и сброс под «Стартом» (от уровня 1 вниз); logoUnit — px на единицу макета логотипа. */
@@ -102,6 +105,7 @@ export class Menu extends Phaser.Scene
     private toastBg!: Phaser.GameObjects.Graphics;
     private toastTween: Phaser.Tweens.TweenChain | Phaser.Tweens.Tween | null = null;
     private playButton!: JellyPill;
+    private modeSwitch!: DifficultySwitch;
 
     // Нижнее меню и экран открытой вкладки (кроме «Мир» — это сама карта).
     private tabBar: TabBar | null = null;
@@ -158,7 +162,7 @@ export class Menu extends Phaser.Scene
         {
             map.setScroll(data.scroll);
         }
-        else if (levelY(this.current) - map.layout.scrollBounds(this.viewH).max > this.viewH * 0.3)
+        else if (levelY(this.current) - map.layout.scrollBounds(this.viewH).max > this.viewH * 0.22)
         {
             // Начало карты: текущий узел и так хорошо виден у самого низа — показываем и название игры.
             map.setScroll(map.layout.scrollBounds(this.viewH).max);
@@ -254,7 +258,7 @@ export class Menu extends Phaser.Scene
         }
 
         const onMap = id === 'world';
-        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.toast ].forEach((o) => o.setVisible(onMap));
+        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.modeSwitch, this.toast ].forEach((o) => o.setVisible(onMap));
         this.toCur.setVisible(onMap && this.toCurShown);
     }
 
@@ -273,7 +277,7 @@ export class Menu extends Phaser.Scene
 
         if (s === undefined)
         {
-            s = progress.isCompleted(n) ? Math.max(1, progress.starsOf(n, getLevel(n).timeLimitSec)) : 0;
+            s = progress.starsOf(n, getLevel(n).timeLimitSec);
             this.stars.set(n, s);
         }
 
@@ -391,8 +395,12 @@ export class Menu extends Phaser.Scene
         const playY = barTop - HUD.playBottom - HUD.playH / 2 - 14;
         this.createPlayButton(MAP_WIDTH / 2, playY, STRINGS.map.playSub(this.current, STRINGS.outfit[outfit]));
 
+        // Сложность: три режима всегда на виду; при выборе — короткое пояснение.
+        const modeY = playY - HUD.playH / 2 - HUD.modeGap - SWITCH.height / 2;
+        this.modeSwitch = new DifficultySwitch(this, MAP_WIDTH / 2, modeY, (mode) => this.showToast(STRINGS.mode[mode].hint)).setDepth(10);
+
         // «К текущему»: появляется, когда текущий узел ушёл с экрана.
-        const toCurY = playY - HUD.playH / 2 - HUD.toCurAbovePlay - HUD.toCurSize / 2;
+        const toCurY = modeY - SWITCH.height / 2 - HUD.toCurAbovePlay - HUD.toCurSize / 2;
         this.toCur = new JellyPill(this, right - HUD.toCurSize / 2, toCurY, '', {
             kind: 'cream', width: HUD.toCurSize, faceHeight: HUD.toCurSize, name: 'btn-to-current'
         }).setDepth(10);

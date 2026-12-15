@@ -61,7 +61,7 @@ export function chapterOf (levelId: number): ChapterInfo
 }
 
 /** Звёзды за победу (1..3) по доле оставшегося времени; 0 — уровень не пройден. */
-export function starsFor (bestTimeLeftSec: number | null, timeLimitSec: number): 0 | 1 | 2 | 3
+export function legacyStarsFor (bestTimeLeftSec: number | null, timeLimitSec: number): 0 | 1 | 2 | 3
 {
     if (bestTimeLeftSec === null)
     {

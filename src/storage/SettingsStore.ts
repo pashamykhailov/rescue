@@ -1,3 +1,5 @@
+import type { Difficulty } from '../core/rescueRun';
+import { DEFAULT_DIFFICULTY, DIFFICULTIES } from '../core/rescueRun';
 import type { KeyValueStorage } from './KeyValueStorage';
 
 /** Настройки игрока: звуки, музыка, вибрация, тряска и вспышки. */
@@ -15,6 +17,7 @@ export type SettingKey = keyof Settings;
 interface SettingsData extends Settings
 {
     version: 1;
+    difficulty: Difficulty;
 }
 
 /** По умолчанию всё включено. */
@@ -29,6 +32,7 @@ export class SettingsStore
     private readonly storage: KeyValueStorage;
     private readonly key: string;
     private data: Settings = { ...DEFAULT_SETTINGS };
+    private mode: Difficulty = DEFAULT_DIFFICULTY;
     private readonly listeners = new Set<(s: Settings) => void>();
 
     constructor (storage: KeyValueStorage, key = 'minty.settings')
@@ -42,9 +46,23 @@ export class SettingsStore
         return this.data;
     }
 
+    /** Выбранная сложность (действует с начала следующего забега). */
+    get difficulty (): Difficulty
+    {
+        return this.mode;
+    }
+
+    async setDifficulty (mode: Difficulty): Promise<void>
+    {
+        this.mode = mode;
+        await this.save();
+    }
+
     async load (): Promise<void>
     {
-        this.data = parseSettings(await this.storage.get(this.key));
+        const raw = await this.storage.get(this.key);
+        this.data = parseSettings(raw);
+        this.mode = parseDifficulty(raw);
         this.emit();
     }
 
@@ -58,7 +76,12 @@ export class SettingsStore
 
         this.data = { ...this.data, [key]: value };
         this.emit();
-        const out: SettingsData = { version: 1, ...this.data };
+        await this.save();
+    }
+
+    private async save (): Promise<void>
+    {
+        const out: SettingsData = { version: 1, ...this.data, difficulty: this.mode };
         await this.storage.set(this.key, JSON.stringify(out));
     }
 
@@ -84,6 +107,21 @@ export class SettingsStore
         {
             fn(this.data);
         }
+    }
+}
+
+/** В старых сохранениях сложности нет — берётся обычная. */
+function parseDifficulty (raw: string | null): Difficulty
+{
+    try
+    {
+        const mode = (JSON.parse(raw ?? '{}') as Partial<SettingsData> | null)?.difficulty;
+
+        return DIFFICULTIES.find((d) => d === mode) ?? DEFAULT_DIFFICULTY;
+    }
+    catch
+    {
+        return DEFAULT_DIFFICULTY;
     }
 }
 

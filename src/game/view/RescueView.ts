@@ -17,15 +17,16 @@ import { buildRoom } from './RoomView';
 import { visibleRect } from './safeArea';
 import { SuperMeterView } from './SuperMeterView';
 import { ThreatNumeral } from './ThreatNumeral';
-import { FONT_HEAVY, FONT_NUMERIC, hudPill, makeText } from './ui';
+import { FONT_HEAVY, hudPill, makeText } from './ui';
+import type { Stars } from '../../core/rescueRun';
 
 /** Высота лицевой грани плашек HUD (под ней ещё толщина HUD_PILL.thickness). */
 const PILL_FACE = 76;
 /** Ширина «трубки» колбы и её отступ от края корпуса. */
 const TRACK_W = HUD_FLASK.width - HUD_FLASK.wall * 2;
 
-/** Таймер краснеет при панике мишки или когда осталось столько секунд. */
-const TIMER_ALARM_SEC = 10;
+/** Размер звёздочки в плашке цели. */
+const GOAL_STAR = 34;
 
 /** Сколько плашек «−N%» может лететь одновременно. */
 const FLIGHT_POOL = 6;
@@ -66,7 +67,7 @@ function springHit (elapsed: number, ms: number, decay: number, freq: number): n
 }
 
 /**
- * Верхняя треть экрана: комната, мишка Лапкинс, угроза и HUD (уровень, таймер, цель, шкала угрозы).
+ * Верхняя треть экрана: комната, мишка Лапкинс, угроза и HUD (супер-приём, цель и звёзды, шкала угрозы).
  * Фон сцены закрывает всё над полем — новые фишки «выпадают» из-под него.
  */
 export class RescueView
@@ -76,17 +77,19 @@ export class RescueView
     readonly superMeter: SuperMeterView;
     private readonly scene: Phaser.Scene;
     private readonly threat: ThreatRenderer;
-    private readonly timerText: Phaser.GameObjects.Text;
-    private readonly timerIcon: Phaser.GameObjects.Image;
-    /** Плашка таймера: обычная (кремовая) и тревожная — переключаются видимостью. */
-    private readonly timerCalm: Phaser.GameObjects.NineSlice;
-    private readonly timerAlarm: Phaser.GameObjects.NineSlice;
-    /** Таймер целиком (для пульса в тревоге). */
-    private readonly timerGroup: Phaser.GameObjects.Container;
-    /** Снежинка «время стоит» у таймера. */
+    /** Звёзды, которые ещё можно получить за этот забег. */
+    private readonly goalStars: Phaser.GameObjects.Image[] = [];
+    private shownStars: Stars = 3;
+    private readonly goalDivider: Phaser.GameObjects.Image;
+    /** Плашка цели и звёзд: обычная (кремовая) и тревожная — переключаются видимостью. */
+    private readonly goalCalm: Phaser.GameObjects.NineSlice;
+    private readonly goalAlarm: Phaser.GameObjects.NineSlice;
+    /** Плашка целиком (для пульса в тревоге). */
+    private readonly goalGroup: Phaser.GameObjects.Container;
+    /** Снежинка «угроза стоит» у плашки цели. */
     private readonly freezeBadge: Phaser.GameObjects.Container;
     private frozen = false;
-    private timerHot = false;
+    private goalHot = false;
     /** Колба целиком (пружинит, когда в неё влетает «−N%»), тревожная часть жидкости (пульсирует). */
     private readonly gaugeGroup: Phaser.GameObjects.Container;
     private readonly gaugeAlarm: Phaser.GameObjects.Graphics;
@@ -141,7 +144,6 @@ export class RescueView
     private readonly numeral: ThreatNumeral | null;
     /** Поверхность жидкости для цифры (null — у угрозы нет поверхности). Создаётся один раз. */
     private readonly surfaceAt: ((x: number) => number) | null;
-    private shownSeconds = -1;
     /** Мишка заговорил (реплика показана): hot — «Ой-ой!», иначе «Фух!». Для звука и вибрации. */
     onSay: ((hot: boolean) => void) | null = null;
 
@@ -211,29 +213,32 @@ export class RescueView
         // Выше затемнения режима выбора цвета: она и есть кнопка «отмена».
         this.superMeter = new SuperMeterView(scene, 24, hudY, hudKeys.pill, hud, DEPTH.hud + 2, onSuper);
 
-        // Таймер: кремовая плашка с секундомером; при панике или в конце времени — тревожная (красная / красно-оранжевая).
-        const timerX = 24 + this.superMeter.width + 14;
-        const timerW = 196;
-        // Всё в контейнере с центром в середине плашки: в тревоге таймер «стучит» (пульс масштабом).
-        const tl = -timerW / 2;
-        this.timerCalm = hudPill(scene, TEX.hudPillCream, tl, -PILL_FACE / 2, timerW, PILL_FACE, 0);
-        this.timerAlarm = hudPill(scene, hudKeys.alarm, tl, -PILL_FACE / 2, timerW, PILL_FACE, 0).setVisible(false);
-        // Фишка цели — прямо в плашке таймера (вместо крупной плашки «Собирай:» в комнате, которая закрывала сцену).
+        // Цель и звёзды: кремовая плашка; при панике — тревожная (красная / красно-оранжевая).
+        const goalX = 24 + this.superMeter.width + 14;
+        const goalW = 196;
+        // Всё в контейнере с центром в середине плашки: в тревоге плашка «стучит» (пульс масштабом).
+        const tl = -goalW / 2;
+        this.goalCalm = hudPill(scene, TEX.hudPillCream, tl, -PILL_FACE / 2, goalW, PILL_FACE, 0);
+        this.goalAlarm = hudPill(scene, hudKeys.alarm, tl, -PILL_FACE / 2, goalW, PILL_FACE, 0).setVisible(false);
+        // Фишка цели — прямо в плашке (вместо крупной плашки «Собирай:» в комнате, которая закрывала сцену).
         const tileSize = 50;
         const target = scene.add.image(tl + 12 + tileSize / 2, 0, tileTextureKey(colorIndexOf(level.targetColor), 'none'));
         target.setScale(tileSize / target.width);
         this.targetChip = target;
         this.targetScale = target.scaleX;
-        // Тонкая черта между фишкой и временем.
-        this.timerIcon = scene.add.image(tl + 12 + tileSize + 9, 0, TEX.particleDot)
+        // Тонкая черта между фишкой и звёздами.
+        this.goalDivider = scene.add.image(tl + 12 + tileSize + 9, 0, TEX.particleDot)
             .setDisplaySize(3, 34).setTint(STYLE_COLORS.ink).setAlpha(0.2);
-        this.timerText = scene.add.text(tl + 12 + tileSize + 20, 1, '0:00', {
-            fontFamily: FONT_NUMERIC, fontSize: '48px', fontStyle: 'bold', color: STYLE_COLORS.inkCss
-        }).setOrigin(0, 0.5);
-        this.timerGroup = scene.add.container(timerX + timerW / 2, hudY, [ this.timerCalm, this.timerAlarm, target, this.timerIcon, this.timerText ])
+
+        for (let i = 0; i < 3; i++)
+        {
+            this.goalStars.push(scene.add.image(tl + 12 + tileSize + 34 + i * 36, 0, TEX.mapStar).setDisplaySize(GOAL_STAR, GOAL_STAR));
+        }
+
+        this.goalGroup = scene.add.container(goalX + goalW / 2, hudY, [ this.goalCalm, this.goalAlarm, target, this.goalDivider, ...this.goalStars ])
             .setDepth(hudDepth);
 
-        // Значок «время стоит» (снежинка) на углу таймера: в режиме выбора цвета супер-приёма. Над затемнением.
+        // Значок «время стоит» (снежинка) на углу плашки: в режиме выбора цвета супер-приёма. Над затемнением.
         const flake = scene.add.graphics();
         flake.fillStyle(STYLE_COLORS.ink, 1);
         flake.fillCircle(0, 3, 21);
@@ -251,7 +256,7 @@ export class RescueView
 
         flake.fillStyle(0xffffff, 1);
         flake.fillCircle(0, 0, 4);
-        this.freezeBadge = scene.add.container(timerX + timerW - 8, hudY - PILL_FACE / 2 + 2, [ flake ])
+        this.freezeBadge = scene.add.container(goalX + goalW - 8, hudY - PILL_FACE / 2 + 2, [ flake ])
             .setDepth(DEPTH.hud + 2)
             .setVisible(false);
 
@@ -397,7 +402,7 @@ export class RescueView
         const panic = level > RESCUE.panicThreshold;
         this.numeral?.setValue(level, panic);
         this.drawGauge(level, panic);
-        this.updateTimerAlarm();
+        this.updateGoalAlarm();
 
         if (this.ready && panic !== this.panic)
         {
@@ -476,36 +481,38 @@ export class RescueView
     }
 
     /** Таймер тревожного цвета: мишка в панике или время на исходе. */
-    private updateTimerAlarm (): void
+    private updateGoalAlarm (): void
     {
-        const hot = this.threatLevel > RESCUE.panicThreshold || (this.shownSeconds >= 0 && this.shownSeconds <= TIMER_ALARM_SEC);
+        const hot = this.threatLevel > RESCUE.panicThreshold;
 
-        if (hot === this.timerHot)
+        if (hot === this.goalHot)
         {
             return;
         }
 
-        this.timerHot = hot;
-        this.timerCalm.setVisible(!hot);
-        this.timerAlarm.setVisible(hot);
-        this.timerIcon.setTint(hot ? STYLE_COLORS.cream : STYLE_COLORS.ink);
-        this.timerText.setColor(hot ? '#FFF3DA' : STYLE_COLORS.inkCss);
+        this.goalHot = hot;
+        this.goalCalm.setVisible(!hot);
+        this.goalAlarm.setVisible(hot);
+        this.goalDivider.setTint(hot ? STYLE_COLORS.cream : STYLE_COLORS.ink);
     }
 
-    setTimeLeft (seconds: number): void
+    /** Сколько звёзд ещё можно получить: потерянная мягко сжимается и бледнеет, без звука и упрёка. */
+    setStars (stars: Stars): void
     {
-        const whole = Math.max(0, Math.ceil(seconds));
-
-        if (whole === this.shownSeconds)
+        if (stars === this.shownStars)
         {
             return;
         }
 
-        this.shownSeconds = whole;
-        const m = Math.floor(whole / 60);
-        const s = whole % 60;
-        this.timerText.setText(`${m}:${s.toString().padStart(2, '0')}`);
-        this.updateTimerAlarm();
+        this.shownStars = stars;
+        this.goalStars.forEach((star, i) =>
+        {
+            if (i >= stars && star.alpha === 1)
+            {
+                star.setTint(0x000000);
+                this.scene.tweens.add({ targets: star, alpha: 0.2, scale: star.scaleX * 0.8, duration: 420, ease: 'Quad.easeOut' });
+            }
+        });
     }
 
     /**
@@ -542,12 +549,12 @@ export class RescueView
         f.pill.setPosition(f.x0, f.y0).setScale(0.2).setAlpha(1).setVisible(true);
     }
 
-    /** Режим выбора цвета супер-приёма: таймер и угроза стоят — таймер бледнеет, на углу снежинка. */
+    /** Режим выбора цвета супер-приёма: угроза стоит — плашка цели бледнеет, на углу снежинка. */
     setTimeFrozen (frozen: boolean): void
     {
         this.frozen = frozen;
         this.freezeBadge.setVisible(frozen).setScale(frozen ? 1 : 0.5);
-        this.timerGroup.setAlpha(frozen ? 0.55 : 1);
+        this.goalGroup.setAlpha(frozen ? 0.55 : 1);
 
         if (frozen)
         {
@@ -638,8 +645,8 @@ export class RescueView
             glowColor: this.hud.gaugeLight,
             pillKind: this.roomTheme.id,
             target: () => ({
-                x: this.timerGroup.x + target.x * this.timerGroup.scaleX,
-                y: this.timerGroup.y + target.y * this.timerGroup.scaleY,
+                x: this.goalGroup.x + target.x * this.goalGroup.scaleX,
+                y: this.goalGroup.y + target.y * this.goalGroup.scaleY,
                 size: target.displayWidth
             }),
             onDone: () =>
@@ -697,7 +704,7 @@ export class RescueView
         }
     }
 
-    /** Паника: рамка, виньетка, пунктир и колба пульсируют тревожным цветом; таймер «стучит». */
+    /** Паника: рамка, виньетка, пунктир и колба пульсируют тревожным цветом; плашка цели «стучит». */
     private updateAlarm (delta: number): void
     {
         const target = this.panic ? 1 : 0;
@@ -712,8 +719,8 @@ export class RescueView
         this.gaugeAlarm.setAlpha(0.55 + 0.4 * pulse);
 
         // Удар раз в секунду: короткий «тук» масштабом.
-        const beat = this.timerHot ? Math.max(0, Math.sin(this.clock * 0.001 * Math.PI * 2)) * REACTIONS.timerBeat : 0;
-        this.timerGroup.setScale(1 + beat);
+        const beat = this.goalHot ? Math.max(0, Math.sin(this.clock * 0.001 * Math.PI * 2)) * REACTIONS.goalBeat : 0;
+        this.goalGroup.setScale(1 + beat);
     }
 
     private updateFlights (delta: number): void

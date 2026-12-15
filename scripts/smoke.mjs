@@ -210,6 +210,31 @@ async function run ()
         return page.evaluate(() => !window.__game.scene.getScene('Menu').children.list.some((o) => String(o.name).startsWith('screen-')));
     });
 
+    await step('сложность: «Смело» → «Играть» → уровень идёт в этом режиме, выбор запомнился', async () =>
+    {
+        await page.evaluate(() => window.__level?.scene.start('Menu', {}));
+        await activeIs('Menu');
+        await page.waitForTimeout(600);
+        await tap('Menu', 'mode-brave');
+        await page.waitForTimeout(400);
+        const saved = await page.evaluate(() => window.__settings.difficulty === 'brave' && (localStorage.getItem('minty.settings') ?? '').includes('brave'));
+        await page.evaluate(() => { window.__level = undefined; });
+        await tap('Menu', 'btn-play');
+
+        if (!saved || !await activeIs('Level'))
+        {
+            return false;
+        }
+
+        // Уровень 1 в «Смело»: скорость угрозы из файла × 1,7.
+        const brave = await page.evaluate(() => window.__level.level.risePerSec);
+        await page.evaluate(() => window.__settings.setDifficulty('normal'));
+        await startLevel(1);
+        const normal = await page.evaluate(() => window.__level.level.risePerSec);
+
+        return Math.abs(brave / normal - 1.7 / 1.6) < 0.01;
+    });
+
     await step('уровень: пауза → «Меню»', async () =>
     {
         await startLevel(12);

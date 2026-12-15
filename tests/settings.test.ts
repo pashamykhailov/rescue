@@ -28,6 +28,26 @@ describe('SettingsStore', () =>
         expect(b.values).toEqual({ sfx: true, music: false, vibration: false, effects: true });
     });
 
+    it('сложность: обычная по умолчанию и в старых сохранениях, выбор запоминается вместе с остальным', async () =>
+    {
+        const storage = new MemoryStorage();
+        await storage.set('minty.settings', JSON.stringify({ version: 1, sfx: false }));
+        const a = new SettingsStore(storage);
+        await a.load();
+        expect(a.difficulty).toBe('normal');
+        await a.setDifficulty('brave');
+        await a.set('music', false);
+
+        const b = new SettingsStore(storage);
+        await b.load();
+        expect(b.difficulty).toBe('brave');
+        expect(b.values.sfx).toBe(false);
+
+        await storage.set('minty.settings', JSON.stringify({ version: 1, difficulty: 'nightmare' }));
+        await b.load();
+        expect(b.difficulty).toBe('normal');
+    });
+
     it('сообщает подписчикам сразу; отписка работает', async () =>
     {
         const store = new SettingsStore(new MemoryStorage());

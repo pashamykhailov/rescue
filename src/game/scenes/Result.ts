@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { FEEL, HERO_ART, ROOM, roomThemeFor, SAFE_AREA, STYLE_COLORS, TILE_COLORS } from '../../config/gameConfig';
 import type { WorldId } from '../../core/chapters';
-import { starsFor } from '../../core/chapters';
 import { STRINGS } from '../../config/strings';
 import { redrawCanvasTexture } from '../assets/loadTextures';
 import { drawPawStampTexture, PAW_STAMP_TEX } from '../assets/pawArt';
@@ -33,7 +32,7 @@ const R = {
     starsY: 206,
     starGap: 78,
     starScale: 1.25,
-    timeY: 278,
+    starsNoteY: 278,
     noteY: 196,
     primaryWon: 390,
     primaryLost: 286,
@@ -64,7 +63,7 @@ const SHEET: Record<WorldId, { body: number; dark: boolean }> = {
  * Экран результата «Кадр из сцены» (направление А, design-demos/results.html): сцена мира уровня (та же, что
  * в игре) показывает финал — победа: угроза ушла, мишка рад, сцена изредка повторяет ответ на сбор
  * (насос, ведро, скотч…); провал: угроза дошла до конца, смешная беда своего мира. Снизу — лист мира
- * (волна, лава, орнамент майя, сугроб, доски, металл) с заголовком, звёздами, временем и кнопками.
+ * (волна, лава, орнамент майя, сугроб, доски, металл) с заголовком, звёздами и кнопками.
  */
 export class Result extends Phaser.Scene
 {
@@ -88,7 +87,7 @@ export class Result extends Phaser.Scene
         fadeIn(this);
         audio.music.stop();
 
-        const { levelId, won, timeLeftSec, reason } = this.data_;
+        const { levelId, won, stars } = this.data_;
         const level = getLevel(levelId);
         const theme = roomThemeFor(level.threatType);
         const world = theme.id;
@@ -149,10 +148,10 @@ export class Result extends Phaser.Scene
         if (won)
         {
             this.celebrate(sheetTop - 260);
-            this.starsRow(cx, sheetTop + R.starsY, starsFor(timeLeftSec, level.timeLimitSec));
-            const timePill = makeJellyPill(this, cx, sheetTop + R.timeY, STRINGS.timeLeft(timeLeftSec), { kind: 'cream', faceHeight: 56, fontSize: 30 })
+            this.starsRow(cx, sheetTop + R.starsY, stars);
+            // За что столько звёзд — по-доброму и без цифр.
+            makeJellyPill(this, cx, sheetTop + R.starsNoteY, STRINGS.starsNote[stars], { kind: 'cream', faceHeight: 56, fontSize: 28 })
                 .setDepth(D.fx);
-            this.countUp(timePill, timeLeftSec);
             this.stampWin(levelId, vis.right - R.stampDX, vis.top + insets.top + R.stampDY);
             // Сцена изредка повторяет «ответ на сбор» (насос, ведро, скотч…) — кадр живой.
             this.time.addEvent({ delay: 2600, startAt: 1600, loop: true, callback: () => threat.pulse(1) });
@@ -164,7 +163,7 @@ export class Result extends Phaser.Scene
                 this.sooty(hero);
             }
 
-            makeHeavyText(this, cx, sheetTop + R.noteY, reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 24, textColor)
+            makeHeavyText(this, cx, sheetTop + R.noteY, STRINGS.lostThreat, 24, textColor)
                 .setAlpha(0.8).setDepth(D.fx);
         }
 
@@ -228,58 +227,6 @@ export class Result extends Phaser.Scene
                 }
             });
         }
-    }
-
-    /**
-     * Оставшееся время «набегает» от 0 до итога с тиканьем (тон растёт к концу); плашка подпрыгивает в конце.
-     * Ширина плашки — по итоговому тексту (задана при создании).
-     */
-    private countUp (pill: ReturnType<typeof makeJellyPill>, total: number): void
-    {
-        if (total <= 0)
-        {
-            return;
-        }
-
-        const duration = Math.min(FEEL.countUpMaxMs, total * FEEL.countUpPerSecMs);
-        let shown = -1;
-        let lastTick = -1e9;
-        pill.setLabel(STRINGS.timeLeft(0));
-
-        this.tweens.addCounter({
-            from: 0,
-            to: total,
-            delay: 350,
-            duration,
-            ease: 'Quad.easeOut',
-            onUpdate: (tween) =>
-            {
-                const v = Math.round(tween.getValue() ?? total);
-
-                if (v === shown)
-                {
-                    return;
-                }
-
-                shown = v;
-                pill.setLabel(STRINGS.timeLeft(v));
-
-                // Тиканье не чаще раза в 40 мс — на быстром счёте звук не сливается в гул.
-                const now = this.time.now;
-
-                if (now - lastTick >= 40)
-                {
-                    lastTick = now;
-                    audio.sfx.countTick(v / total);
-                }
-            },
-            onComplete: () =>
-            {
-                pill.setLabel(STRINGS.timeLeft(total));
-                haptics.tick();
-                this.tweens.add({ targets: pill, scale: { from: 1.12, to: 1 }, duration: 260, ease: 'Back.easeOut' });
-            }
-        });
     }
 
     /**

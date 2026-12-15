@@ -185,8 +185,8 @@ export class MapView
         return this.scroll.pos;
     }
 
-    /** Мгновенно поставить уровень n на долю экрана anchor от верха (0.58 — чуть ниже середины). */
-    jumpToLevel (n: number, anchor = 0.58): void
+    /** Мгновенно поставить уровень n на долю экрана anchor от верха (0.5 — середина: ниже переключатель и «Играть»). */
+    jumpToLevel (n: number, anchor = 0.5): void
     {
         this.scroll.pos = this.targetFor(n, anchor);
         this.scroll.vel = 0;
@@ -205,7 +205,7 @@ export class MapView
     }
 
     /** Плавно прокрутить к уровню n. */
-    glideToLevel (n: number, anchor = 0.58): void
+    glideToLevel (n: number, anchor = 0.5): void
     {
         this.scroll.vel = 0;
         this.glideTo = this.targetFor(n, anchor);

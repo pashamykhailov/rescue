@@ -28,7 +28,6 @@ export class Sfx
 {
     private readonly e: AudioEngine;
     private lastMatchVariant = -1;
-    private tickFlip = false;
     private readonly rng: () => number;
 
     constructor (engine: AudioEngine, rng: () => number = Math.random)
@@ -389,18 +388,6 @@ export class Sfx
 
         this.e.tone({ type: 'sine', freq: 720, freqEnd: 380, dur: 0.06, gain: 0.16 });
         this.e.noise({ dur: 0.02, gain: 0.04, filter: { type: 'highpass', freq: 3000 } });
-    }
-
-    /** Тиканье таймера в последние секунды (тик-так, тихо). */
-    timerTick (): void
-    {
-        if (!this.ok())
-        {
-            return;
-        }
-
-        this.tickFlip = !this.tickFlip;
-        this.e.tone({ type: 'sine', freq: this.tickFlip ? 1700 : 1400, dur: 0.03, gain: 0.07, filter: { type: 'bandpass', freq: 1600, q: 3 } });
     }
 
     /** Подсчёт оставшегося времени на экране результата: лёгкий счётчик с растущим тоном (k 0..1). */

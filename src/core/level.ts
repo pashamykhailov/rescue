@@ -44,6 +44,7 @@ export interface LevelData
     readonly hero: HeroOutfit;
     /** Цвет, сбор которого понижает угрозу. */
     readonly targetColor: ColorName;
+    /** Таймера в игре больше нет; число нужно только для звёзд в старых сохранениях. */
     readonly timeLimitSec: number;
     readonly startThreat: number;
     readonly risePerSec: number;

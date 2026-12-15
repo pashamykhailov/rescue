@@ -14,7 +14,7 @@ describe('ProgressStore', () =>
         expect(store.isUnlocked(1, order)).toBe(true);
         expect(store.isUnlocked(2, order)).toBe(false);
 
-        await store.markCompleted(1, 30);
+        await store.markCompleted(1, 2);
 
         expect(store.isCompleted(1)).toBe(true);
         expect(store.isUnlocked(2, order)).toBe(true);
@@ -34,7 +34,7 @@ describe('ProgressStore', () =>
 
         for (let id = 1; id <= 250; id++)
         {
-            await store.markCompleted(id, 10);
+            await store.markCompleted(id, 2);
         }
 
         expect(store.isUnlocked(251)).toBe(true);
@@ -50,9 +50,9 @@ describe('ProgressStore', () =>
     {
         const store = new ProgressStore(new MemoryStorage());
         await store.load();
-        await store.markCompleted(1, 10);
-        await store.markCompleted(2, 10);
-        await store.markCompleted(40, 10);
+        await store.markCompleted(1, 2);
+        await store.markCompleted(2, 2);
+        await store.markCompleted(40, 2);
 
         expect(store.currentLevel()).toBe(3);
         expect(store.highestUnlocked()).toBe(41);
@@ -89,14 +89,29 @@ describe('ProgressStore', () =>
         const storage = new MemoryStorage();
         const a = new ProgressStore(storage);
         await a.load();
-        await a.markCompleted(2, 40.7);
-        await a.markCompleted(2, 12);
+        await a.markCompleted(2, 3);
+        await a.markCompleted(2, 1);
 
         const b = new ProgressStore(storage);
         await b.load();
 
         expect(b.isCompleted(2)).toBe(true);
-        expect(b.bestTimeLeft(2)).toBe(40);
+        expect(b.starsOf(2, 100)).toBe(3);
+    });
+
+    it('новый забег не отнимает звёзды, заработанные при таймере', async () =>
+    {
+        const storage = new MemoryStorage();
+        await storage.set('minty.progress', JSON.stringify({ version: 1, completed: { 1: { bestTimeLeftSec: 50 }, 2: { bestTimeLeftSec: 3 } } }));
+        const store = new ProgressStore(storage);
+        await store.load();
+        await store.markCompleted(1, 1);
+        await store.markCompleted(2, 2);
+
+        const again = new ProgressStore(storage);
+        await again.load();
+        expect(again.starsOf(1, 100)).toBe(3);
+        expect(again.starsOf(2, 100)).toBe(2);
     });
 
     it('переживает повреждённые данные и сбрасывается', async () =>
@@ -108,7 +123,7 @@ describe('ProgressStore', () =>
         await store.load();
         expect(store.isCompleted(1)).toBe(false);
 
-        await store.markCompleted(1, 5);
+        await store.markCompleted(1, 2);
         await store.reset();
         expect(store.isCompleted(1)).toBe(false);
         expect(await storage.get('minty.progress')).toBeNull();

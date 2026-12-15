@@ -8,8 +8,10 @@ import * as W from './worldArt';
 import { BRAND_WORD_TEX, drawBrandWord, drawLoadingBg, drawPawStampTexture, drawSuperButton, PAW_STAMP_TEX, SUPER_BUTTON_TEX } from './pawArt';
 import { STRINGS } from '../../config/strings';
 import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
+import { DIFFICULTIES } from '../../core/rescueRun';
+import { drawModeIcon, MODE_ICON_SIZE } from './modeArt';
 import { drawTabGlow, drawTabRays, drawTabTile, TAB_IDS, TAB_TEX } from './tabArt';
-import { heroTextureKey, tabTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, roomDecorTextureKey, roomFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
+import { heroTextureKey, tabTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, modeTextureKey, roomAlarmFrameTextureKey, roomDecorTextureKey, roomFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
 
 /**
  * Источник текстуры:
@@ -118,6 +120,7 @@ function mapEntries (): TextureEntry[]
         canvas(TEX.mapStar, 48, 48, drawStarIcon),
         canvas(TEX.mapArrow, 48, 48, drawArrowIcon),
         canvas(TEX.mapFade, 8, 128, (g) => drawFadeStrip(g, 8, 128)),
+        ...DIFFICULTIES.map((mode) => canvas(modeTextureKey(mode), MODE_ICON_SIZE, MODE_ICON_SIZE, (g) => drawModeIcon(g, mode))),
         // Нижнее меню (желейная полка).
         canvas(TEX.tabGlow, 64, 64, drawTabGlow),
         canvas(TEX.tabRays, 256, 256, drawTabRays),

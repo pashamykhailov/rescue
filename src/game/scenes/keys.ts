@@ -1,3 +1,5 @@
+import type { Stars } from '../../core/rescueRun';
+
 export const SceneKeys = {
     Boot: 'Boot',
     Preload: 'Preload',
@@ -15,8 +17,6 @@ export interface ResultSceneData
 {
     readonly levelId: number;
     readonly won: boolean;
-    /** Сколько секунд оставалось на таймере. */
-    readonly timeLeftSec: number;
-    /** Причина поражения. */
-    readonly reason?: 'threat' | 'time';
+    /** Звёзды за этот забег (при поражении не показываются). */
+    readonly stars: Stars;
 }

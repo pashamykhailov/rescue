@@ -1,3 +1,4 @@
+import type { Difficulty } from '../../core/rescueRun';
 import type { WorldId } from '../../core/chapters';
 import type { HeroOutfit } from '../../core/level';
 import type { ColorIndex, SpecialKind } from '../../core/types';
@@ -96,6 +97,12 @@ export function mapNodeTextureKey (world: WorldId, state: 'done' | 'locked' | 'c
     const look = world === 'lava' ? 'lava' : 'water';
 
     return state === 'done' ? `map-node-done-${look}-${stars}` : `map-node-${state}-${look}`;
+}
+
+/** Значок сложности. */
+export function modeTextureKey (mode: Difficulty): string
+{
+    return `mode-${mode}`;
 }
 
 /** Слои кнопки-желе по виду (JELLY_KINDS): основа с толщиной и лицо, которое проседает при нажатии. */

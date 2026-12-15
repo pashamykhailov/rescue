@@ -2,10 +2,10 @@ import Phaser from 'phaser';
 import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, SUPER, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, ColorIndex, LevelData, Pos } from '../../core';
-import { Board, colorIndexOf, SuperMeter, ThreatMeter } from '../../core';
+import { applyDifficulty, Board, colorIndexOf, RescueRun, SuperMeter } from '../../core';
 import { getLevel } from '../levelRegistry';
 import { cascadeEscalation } from '../audio/tuning';
-import { audio, haptics, progress } from '../services';
+import { audio, haptics, progress, settings } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
@@ -36,15 +36,14 @@ export class Level extends Phaser.Scene
     private view!: BoardView;
     private rescue!: RescueView;
     private boardInput!: BoardInput;
-    private threat!: ThreatMeter;
+    /** Правила забега: угроза, ожидание раздумий, мягкая концовка, звёзды. */
+    private run!: RescueRun;
     private targetColor = 0;
     private state: LevelState = 'playing';
-    private lossReason: ResultSceneData['reason'];
-    private timeLeftSec = 0;
     private graceMs = 0;
     private busy = false;
     private paused = false;
-    /** Заставка цели на экране: таймер и угроза стоят, ходов нет. */
+    /** Заставка цели на экране: угроза стоит, ходов нет. */
     private intro = false;
     private pauseOverlay: Phaser.GameObjects.Container | null = null;
     private idleMs = 0;
@@ -54,8 +53,6 @@ export class Level extends Phaser.Scene
     private slowMoMs = 0;
     /** Угроза в начале последнего хода (для «на волоске»). */
     private threatAtMoveStart = 0;
-    /** Последняя секунда таймера, на которой тикнули. */
-    private lastTickSec = -1;
     /** Шкала супер-приёма (логика в core) и режим выбора цвета/удара. */
     private meter!: SuperMeter;
     private superFx!: SuperTargetView;
@@ -70,11 +67,10 @@ export class Level extends Phaser.Scene
 
     init (data: LevelSceneData): void
     {
-        this.level = getLevel(data?.levelId);
+        // Сложность берётся в начале уровня: сменили в настройках — подействует со следующего забега.
+        this.level = applyDifficulty(getLevel(data?.levelId), settings.difficulty);
         this.targetColor = colorIndexOf(this.level.targetColor);
         this.state = 'playing';
-        this.lossReason = undefined;
-        this.timeLeftSec = this.level.timeLimitSec;
         this.graceMs = INTRO_GRACE_MS;
         this.busy = false;
         this.paused = false;
@@ -84,7 +80,6 @@ export class Level extends Phaser.Scene
         this.finishing = false;
         this.slowMoMs = 0;
         this.threatAtMoveStart = 0;
-        this.lastTickSec = -1;
         this.superMode = 'idle';
         this.pendingArm = false;
     }
@@ -102,13 +97,13 @@ export class Level extends Phaser.Scene
         audio.setPaused(false);
 
         const { cols, rows, colors } = this.level;
-        this.threat = new ThreatMeter(this.level);
+        this.run = new RescueRun(this.level);
         // Шкала супер-приёма — новая на каждый уровень (заряд с нуля).
         this.meter = new SuperMeter();
         this.board = new Board({ cols, rows, colors, rng: Math.random });
         this.view = new BoardView(this, this.board.grid, boardThemeFor(this.level.threatType));
         this.rescue = new RescueView(this, this.level, () => this.setPaused(true), () => this.onSuperTap());
-        this.rescue.setTimeLeft(this.timeLeftSec);
+        this.rescue.setStars(this.run.stars);
         this.rescue.superMeter.onFull = () =>
         {
             audio.sfx.superReady();
@@ -122,7 +117,7 @@ export class Level extends Phaser.Scene
         });
 
         // Номер уровня (его плашку в HUD заняла шкала супер-приёма) и цель — в стартовой карточке; номер — ещё и в паузе.
-        // Пока заставка на экране, таймер и угроза стоят, поле не принимает ходы.
+        // Пока заставка на экране, угроза стоит, поле не принимает ходы.
         this.intro = true;
         this.boardInput.enabled = false;
         this.rescue.showGoalIntro(() =>
@@ -195,7 +190,7 @@ export class Level extends Phaser.Scene
 
         if (this.state === 'playing')
         {
-            // Пока игрок выбирает цвет для молнии или висит заставка цели, таймер и угроза стоят, подсказок нет.
+            // Пока игрок выбирает цвет для молнии или висит заставка цели, угроза стоит, подсказок нет.
             if (this.superMode !== 'targeting' && !this.intro)
             {
                 this.tickThreat(delta);
@@ -214,7 +209,13 @@ export class Level extends Phaser.Scene
         }
     }
 
-    // ---------- угроза и таймер ----------
+    /** Счётчик угрозы (автотесты меняют его напрямую). */
+    private get threat (): RescueRun['threat']
+    {
+        return this.run.threat;
+    }
+
+    // ---------- угроза ----------
 
     private tickThreat (delta: number): void
     {
@@ -225,41 +226,16 @@ export class Level extends Phaser.Scene
             return;
         }
 
-        const dt = delta / 1000;
-        this.timeLeftSec = Math.max(0, this.timeLeftSec - dt);
-        this.threat.tick(dt);
+        this.run.tick(delta / 1000);
 
         this.rescue.setThreat(this.threat.level);
-        this.rescue.setTimeLeft(this.timeLeftSec);
+        this.rescue.setStars(this.run.stars);
         this.updateHeroMood();
         audio.music.setThreat(this.threat.level);
-        this.tickTimer();
 
         if (this.threat.reachedTop)
         {
-            this.finish('lost', 'threat');
-        }
-        else if (this.timeLeftSec <= 0)
-        {
-            this.finish('lost', 'time');
-        }
-    }
-
-    /** Последние секунды: тихий тик-так раз в секунду. */
-    private tickTimer (): void
-    {
-        const sec = Math.ceil(this.timeLeftSec);
-
-        if (sec === this.lastTickSec)
-        {
-            return;
-        }
-
-        this.lastTickSec = sec;
-
-        if (sec > 0 && sec <= FEEL.timerTickSec)
-        {
-            audio.sfx.timerTick();
+            this.finish('lost');
         }
     }
 
@@ -338,7 +314,7 @@ export class Level extends Phaser.Scene
         }
 
         const before = this.threat.level;
-        this.threat.relieve(collected);
+        this.run.relieve(collected);
         audio.sfx.relief(this.level.threatType);
         this.rescue.setThreat(this.threat.level);
         // Плашка «−N%» вылетает из центра собранных фишек.
@@ -382,7 +358,7 @@ export class Level extends Phaser.Scene
         }
     }
 
-    private finish (state: 'won' | 'lost', reason?: ResultSceneData['reason']): void
+    private finish (state: 'won' | 'lost'): void
     {
         if (this.state !== 'playing')
         {
@@ -395,7 +371,6 @@ export class Level extends Phaser.Scene
         }
 
         this.state = state;
-        this.lossReason = reason;
         this.boardInput.enabled = false;
         this.boardInput.clearSelection();
         this.view.clearHint();
@@ -405,7 +380,7 @@ export class Level extends Phaser.Scene
         if (state === 'won')
         {
             this.rescue.hero.setState('saved');
-            void progress.markCompleted(this.level.id, this.timeLeftSec);
+            void progress.markCompleted(this.level.id, this.run.stars);
 
             // Победный ход доигрывается замедленно — «камера» задерживается на спасении.
             this.slowMoMs = FEEL.slowMoMs;
@@ -428,7 +403,7 @@ export class Level extends Phaser.Scene
         else
         {
             this.rescue.hero.setState('panic');
-            this.rescue.showBanner(reason === 'time' ? STRINGS.lostTime : STRINGS.lostThreat, 2000);
+            this.rescue.showBanner(STRINGS.lostThreat, 2000);
             audio.sfx.loseWah();
             haptics.lose();
         }
@@ -439,8 +414,7 @@ export class Level extends Phaser.Scene
         const data: ResultSceneData = {
             levelId: this.level.id,
             won: this.state === 'won',
-            timeLeftSec: Math.floor(this.timeLeftSec),
-            reason: this.lossReason
+            stars: this.run.stars
         };
 
         fadeTo(this, () => this.scene.start(SceneKeys.Result, data), 250);
@@ -472,6 +446,7 @@ export class Level extends Phaser.Scene
         }
         else
         {
+            this.run.moved();
             audio.sfx.swap();
             haptics.select();
             await this.view.playSwap(result, {
@@ -607,6 +582,7 @@ export class Level extends Phaser.Scene
         this.boardInput.enabled = false;
         this.boardInput.picker = null;
         this.meter.consume();
+        this.run.moved();
         // Фишки замирают сразу (хит-стоп), подсказка и затемнение уходят.
         this.view.setTargeting(false);
         this.superFx.setTargeting(false);

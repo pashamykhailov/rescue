@@ -122,11 +122,6 @@ export const FEEL = {
     slowMoMs: 520,
     /** Порог «на волоске»: угроза в начале победного хода. */
     closeCallThreat: 0.9,
-    /** Таймер: последние секунды тикают. */
-    timerTickSec: 10,
-    /** Экран результата: набегание оставшегося времени — мс на секунду и потолок общей длительности. */
-    countUpPerSecMs: 45,
-    countUpMaxMs: 1400,
     /** Печать «СПАСЁН» на победе: задержка после появления экрана, время падения, во сколько раз крупнее в начале,
      *  сила сплющивания при ударе (доля) и тряска экрана (мс, доля экрана). */
     stampDelayMs: 700,
@@ -254,7 +249,7 @@ export const REACTIONS = {
     frameAlarm: 0.9,
     vignette: 0.45,
     /** Пульс таймера (удар в секунду) и его сила. */
-    timerBeat: 0.06,
+    goalBeat: 0.06,
     /** Реплики: показ (мс) и пауза до следующей такой же, чтобы не частить у порога. */
     panicBubbleMs: 1700,
     panicBubbleCooldownMs: 7000,
@@ -677,6 +672,9 @@ export const JELLY_KINDS = {
     cream: { face: 0xfff3da, dark: 0xe2c79c, text: '#0B2E33' },
     /** Приглушённая (выключенный выключатель в меню). */
     muted: { face: 0xe0cdb4, dark: 0xb39c80, text: '#0B2E33' },
+    /** Фишка переключателя сложности: «Обычно» и «Смело» («Спокойно» — мята). */
+    sun: { face: 0xffb02e, dark: 0xd07f10, text: '#0B2E33' },
+    hot: { face: 0xff6a5a, dark: 0xb92a2b, text: '#0B2E33' },
     water: { face: 0x0f4a50, dark: 0x08292d, text: '#FFF3DA' },
     lava: { face: 0x5a2140, dark: 0x2e0d1f, text: '#FFF3DA' },
     sand: { face: 0x9a5a24, dark: 0x5e3410, text: '#FFF3DA' },

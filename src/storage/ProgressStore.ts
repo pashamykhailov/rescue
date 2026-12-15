@@ -1,10 +1,13 @@
-import { starsFor } from '../core/chapters';
+import { legacyStarsFor } from '../core/chapters';
+import type { Stars } from '../core/rescueRun';
 import type { KeyValueStorage } from './KeyValueStorage';
 
 interface LevelRecord
 {
-    /** Лучший результат: сколько секунд оставалось на таймере при победе. */
-    bestTimeLeftSec: number;
+    /** Лучшие звёзды за уровень. */
+    stars?: Stars;
+    /** Только в старых сохранениях (когда был таймер): остаток секунд, из него считаются старые звёзды. */
+    bestTimeLeftSec?: number;
 }
 
 interface ProgressData
@@ -19,7 +22,7 @@ const emptyData = (): ProgressData => ({ version: 1, completed: {} });
  * Прогресс игрока: какие уровни пройдены и с каким лучшим результатом.
  * Данные держатся в памяти и сохраняются в хранилище после каждого изменения.
  * Уровни бесконечные: уровень n открыт, если n = 1 или пройден уровень n − 1 (список всех уровней не нужен).
- * Формат сохранения прежний (version 1) — старые сохранения читаются без изменений.
+ * Старые сохранения (с остатком времени вместо звёзд) читаются, заработанные звёзды не пропадают.
  */
 export class ProgressStore
 {
@@ -45,11 +48,6 @@ export class ProgressStore
     isCompleted (levelId: number): boolean
     {
         return this.data.completed[String(levelId)] !== undefined;
-    }
-
-    bestTimeLeft (levelId: number): number | null
-    {
-        return this.data.completed[String(levelId)]?.bestTimeLeftSec ?? null;
     }
 
     /**
@@ -107,19 +105,27 @@ export class ProgressStore
         return this.highestUnlocked();
     }
 
-    /** Звёзды уровня 0..3 (0 — не пройден) по лучшему результату. */
-    starsOf (levelId: number, timeLimitSec: number): 0 | 1 | 2 | 3
+    /** Звёзды уровня 0..3 (0 — не пройден) по лучшему результату. timeLimitSec нужен только старым записям. */
+    starsOf (levelId: number, timeLimitSec: number): 0 | Stars
     {
-        return starsFor(this.bestTimeLeft(levelId), timeLimitSec);
+        const record = this.data.completed[String(levelId)];
+
+        if (!record)
+        {
+            return 0;
+        }
+
+        const old = legacyStarsFor(record.bestTimeLeftSec ?? null, timeLimitSec);
+
+        return Math.max(1, record.stars ?? 0, old) as Stars;
     }
 
-    async markCompleted (levelId: number, timeLeftSec: number): Promise<void>
+    async markCompleted (levelId: number, stars: Stars): Promise<void>
     {
         const key = String(levelId);
         const prev = this.data.completed[key];
-        const best = Math.max(prev?.bestTimeLeftSec ?? 0, Math.max(0, Math.floor(timeLeftSec)));
 
-        this.data.completed[key] = { bestTimeLeftSec: best };
+        this.data.completed[key] = { ...prev, stars: Math.max(prev?.stars ?? 0, stars) as Stars };
 
         if (!prev)
         {

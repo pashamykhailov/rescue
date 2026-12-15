@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAPTER_SIZE, chapterIndexOf, chapterInfo, chapterOf, starsFor, WORLD_CYCLE, worldOfThreat } from '../src/core/chapters';
+import { CHAPTER_SIZE, chapterIndexOf, chapterInfo, chapterOf, legacyStarsFor, WORLD_CYCLE, worldOfThreat } from '../src/core/chapters';
 
 describe('главы', () =>
 {
@@ -41,12 +41,12 @@ describe('главы', () =>
 
     it('звёзды по доле оставшегося времени', () =>
     {
-        expect(starsFor(null, 100)).toBe(0);
-        expect(starsFor(0, 100)).toBe(1);
-        expect(starsFor(19, 100)).toBe(1);
-        expect(starsFor(20, 100)).toBe(2);
-        expect(starsFor(39, 100)).toBe(2);
-        expect(starsFor(40, 100)).toBe(3);
-        expect(starsFor(10, 0)).toBe(1);
+        expect(legacyStarsFor(null, 100)).toBe(0);
+        expect(legacyStarsFor(0, 100)).toBe(1);
+        expect(legacyStarsFor(19, 100)).toBe(1);
+        expect(legacyStarsFor(20, 100)).toBe(2);
+        expect(legacyStarsFor(39, 100)).toBe(2);
+        expect(legacyStarsFor(40, 100)).toBe(3);
+        expect(legacyStarsFor(10, 0)).toBe(1);
     });
 });
