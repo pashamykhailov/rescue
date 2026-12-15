@@ -30,10 +30,10 @@ export interface RunRules
 
 /**
  * Правила забега. Подобраны ботом (npm run balance -- --mode=calm|normal|brave) при темпе 3,85 / 4,8 / 6 с на ход:
- * calm — 98/97/95 % побед, normal — 93/90/86 %, brave — 88/84/80 %. Менять — только с прогоном бота до и после.
+ * calm — 100/100/100 % побед, normal — 100/100/98 %, brave — 99/98/94 % (скорости снижены после игры на устройстве: «напрягает»). Менять — только с прогоном бота до и после.
  */
 export const RUN_RULES: RunRules = {
-    rise: { calm: 1.4, normal: 1.6, brave: 1.7 },
+    rise: { calm: 1, normal: 1.2, brave: 1.4 },
     startBonus: 0.1,
     startMax: 0.55,
     waitSec: 3.5,

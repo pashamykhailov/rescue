@@ -226,13 +226,13 @@ async function run ()
             return false;
         }
 
-        // Уровень 1 в «Смело»: скорость угрозы из файла × 1,7.
+        // Уровень 1 в «Смело»: скорость угрозы × 1,4, в «Обычно» — × 1,2 (RUN_RULES.rise).
         const brave = await page.evaluate(() => window.__level.level.risePerSec);
         await page.evaluate(() => window.__settings.setDifficulty('normal'));
         await startLevel(1);
         const normal = await page.evaluate(() => window.__level.level.risePerSec);
 
-        return Math.abs(brave / normal - 1.7 / 1.6) < 0.01;
+        return Math.abs(brave / normal - 1.4 / 1.2) < 0.01;
     });
 
     await step('уровень: пауза → «Меню»', async () =>
