@@ -11,6 +11,10 @@ import { MapView } from '../view/map/MapView';
 import { makeLogoRow } from '../view/brand';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
 import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, makeSettingsToggles, uiPressFeedback } from '../view/ui';
+import type { TabId } from '../assets/tabArt';
+import { TabBar } from '../view/tabbar/TabBar';
+import type { AnyTabScreen } from '../view/tabbar/TabScreens';
+import { SoonScreen, WardrobeScreen } from '../view/tabbar/TabScreens';
 import { SceneKeys } from './keys';
 
 const K = MAP_K;
@@ -26,10 +30,14 @@ const HUD = {
     /** Плашка главы под верхней строкой. */
     chapterGap: 24,
     chapterH: 60,
-    /** «Играть»: размер и отступ от низа. */
+    /** «Играть»: размер и отступ от нижнего меню. */
     playW: 484,
     playH: 128,
-    playBottom: 44,
+    playBottom: 84,
+    /** Верхняя строка (звёзды, выключатели) — поверх экранов вкладок. */
+    topDepth: 25,
+    /** Карта видна чуть ниже верха нижнего меню (под его скруглёнными углами). */
+    underBar: 40,
     /** «К текущему»: размер и высота над низом. */
     toCurSize: 96,
     toCurAbovePlay: 64,
@@ -59,6 +67,8 @@ interface MenuData
 {
     /** Прокрутка карты (при пересоздании сцены после смены размера экрана). */
     readonly scroll?: number;
+    /** Открытая вкладка нижнего меню (при пересоздании сцены). */
+    readonly tab?: TabId;
 }
 
 /**
@@ -89,6 +99,14 @@ export class Menu extends Phaser.Scene
     private toastText!: Phaser.GameObjects.Text;
     private toastBg!: Phaser.GameObjects.Graphics;
     private toastTween: Phaser.Tweens.TweenChain | Phaser.Tweens.Tween | null = null;
+    private playButton!: JellyPill;
+
+    // Нижнее меню и экран открытой вкладки (кроме «Мир» — это сама карта).
+    private tabBar: TabBar | null = null;
+    private tab: TabId = 'world';
+    private screen: AnyTabScreen | null = null;
+    private vis!: Phaser.Geom.Rectangle;
+    private insetTop = 0;
 
     constructor ()
     {
@@ -110,6 +128,14 @@ export class Menu extends Phaser.Scene
         this.viewTop = vis.y;
         this.viewH = vis.height;
         const level = getLevel(this.current);
+        this.vis = vis;
+        this.insetTop = insets.top;
+        this.screen = null;
+        this.tab = data.tab ?? 'world';
+
+        // Нижнее меню: Магазин · Персонаж · Мир · Таланты · Общение.
+        this.tabBar = new TabBar(this, vis, vis.centerX, Math.min(vis.width, MAP_WIDTH), insets.bottom, this.tab, (id) => this.onTab(id));
+        this.viewH = this.tabBar.top + HUD.underBar - vis.y;
 
         // Фон за картой (на широких экранах коврик уже экрана).
         this.bg = this.add.rectangle(vis.centerX, vis.centerY, vis.width + 4, vis.height + 4, 0xffd3a8).setDepth(-20);
@@ -121,24 +147,29 @@ export class Menu extends Phaser.Scene
             onTapLevel: (n) => this.onTapLevel(n)
         });
         this.map = map;
-        map.setViewport(vis.y, vis.height);
+        map.setViewport(vis.y, this.viewH);
         this.createMapFooter(map);
 
         if (data.scroll !== undefined)
         {
             map.setScroll(data.scroll);
         }
-        else if (levelY(this.current) - map.layout.scrollBounds(vis.height).max > vis.height * 0.3)
+        else if (levelY(this.current) - map.layout.scrollBounds(this.viewH).max > this.viewH * 0.3)
         {
             // Начало карты: текущий узел и так хорошо виден у самого низа — показываем и название игры.
-            map.setScroll(map.layout.scrollBounds(vis.height).max);
+            map.setScroll(map.layout.scrollBounds(this.viewH).max);
         }
         else
         {
             map.jumpToLevel(this.current);
         }
 
-        this.createHud(vis, insets.top, insets.bottom, level.hero);
+        this.createHud(vis, insets.top, level.hero);
+
+        if (this.tab !== 'world')
+        {
+            this.onTab(this.tab);
+        }
 
         // Музыка мира текущего уровня (зазвучит после первого касания — так требует браузер).
         audio.music.play(map.worldOfLevel(this.current), 0);
@@ -148,7 +179,7 @@ export class Menu extends Phaser.Scene
         const onResize = () =>
         {
             resizeTimer?.remove();
-            resizeTimer = this.time.delayedCall(150, () => this.scene.restart({ scroll: this.map?.scrollPos }));
+            resizeTimer = this.time.delayedCall(150, () => this.scene.restart({ scroll: this.map?.scrollPos, tab: this.tab }));
         };
         this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
 
@@ -158,6 +189,8 @@ export class Menu extends Phaser.Scene
             this.map?.destroy();
             this.map = null;
             this.toastTween = null;
+            this.tabBar = null;
+            this.screen = null;
         });
 
         if (import.meta.env.DEV)
@@ -168,15 +201,57 @@ export class Menu extends Phaser.Scene
         this.updateHud();
     }
 
-    override update (_time: number, delta: number): void
+    override update (time: number, delta: number): void
     {
         if (!this.map)
         {
             return;
         }
 
+        this.tabBar?.update(time);
+
+        if (this.screen)
+        {
+            this.screen.update(delta);
+
+            return;
+        }
+
         this.map.update(delta);
         this.updateHud();
+    }
+
+    // ---------- нижнее меню ----------
+
+    /** Переключение вкладки: карта («Мир») или экран вкладки поверх неё. */
+    private onTab (id: TabId): void
+    {
+        uiPressFeedback();
+        this.tab = id;
+        this.screen?.destroy();
+        this.screen = null;
+
+        const area = { vis: this.vis, top: this.vis.y + this.insetTop + HUD.top + HUD.barH + 24, bottom: this.tabBar?.top ?? this.vis.bottom, centerX: this.vis.centerX };
+
+        if (id === 'hero')
+        {
+            this.screen = new WardrobeScreen(this, area, this.current, getLevel(this.current).hero);
+        }
+        else if (id !== 'world')
+        {
+            this.screen = new SoonScreen(this, area, id);
+        }
+
+        if (this.screen)
+        {
+            const c = this.screen.container;
+            c.setAlpha(0).setY(24);
+            this.tweens.add({ targets: c, alpha: 1, y: 0, duration: 200, ease: 'Quad.easeOut' });
+        }
+
+        const onMap = id === 'world';
+        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.toast ].forEach((o) => o.setVisible(onMap));
+        this.toCur.setVisible(onMap && this.toCurShown);
     }
 
     // ---------- прогресс ----------
@@ -272,7 +347,7 @@ export class Menu extends Phaser.Scene
 
     // ---------- HUD ----------
 
-    private createHud (vis: Phaser.Geom.Rectangle, insetTop: number, insetBottom: number, outfit: keyof typeof STRINGS.outfit): void
+    private createHud (vis: Phaser.Geom.Rectangle, insetTop: number, outfit: keyof typeof STRINGS.outfit): void
     {
         const left = HUD.side;
         const right = MAP_WIDTH - HUD.side;
@@ -281,13 +356,14 @@ export class Menu extends Phaser.Scene
         // Затемнения у краёв: карта мягко уходит под HUD.
         this.topFade = this.add.image(vis.centerX, vis.y, TEX.mapFade).setOrigin(0.5, 0).setFlipY(true)
             .setDisplaySize(vis.width + 4, insetTop + HUD.topFadeH).setDepth(5);
-        this.bottomFade = this.add.image(vis.centerX, vis.bottom, TEX.mapFade).setOrigin(0.5, 1)
-            .setDisplaySize(vis.width + 4, insetBottom + HUD.bottomFadeH).setDepth(5);
+        const barTop = this.tabBar?.top ?? vis.bottom;
+        this.bottomFade = this.add.image(vis.centerX, barTop + HUD.underBar, TEX.mapFade).setOrigin(0.5, 1)
+            .setDisplaySize(vis.width + 4, HUD.underBar + HUD.bottomFadeH).setDepth(5);
 
         // Звёзды за все уровни.
         const total = this.totalStars();
         const pill = makeJellyPill(this, 0, barY, String(total), { kind: 'cream', faceHeight: HUD.barH, fontSize: 40, minWidth: 150 });
-        pill.setX(left + pill.pillWidth / 2).setDepth(10).setName('stars-total');
+        pill.setX(left + pill.pillWidth / 2).setDepth(HUD.topDepth).setName('stars-total');
         const star = this.add.image(-pill.pillWidth / 2 + 38, 0, TEX.mapStar).setScale(0.95);
         pill.label.setX(18);
         pill.add(star);
@@ -295,7 +371,7 @@ export class Menu extends Phaser.Scene
         // Четыре выключателя (звук, музыка, вибрация, тряска и вспышки), правый — у края.
         makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap * 1.5, barY, {
             size: HUD.barH, gap: HUD.toggleGap, onKind: 'cream', offKind: 'muted'
-        }).setDepth(10);
+        }).setDepth(HUD.topDepth);
 
         // Плашка главы (меняется при прокрутке).
         this.chipY = barY + HUD.barH / 2 + 14 + HUD.chapterGap + HUD.chapterH / 2;
@@ -308,7 +384,7 @@ export class Menu extends Phaser.Scene
         }).setOrigin(0, 0.5).setAlpha(0.8).setDepth(10);
 
         // «Играть»: номер уровня и образ Лапкинса.
-        const playY = vis.bottom - insetBottom - HUD.playBottom - HUD.playH / 2 - 14;
+        const playY = barTop - HUD.playBottom - HUD.playH / 2 - 14;
         this.createPlayButton(MAP_WIDTH / 2, playY, STRINGS.map.playSub(this.current, STRINGS.outfit[outfit]));
 
         // «К текущему»: появляется, когда текущий узел ушёл с экрана.
@@ -336,6 +412,7 @@ export class Menu extends Phaser.Scene
         const button = new JellyPill(this, x, y, STRINGS.play, {
             kind: 'mint', width: HUD.playW, faceHeight: HUD.playH, fontSize: 60, name: 'btn-play'
         }).setDepth(10);
+        this.playButton = button;
         button.label.setY(-14);
         const subText = makeHeavyText(this, 0, 38, sub, 26, STYLE_COLORS.inkCss).setAlpha(0.85);
         button.add(subText);

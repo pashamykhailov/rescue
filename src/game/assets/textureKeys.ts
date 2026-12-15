@@ -69,6 +69,9 @@ export const TEX = {
     mapStar: 'map-star',
     mapArrow: 'map-arrow',
     mapFade: 'map-fade',
+    /** Нижнее меню: белое свечение под активной вкладкой, лучи фона экранов вкладок. */
+    tabGlow: 'tab-glow',
+    tabRays: 'tab-rays',
     /** Знак Лапкинса «лапка-печать»: крупная (логотип, загрузка) и маленькая (бегунок загрузки). */
     pawStamp: 'paw-stamp',
     pawStampSmall: 'paw-stamp-small',
@@ -148,4 +151,10 @@ export function tileTextureKey (color: ColorIndex, special: SpecialKind): string
 export function heroTextureKey (outfit: HeroOutfit, state: 'calm' | 'panic' | 'saved' | 'blink'): string
 {
     return `hero-${outfit}-${state}`;
+}
+
+/** Желейный кубик вкладки нижнего меню. */
+export function tabTextureKey (id: string): string
+{
+    return `tab-${id}`;
 }

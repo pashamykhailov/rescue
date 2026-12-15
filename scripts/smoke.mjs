@@ -158,6 +158,38 @@ async function run ()
     await page.goto(URL);
     await step('загрузка → карта уровней', () => activeIs('Menu', 60000));
 
+    await step('нижнее меню: все вкладки → снова «Мир»', async () =>
+    {
+        const screenIs = (id) => page.evaluate((id) =>
+        {
+            const s = window.__game.scene.getScene('Menu');
+
+            return s.children.list.some((o) => o.name === `screen-${id}`);
+        }, id);
+
+        for (const id of [ 'shop', 'hero', 'talents', 'social' ])
+        {
+            await tap('Menu', `tab-${id}`);
+            await page.waitForTimeout(400);
+
+            if (!await screenIs(id))
+            {
+                return false;
+            }
+        }
+
+        // В гардеробе: другой мир и образ.
+        await tap('Menu', 'tab-hero');
+        await page.waitForTimeout(400);
+        await tap('Menu', 'world-lava');
+        await page.waitForTimeout(300);
+        await tap('Menu', 'tab-world');
+        await page.waitForTimeout(400);
+
+        return page.evaluate(() => window.__game.scene.isActive('Menu')
+            && !window.__game.scene.getScene('Menu').children.list.some((o) => String(o.name).startsWith('screen-')));
+    });
+
     await step('уровень: пауза → «Меню»', async () =>
     {
         await startLevel(12);

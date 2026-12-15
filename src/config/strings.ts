@@ -25,6 +25,24 @@ export const STRINGS = {
         playSub: (n: number, outfit: string) => `Уровень ${n} · ${outfit}`,
         locked: (n: number) => `Уровень ${n} пока закрыт`
     },
+    /** Нижнее меню и экраны его вкладок. */
+    tabs: {
+        shop: 'Магазин',
+        hero: 'Персонаж',
+        world: 'Мир',
+        talents: 'Таланты',
+        social: 'Общение',
+        soon: 'Скоро',
+        soonText: {
+            shop: [ 'Скоро здесь появятся наряды', 'и помощники для Лапкинса' ],
+            talents: [ 'Прокачивай супер-лапку', 'и свои умения — скоро!' ],
+            social: [ 'Друзья и команды —', 'совсем скоро!' ]
+        },
+        /** Гардероб (вкладка «Персонаж»). */
+        wardrobeOpen: (n: number) => `Встречается с уровня ${n}`,
+        wardrobeLocked: (n: number) => `Откроется на уровне ${n}`,
+        wardrobeCount: (open: number, total: number) => `Образы: ${open} из ${total}`
+    },
     /** Образы Лапкинса (поле hero уровня). */
     outfit: {
         diver: 'Водолаз',

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minty Rescue · нижнее меню</title>
+<style>
+:root{--ink:#0B2E33}
+*{box-sizing:border-box}
+body{margin:0;background:#F3ECDF;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,Inter,sans-serif}
+header{max-width:1320px;margin:0 auto;padding:34px 24px 6px}
+h1{font:900 36px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 10px}
+header p{max-width:900px;font-size:17px;margin:0 0 8px}
+nav{position:sticky;top:0;z-index:5;background:rgba(243,236,223,.94);backdrop-filter:blur(6px)}
+nav .in{max-width:1320px;margin:0 auto;padding:10px 24px;display:flex;gap:8px;flex-wrap:wrap}
+nav a{padding:7px 14px;border-radius:999px;background:#fff;color:var(--ink);text-decoration:none;font-weight:800;box-shadow:0 2px 0 #E2D3BA}
+section{max-width:1320px;margin:0 auto;padding:28px 24px 12px}
+section h2{font:900 30px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 6px}
+section .ask{margin:0 0 18px;font-size:16px;max-width:920px}
+.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+figure{margin:0}
+figcaption{font-size:13px;font-weight:800;opacity:.7;margin:5px 2px 0}
+canvas.ph{width:100%;aspect-ratio:390/844;border-radius:20px;display:block;background:#ddd;cursor:zoom-in;box-shadow:0 4px 0 #E2D3BA}
+.zoom{position:fixed;inset:0;background:rgba(11,46,51,.7);display:none;align-items:center;justify-content:center;z-index:20}
+.zoom.on{display:flex}
+.zoom canvas{height:min(94vh,844px);aspect-ratio:390/844;border-radius:26px}
+</style></head><body>
+<header>
+<h1>Нижнее меню: Магазин · Персонаж · Мир · Таланты · Общение</h1>
+<p>Пять вкладок внизу экрана, «Мир» (карта уровней) — посередине и открывается по умолчанию. Активная вкладка приподнята и подписана, остальные — только значком. Значки свои: сумка-корзинка, мордочка Лапкинса, кусочек коврика-карты с флажком, лапка с молнией (как супер-лапка), два мишки с сердечком.</p>
+<p>У каждого варианта — 5 экранов. «Мир» — настоящий кадр карты из игры (кнопка «Играть» встаёт над меню). «Персонаж» — гардероб: 30 образов по мирам, открытые и закрытые. Магазин, Таланты и Общение пока заглушки «Скоро» — покупок в игре нет. Нажмите на телефон, чтобы увеличить.</p>
+</header>
+<nav><div class="in"><a href="#A">А · Желейная полка</a><a href="#B">Б · Игрушечный ящик</a><a href="#C">В · Лапки-печати</a></div></nav>
+<section id="A"><h2>А · Желейная полка</h2>
+<p class="ask">Кремовая желейная полка, как плашки и кнопки игры. Каждая вкладка — желейный кубик своего цвета (как фишки), активный выпрыгивает над полкой, светится, под ним тёмная подпись. Самый «родной» для игры: тот же материал, что у кнопок.</p>
+<div class="row" data-dir="A"></div></section>
+<section id="B"><h2>Б · Игрушечный ящик</h2>
+<p class="ask">Меню — выдвижной ящик цвета текущего мира (в космосе фиолетовый, у воды бирюзовый — как рамка комнаты). В каждой ячейке игрушка-значок, активная «вылезает» из своей ячейки в луче тёплого света. Экраны вкладок — внутри коробки-комнаты мира.</p>
+<div class="row" data-dir="B"></div></section>
+<section id="C"><h2>В · Лапки-печати</h2>
+<p class="ask">Мятная лента-волна снизу; вкладки — кремовые кружки, активная становится большой печатью-лапкой (как знак игры и печать «СПАСЁН»), над лентой, с подписью по кругу. Образы в гардеробе — тоже печати. Самый «фирменный», но подпись мельче.</p>
+<div class="row" data-dir="C"></div></section>
+<div class="zoom" id="zoom"><canvas id="zc" width="780" height="1688"></canvas></div>
+<script>window.TAB_ASSETS = __ASSETS__;</script>
+<script>__BEAR__</script>
+<script>__TABBAR__</script>
+<script>
+const T = window.TABBAR;
+const pend = [];
+document.querySelectorAll('.row').forEach((row) =>
+{
+    const dir = T.DIRS[row.dataset.dir];
+    [ 2, 1, 0, 3, 4 ].forEach((tab) =>
+    {
+        const f = document.createElement('figure');
+        const cv = document.createElement('canvas');
+        cv.className = 'ph';
+        cv.width = T.PW * 2;
+        cv.height = T.PH * 2;
+        const cap = document.createElement('figcaption');
+        cap.textContent = T.TABS[tab].name;
+        f.append(cv, cap);
+        row.appendChild(f);
+        pend.push({ cv, dir, tab });
+        cv.onclick = () =>
+        {
+            const z = document.getElementById('zc');
+            const c = z.getContext('2d');
+            c.setTransform(2, 0, 0, 2, 0, 0);
+            T.phone(c, dir, tab);
+            document.getElementById('zoom').classList.add('on');
+        };
+    });
+});
+document.getElementById('zoom').onclick = () => document.getElementById('zoom').classList.remove('on');
+function draw ()
+{
+    let left = 0;
+    pend.forEach((p) =>
+    {
+        if (p.done) return;
+        const c = p.cv.getContext('2d');
+        c.setTransform(2, 0, 0, 2, 0, 0);
+        if (T.phone(c, p.dir, p.tab)) p.done = true; else left++;
+    });
+    if (left) setTimeout(draw, 100); else window.__done = true;
+}
+draw();
+</script>
+</body></html>

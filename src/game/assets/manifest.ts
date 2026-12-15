@@ -8,7 +8,8 @@ import * as W from './worldArt';
 import { BRAND_WORD_TEX, drawBrandWord, drawLoadingBg, drawPawStampTexture, drawSuperButton, PAW_STAMP_TEX, SUPER_BUTTON_TEX } from './pawArt';
 import { STRINGS } from '../../config/strings';
 import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
-import { heroTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, roomDecorTextureKey, roomFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
+import { drawTabGlow, drawTabRays, drawTabTile, TAB_IDS, TAB_TEX } from './tabArt';
+import { heroTextureKey, tabTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, roomAlarmFrameTextureKey, roomDecorTextureKey, roomFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
 
 /**
  * Источник текстуры:
@@ -116,7 +117,11 @@ function mapEntries (): TextureEntry[]
     const out: TextureEntry[] = [
         canvas(TEX.mapStar, 48, 48, drawStarIcon),
         canvas(TEX.mapArrow, 48, 48, drawArrowIcon),
-        canvas(TEX.mapFade, 8, 128, (g) => drawFadeStrip(g, 8, 128))
+        canvas(TEX.mapFade, 8, 128, (g) => drawFadeStrip(g, 8, 128)),
+        // Нижнее меню (желейная полка).
+        canvas(TEX.tabGlow, 64, 64, drawTabGlow),
+        canvas(TEX.tabRays, 256, 256, drawTabRays),
+        ...TAB_IDS.map((id) => canvas(tabTextureKey(id), TAB_TEX.size, TAB_TEX.size, (g) => drawTabTile(g, id, 'astronaut')))
     ];
 
     for (const world of [ 'water', 'lava' ] as const)
