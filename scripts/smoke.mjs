@@ -190,6 +190,26 @@ async function run ()
             && !window.__game.scene.getScene('Menu').children.list.some((o) => String(o.name).startsWith('screen-')));
     });
 
+    await step('после смены размера на вкладке «Персонаж» игра → «Меню» открывает «Мир»', async () =>
+    {
+        // Пересоздание карты из-за смены размера экрана, пока открыт гардероб (Phaser запоминает эти данные сцены).
+        await page.evaluate(() => window.__game.scene.getScene('Menu').scene.restart({ tab: 'hero', resized: true }));
+        await page.waitForTimeout(800);
+        await startLevel(3);
+        await page.evaluate(() => window.__level.setPaused(true));
+        await page.waitForTimeout(400);
+        await tap('Level', 'btn-menu');
+
+        if (!await activeIs('Menu'))
+        {
+            return false;
+        }
+
+        await page.waitForTimeout(500);
+
+        return page.evaluate(() => !window.__game.scene.getScene('Menu').children.list.some((o) => String(o.name).startsWith('screen-')));
+    });
+
     await step('уровень: пауза → «Меню»', async () =>
     {
         await startLevel(12);

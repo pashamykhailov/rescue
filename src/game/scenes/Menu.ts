@@ -67,8 +67,10 @@ interface MenuData
 {
     /** Прокрутка карты (при пересоздании сцены после смены размера экрана). */
     readonly scroll?: number;
-    /** Открытая вкладка нижнего меню (при пересоздании сцены). */
+    /** Открытая вкладка нижнего меню (только при пересоздании сцены из-за смены размера экрана). */
     readonly tab?: TabId;
+    /** Сцена пересоздана из-за смены размера экрана (а не открыта из игры). */
+    readonly resized?: boolean;
 }
 
 /**
@@ -131,7 +133,9 @@ export class Menu extends Phaser.Scene
         this.vis = vis;
         this.insetTop = insets.top;
         this.screen = null;
-        this.tab = data.tab ?? 'world';
+        // Phaser помнит данные прошлого запуска сцены, поэтому вкладку берём только при пересоздании из-за
+        // смены размера экрана; из игры и с загрузки всегда открывается «Мир» (карта).
+        this.tab = data.resized === true ? (data.tab ?? 'world') : 'world';
 
         // Нижнее меню: Магазин · Персонаж · Мир · Таланты · Общение.
         this.tabBar = new TabBar(this, vis, vis.centerX, Math.min(vis.width, MAP_WIDTH), insets.bottom, this.tab, (id) => this.onTab(id));
@@ -150,7 +154,7 @@ export class Menu extends Phaser.Scene
         map.setViewport(vis.y, this.viewH);
         this.createMapFooter(map);
 
-        if (data.scroll !== undefined)
+        if (data.resized === true && data.scroll !== undefined)
         {
             map.setScroll(data.scroll);
         }
@@ -179,7 +183,7 @@ export class Menu extends Phaser.Scene
         const onResize = () =>
         {
             resizeTimer?.remove();
-            resizeTimer = this.time.delayedCall(150, () => this.scene.restart({ scroll: this.map?.scrollPos, tab: this.tab }));
+            resizeTimer = this.time.delayedCall(150, () => this.scene.restart({ scroll: this.map?.scrollPos, tab: this.tab, resized: true }));
         };
         this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
 

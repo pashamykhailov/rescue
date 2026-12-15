@@ -94,7 +94,7 @@ export class Preload extends Phaser.Scene
         await generateManifestTextures(this, (done) => this.setBar(FILES_SHARE + done * (1 - FILES_SHARE)));
         await Promise.all([ progress.load(), settings.load() ]);
 
-        this.scene.start(SceneKeys.Menu);
+        this.scene.start(SceneKeys.Menu, {});
     }
 
     /** Редкие мятные искорки по фону (одни и те же при каждом запуске). */
