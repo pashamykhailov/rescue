@@ -6,7 +6,7 @@ import type { Difficulty } from '../../core/rescueRun';
 import { DIFFICULTIES } from '../../core/rescueRun';
 import { MODE_ICON_SIZE } from '../assets/modeArt';
 import { modeTextureKey } from '../assets/textureKeys';
-import { settings } from '../services';
+import { analytics, settings } from '../services';
 import { CREAM_CSS, JellyPill, makeHeavyText, uiPressFeedback } from './ui';
 
 /** Размеры в пикселях игры (макет design-demos/difficulty.html, вариант А). */
@@ -86,6 +86,7 @@ export class DifficultySwitch extends Phaser.GameObjects.Container
         if (mode !== settings.difficulty)
         {
             void settings.setDifficulty(mode);
+            analytics.track('difficulty_changed', { difficulty: mode });
             this.show(mode, true);
         }
 

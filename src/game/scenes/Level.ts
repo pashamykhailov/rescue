@@ -7,7 +7,8 @@ import type { Challenge, Move, Perks, SurpriseKind } from '../../core';
 import { worldOfThreat } from '../../core/chapters';
 import { getLevel } from '../levelRegistry';
 import { cascadeEscalation } from '../audio/tuning';
-import { audio, haptics, player, progress, settings } from '../services';
+import { runSummary } from '../analytics';
+import { analytics, audio, haptics, player, progress, settings } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
@@ -40,6 +41,8 @@ export class Level extends Phaser.Scene
     private challenge: Challenge | undefined;
     /** Звёзды домика за этот забег. */
     private houseStars = 0;
+    /** Какой кнопкой паузы ушли из уровня (для статистики). */
+    private leftBy: 'restart' | 'menu' | null = null;
     private board!: Board;
     private view!: BoardView;
     private rescue!: RescueView;
@@ -83,6 +86,7 @@ export class Level extends Phaser.Scene
         this.level = this.perks.level;
         this.challenge = data?.challenge;
         this.houseStars = 0;
+        this.leftBy = null;
         this.targetColor = colorIndexOf(this.level.targetColor);
         this.state = 'playing';
         this.graceMs = INTRO_GRACE_MS;
@@ -168,8 +172,14 @@ export class Level extends Phaser.Scene
         const autoPause = () => this.setPaused(true);
         this.game.events.on(Phaser.Core.Events.HIDDEN, autoPause);
         this.game.events.on(Phaser.Core.Events.BLUR, autoPause);
+        analytics.track('level_started', this.runProps());
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
         {
+            if (this.state === 'playing' && this.leftBy)
+            {
+                analytics.track('level_left', { ...this.runProps(), ...this.runEnd(), by: this.leftBy });
+            }
+
             this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause);
             this.game.events.off(Phaser.Core.Events.BLUR, autoPause);
             // Выход из уровня (в т.ч. из меню паузы): звук снова «не на паузе», время — обычное.
@@ -184,6 +194,17 @@ export class Level extends Phaser.Scene
         {
             (window as unknown as { __level?: Level }).__level = this;
         }
+    }
+
+    /** Что за забег — для статистики. */
+    private runProps ()
+    {
+        return { level: this.level.id, world: worldOfThreat(this.level.threatType), difficulty: settings.difficulty, challenge: this.challenge !== undefined };
+    }
+
+    private runEnd ()
+    {
+        return runSummary(this.run.seconds, this.run.moves, this.threat.level);
     }
 
     override update (time: number, delta: number): void
@@ -557,6 +578,7 @@ export class Level extends Phaser.Scene
         if (state === 'won')
         {
             this.rescue.hero.setState('saved');
+            analytics.track('level_won', { ...this.runProps(), ...this.runEnd(), stars: this.run.stars, first_time: !progress.isCompleted(this.level.id) });
             this.saveWin();
 
             // Победный ход доигрывается замедленно — «камера» задерживается на спасении.
@@ -580,6 +602,7 @@ export class Level extends Phaser.Scene
         else
         {
             this.rescue.hero.setState('panic');
+            analytics.track('level_lost', { ...this.runProps(), ...this.runEnd() });
             this.rescue.showBanner(STRINGS.lostThreat, 2000);
             audio.sfx.loseWah();
             haptics.lose();
@@ -908,8 +931,16 @@ export class Level extends Phaser.Scene
         const title = makeToyText(this, 0, top + 112, STRINGS.paused, { size: 84 });
         const tag = makeJellyPill(this, 0, top + 4, STRINGS.level(this.level.id), { kind: theme.id, faceHeight: 54, fontSize: 28, minWidth: 220 });
         const resume = makeJellyButton(this, 0, top + 262, STRINGS.resume, () => this.setPaused(false), { kind: 'mint', width: 400, name: 'btn-resume' });
-        const restart = makeJellyButton(this, 0, top + 386, STRINGS.restart, () => this.scene.restart({ levelId: this.level.id, challenge: this.challenge }), { kind: 'cream', width: 400, name: 'btn-restart' });
-        const menu = makeJellyButton(this, 0, top + 510, STRINGS.menu, () => this.scene.start(SceneKeys.Menu, {}), { kind: theme.id, width: 400, name: 'btn-menu' });
+        const restart = makeJellyButton(this, 0, top + 386, STRINGS.restart, () =>
+        {
+            this.leftBy = 'restart';
+            this.scene.restart({ levelId: this.level.id, challenge: this.challenge });
+        }, { kind: 'cream', width: 400, name: 'btn-restart' });
+        const menu = makeJellyButton(this, 0, top + 510, STRINGS.menu, () =>
+        {
+            this.leftBy = 'menu';
+            this.scene.start(SceneKeys.Menu, {});
+        }, { kind: theme.id, width: 400, name: 'btn-menu' });
         // Выключатели звуков, музыки, вибрации, тряски и вспышек — срабатывают сразу.
         const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 112 });
         const box = this.add.container(cx, cy, [ panel.container, title, tag, resume, restart, menu, toggles ]);

@@ -8,7 +8,7 @@ import { setSkin } from '../assets/skin';
 import { TEX } from '../assets/textureKeys';
 import { makePawStamp } from '../view/brand';
 import { readInvite } from '../invite';
-import { player, progress, settings } from '../services';
+import { analytics, player, progress, settings } from '../services';
 import { fitCameraToSafeArea, visibleRect } from '../view/safeArea';
 import { makeHeavyText } from '../view/ui';
 import { SceneKeys } from './keys';
@@ -98,7 +98,9 @@ export class Preload extends Phaser.Scene
         setSkin(player);
         await generateManifestTextures(this, (done) => this.setBar(FILES_SHARE + done * (1 - FILES_SHARE)));
 
-        this.scene.start(SceneKeys.Menu, { invite: readInvite() !== null });
+        const invited = readInvite() !== null;
+        analytics.track('game_opened', { level: progress.currentLevel(), difficulty: settings.difficulty, balance: player.balance, invited });
+        this.scene.start(SceneKeys.Menu, { invite: invited });
     }
 
     /** Редкие мятные искорки по фону (одни и те же при каждом запуске). */

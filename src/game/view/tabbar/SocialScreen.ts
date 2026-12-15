@@ -8,7 +8,7 @@ import { button, card, drawPortrait, drawPostcard, HEAVY, star, text } from '../
 import { clearInvite, currentInvite } from '../../invite';
 import { getLevel } from '../../levelRegistry';
 import { heroLook } from '../../look';
-import { progress } from '../../services';
+import { analytics, progress } from '../../services';
 import type { ShareResult } from '../../share';
 import { shareLink, sharePicture } from '../../share';
 import type { TabHost, TabScreenArea } from './Stage';
@@ -62,6 +62,7 @@ export class SocialScreen extends TabScreen
             if (invite)
             {
                 clearInvite();
+                analytics.track('challenge_accepted', { level: invite.level, friend_stars: invite.stars });
                 onAccept(invite);
             }
             else if (mine !== 0)
@@ -120,7 +121,14 @@ export class SocialScreen extends TabScreen
     private async send (challenge: Challenge): Promise<void>
     {
         const base = window.location.origin + window.location.pathname;
-        this.report(await shareLink(S.message(challenge.level, challenge.stars), challengeUrl(base, challenge)));
+        const how = await shareLink(S.message(challenge.level, challenge.stars), challengeUrl(base, challenge));
+
+        if (how !== 'cancelled' && how !== 'failed')
+        {
+            analytics.track('challenge_shared', { ...challenge, how });
+        }
+
+        this.report(how);
     }
 
     private async sendPostcard (id: keyof typeof S.postcard, draw: (c: Ctx, w: number, h: number) => void): Promise<void>
@@ -133,7 +141,14 @@ export class SocialScreen extends TabScreen
         if (c)
         {
             draw(c, canvas.width, canvas.height);
-            this.report(await sharePicture(canvas, `lapkins-${id}.png`));
+            const how = await sharePicture(canvas, `lapkins-${id}.png`);
+
+            if (how !== 'cancelled' && how !== 'failed')
+            {
+                analytics.track('postcard_shared', { postcard: id, how });
+            }
+
+            this.report(how);
         }
     }
 

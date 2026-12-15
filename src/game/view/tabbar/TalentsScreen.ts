@@ -5,7 +5,7 @@ import type { TalentId } from '../../../core/talents';
 import { talentCost, talentValue } from '../../../core/talents';
 import type { Ctx } from '../../assets/heroKit';
 import { button, card, drawTalentIcon, drawTeam, pips, price, text } from '../../assets/shelfArt';
-import { player } from '../../services';
+import { analytics, player } from '../../services';
 import type { Art, TabHost, TabScreenArea } from './Stage';
 import { TabScreen } from './Stage';
 
@@ -112,6 +112,7 @@ export class TalentsScreen extends TabScreen
         {
             a.redraw();
             a.pop();
+            analytics.track('purchase', { kind: 'talent', item: id, price: next, balance: player.balance });
             this.bought(`${T.name[id]}: ${T.value[id](talentValue(id, player.talents[id]))}`);
         }
         else

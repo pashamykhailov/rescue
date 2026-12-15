@@ -5,7 +5,7 @@ import { MAP_TOYS, SEALS, SHOP_PRICE, TILE_SKINS } from '../../../core/goods';
 import { refreshSkin } from '../../assets/loadTextures';
 import { button, drawAwning, drawGood, drawShelf, price, tag, text } from '../../assets/shelfArt';
 import { setSkin } from '../../assets/skin';
-import { player } from '../../services';
+import { analytics, player } from '../../services';
 import type { Art, TabHost, TabScreenArea } from './Stage';
 import { TabScreen } from './Stage';
 
@@ -109,6 +109,7 @@ export class ShopScreen extends TabScreen
                 return;
             }
 
+            analytics.track('purchase', { kind: 'shop', item: g, price: SHOP_PRICE[g], balance: player.balance });
             this.bought(S.bought(S.name[g]));
         }
         else if (player.inUse(g) && !isToy(g))

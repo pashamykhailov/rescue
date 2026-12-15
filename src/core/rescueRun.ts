@@ -79,6 +79,7 @@ export class RescueRun
     private readonly risePerSec: number;
     private readonly rules: RunRules;
     private playedSec = 0;
+    private moveCount = 0;
     private sinceMoveSec = 0;
     private hotSec = 0;
     private criticalSec = 0;
@@ -91,9 +92,22 @@ export class RescueRun
         this.rules = rules;
     }
 
+    /** Сколько секунд шла игра (без заставки, пауз и выбора цвета). */
+    get seconds (): number
+    {
+        return this.playedSec;
+    }
+
+    /** Сколько ходов сделано (удар лапки — тоже ход). */
+    get moves (): number
+    {
+        return this.moveCount;
+    }
+
     /** Игрок сделал ход: угроза снова растёт в полную силу. */
     moved (): void
     {
+        this.moveCount++;
         this.sinceMoveSec = 0;
     }
 

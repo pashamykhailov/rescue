@@ -8,7 +8,7 @@ import { drawHeroFigure } from '../../assets/heroArt';
 import type { Ctx } from '../../assets/heroKit';
 import { button, card, drawCosyBar, drawHouseItem, drawRoom, drawWearIcon, HOUSE_PLACE, price, slab, star, text } from '../../assets/shelfArt';
 import { wornOutfit } from '../../assets/wearArt';
-import { player } from '../../services';
+import { analytics, player } from '../../services';
 import { uiPressFeedback } from '../ui';
 import type { TabHost, TabScreenArea } from './Stage';
 import { Art, MOCK_K, TabScreen } from './Stage';
@@ -271,6 +271,7 @@ export class HeroScreen extends TabScreen
         else if (player.buyWear(slot, it.id))
         {
             player.wear(slot, it.id);
+            analytics.track('purchase', { kind: 'wear', item: it.id, price: it.price, balance: player.balance });
             this.bought(S.boughtWear(S.item[it.id]));
         }
         else
@@ -326,6 +327,7 @@ export class HeroScreen extends TabScreen
             a?.pop();
             this.cosy.redraw();
             this.bear.pop();
+            analytics.track('purchase', { kind: 'house', item: id, price: housePrice(id), balance: player.balance });
             this.bought(S.placed(S.furniture[id]));
         }
         else

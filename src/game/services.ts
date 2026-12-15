@@ -6,6 +6,8 @@ import { getLevel } from './levelRegistry';
 import { GameAudio } from './audio';
 import type { Haptics } from './haptics/Haptics';
 import { createWebHaptics } from './haptics/WebHaptics';
+import type { Analytics } from './analytics';
+import { createAnalytics } from './analytics';
 
 // Общие сервисы игры. Чтобы перейти на Capacitor Preferences,
 // замените createDefaultStorage() на адаптер Capacitor — остальной код не изменится.
@@ -22,6 +24,9 @@ export const audio = new GameAudio();
 // Для Capacitor: написать CapacitorHaptics на основе PatternHaptics (драйвер — Haptics.impact / vibrate
 // из @capacitor/haptics) и подменить createWebHaptics(...) здесь — остальной код не изменится.
 export const haptics: Haptics = createWebHaptics(() => settings.values.vibration);
+
+/** Статистика (PostHog). Сменить сервис — здесь и в analytics/; в дев-режиме ничего не отправляет. */
+export const analytics: Analytics = createAnalytics();
 
 // Настройки применяются сразу (и после загрузки из хранилища).
 settings.onChange((s) =>
