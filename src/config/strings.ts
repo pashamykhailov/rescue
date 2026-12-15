@@ -58,7 +58,6 @@ export const STRINGS = {
         captain: 'Капитан',
         mechanic: 'Механик'
     },
-    collect: 'Собирай:',
     percent: (n: number) => `${n}%`,
     threat: {
         water: 'Вода прибывает!',
@@ -89,7 +88,10 @@ export const STRINGS = {
         phew: 'Фух!'
     },
     /** Стартовая заставка уровня: номер уровня и что происходит. */
-    levelIntro: (n: number, threat: string) => `Уровень ${n}\n${threat}`,
+    /** Карточка цели в начале уровня: «Чтобы спасти Лапкинса, собирай [фишка]». */
+    goalLead: 'Чтобы спасти Лапкинса,',
+    goalCollect: 'собирай',
+    goalTap: 'Коснись — и вперёд!',
     /** Супер-приём «Лапка-батарейка». */
     super: {
         ready: 'ЖМИ!',

@@ -44,6 +44,8 @@ export class Level extends Phaser.Scene
     private graceMs = 0;
     private busy = false;
     private paused = false;
+    /** Заставка цели на экране: таймер и угроза стоят, ходов нет. */
+    private intro = false;
     private pauseOverlay: Phaser.GameObjects.Container | null = null;
     private idleMs = 0;
     private hintShown = false;
@@ -107,8 +109,6 @@ export class Level extends Phaser.Scene
         this.view = new BoardView(this, this.board.grid, boardThemeFor(this.level.threatType));
         this.rescue = new RescueView(this, this.level, () => this.setPaused(true), () => this.onSuperTap());
         this.rescue.setTimeLeft(this.timeLeftSec);
-        // Номер уровня (его плашку в HUD заняла шкала супер-приёма) — в стартовой заставке и в паузе.
-        this.rescue.showBanner(STRINGS.levelIntro(this.level.id, STRINGS.threat[this.level.threatType]), 1500);
         this.rescue.superMeter.onFull = () =>
         {
             audio.sfx.superReady();
@@ -119,6 +119,16 @@ export class Level extends Phaser.Scene
         {
             audio.sfx.select();
             haptics.select();
+        });
+
+        // Номер уровня (его плашку в HUD заняла шкала супер-приёма) и цель — в стартовой карточке; номер — ещё и в паузе.
+        // Пока заставка на экране, таймер и угроза стоят, поле не принимает ходы.
+        this.intro = true;
+        this.boardInput.enabled = false;
+        this.rescue.showGoalIntro(() =>
+        {
+            this.intro = false;
+            this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.busy;
         });
 
         // Мишка заговорил: тарабарщина «ой-ой» / «фух», при входе в панику — ещё и смешная сирена.
@@ -185,13 +195,13 @@ export class Level extends Phaser.Scene
 
         if (this.state === 'playing')
         {
-            // Пока игрок выбирает цвет для молнии, таймер и угроза стоят (без спешки), подсказок нет.
-            if (this.superMode !== 'targeting')
+            // Пока игрок выбирает цвет для молнии или висит заставка цели, таймер и угроза стоят, подсказок нет.
+            if (this.superMode !== 'targeting' && !this.intro)
             {
                 this.tickThreat(delta);
             }
 
-            if (this.superMode === 'idle')
+            if (this.superMode === 'idle' && !this.intro)
             {
                 this.updateHint(delta);
             }
@@ -472,7 +482,7 @@ export class Level extends Phaser.Scene
         }
 
         this.busy = false;
-        this.boardInput.enabled = this.state === 'playing' && !this.paused;
+        this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.intro;
 
         // Лапку нажали во время хода — выбор цвета сразу после него.
         if (this.pendingArm)
@@ -633,7 +643,7 @@ export class Level extends Phaser.Scene
 
         this.superMode = 'idle';
         this.busy = false;
-        this.boardInput.enabled = this.state === 'playing' && !this.paused;
+        this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.intro;
         this.resetIdle();
     }
 
@@ -706,7 +716,7 @@ export class Level extends Phaser.Scene
         else
         {
             this.tweens.resumeAll();
-            this.boardInput.enabled = !this.busy;
+            this.boardInput.enabled = !this.busy && !this.intro;
             this.pauseOverlay?.destroy();
             this.pauseOverlay = null;
         }

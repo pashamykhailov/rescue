@@ -3,6 +3,7 @@ import type { HudTheme } from '../../config/gameConfig';
 import { DEPTH, HERO_ART, REACTIONS, RESCUE, ROOM, roomThemeFor, SAFE_AREA, STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { LevelData } from '../../core/level';
+import type { RoomTheme } from '../../config/gameConfig';
 import { colorIndexOf } from '../../core/level';
 import { HERO_LINES } from '../assets/heroArt';
 import { HUD_FLASK, HUD_PILL, RELIEF_PILL } from '../assets/placeholders';
@@ -11,6 +12,7 @@ import { HeroView } from './HeroView';
 import type { ThreatArea, ThreatRenderer } from './threats';
 import { threatLineY } from './threats/ThreatRenderer';
 import { createThreatRenderer } from './threats';
+import { GoalIntroView } from './GoalIntroView';
 import { buildRoom } from './RoomView';
 import { visibleRect } from './safeArea';
 import { SuperMeterView } from './SuperMeterView';
@@ -93,6 +95,9 @@ export class RescueView
     private readonly targetChip: Phaser.GameObjects.Image;
     private readonly targetScale: number;
     private targetHit = -1;
+    /** Данные уровня для заставки цели. */
+    private readonly level: LevelData;
+    private readonly roomTheme: RoomTheme;
     /** Пунктир порога паники на стене. */
     private readonly wallMark: Phaser.GameObjects.Graphics | null;
     /** Тревога комнаты: рамка и виньетка. */
@@ -143,11 +148,13 @@ export class RescueView
     constructor (scene: Phaser.Scene, level: LevelData, onPause: () => void, onSuper: () => void)
     {
         this.scene = scene;
+        this.level = level;
 
         // Комната-коробка: на широких экранах продолжается за края безопасной области.
         const vis = visibleRect(scene);
         // Оформление комнаты (стены, гирлянда, цифра) выбирается по типу угрозы — без кода на уровень.
         const roomTheme = roomThemeFor(level.threatType);
+        this.roomTheme = roomTheme;
         const room = buildRoom(scene, vis, roomTheme);
         const centerX = SAFE_AREA.width / 2;
 
@@ -613,6 +620,35 @@ export class RescueView
         this.bubbleElapsed = 0;
         this.bubbleMs = hot ? REACTIONS.panicBubbleMs : REACTIONS.phewBubbleMs;
         this.bubbleIsHot = hot;
+    }
+
+    /**
+     * Заставка начала уровня: карточка «Чтобы спасти Лапкинса, собирай [фишка]», потом фишка улетает
+     * в плашку таймера (до прилёта фишка в таймере скрыта).
+     */
+    showGoalIntro (onDone: () => void): void
+    {
+        const target = this.targetChip;
+        target.setAlpha(0);
+        new GoalIntroView(this.scene, {
+            levelId: this.level.id,
+            threat: STRINGS.threat[this.level.threatType],
+            tileKey: target.texture.key,
+            bgColor: this.hud.pillDark,
+            glowColor: this.hud.gaugeLight,
+            pillKind: this.roomTheme.id,
+            target: () => ({
+                x: this.timerGroup.x + target.x * this.timerGroup.scaleX,
+                y: this.timerGroup.y + target.y * this.timerGroup.scaleY,
+                size: target.displayWidth
+            }),
+            onDone: () =>
+            {
+                target.setAlpha(1);
+                this.targetHit = 0;
+                onDone();
+            }
+        });
     }
 
     showBanner (message: string, holdMs = 1100): void
