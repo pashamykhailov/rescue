@@ -1,5 +1,8 @@
 import type { Difficulty } from '../../core/rescueRun';
 import type { TourId } from '../../core/tour';
+import type { SettingKey } from '../../storage/SettingsStore';
+import type { TabId } from '../assets/tabArt';
+import type { RunUsage } from './runUsage';
 
 interface RunProps
 {
@@ -10,7 +13,7 @@ interface RunProps
     readonly challenge: boolean;
 }
 
-interface RunEndProps extends RunProps
+interface RunEndProps extends RunProps, Readonly<RunUsage>
 {
     /** Секунды игры: без заставки, пауз и выбора цвета. */
     readonly seconds: number;
@@ -42,6 +45,10 @@ export interface AnalyticsEvents
     tour_finished: { readonly tour: TourId; readonly how: 'done' | 'skip'; readonly step: number };
     difficulty_changed: { readonly difficulty: Difficulty };
     purchase: PurchaseProps;
+    /** Открыл вкладку нижнего меню (карта — не в счёт). */
+    tab_opened: { readonly tab: TabId };
+    /** Переключил звук, музыку, вибрацию или тряску. */
+    setting_changed: { readonly setting: SettingKey; readonly on: boolean };
     challenge_shared: { readonly level: number; readonly stars: number; readonly how: string };
     challenge_accepted: { readonly level: number; readonly friend_stars: number };
     postcard_shared: { readonly postcard: string; readonly how: string };

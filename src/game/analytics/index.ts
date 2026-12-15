@@ -6,6 +6,8 @@ import { QueuedAnalytics } from './QueuedAnalytics';
 
 export type { Analytics } from './Analytics';
 export { runSummary } from './Analytics';
+export { emptyUsage } from './runUsage';
+export type { RunUsage } from './runUsage';
 
 /**
  * Статистика уходит только из выложенной игры. Дев-сервер, автопроверка и `npm run preview`

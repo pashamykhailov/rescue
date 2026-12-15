@@ -304,6 +304,11 @@ export class Menu extends Phaser.Scene
         this.toast.setAlpha(0);
         this.toCur.setVisible(onMap && this.toCurShown);
 
+        if (id !== 'world' && !reopened)
+        {
+            analytics.track('tab_opened', { tab: id });
+        }
+
         if (id !== 'world' && !reopened && !currentInvite())
         {
             const feature = tourOnOpen(id, tourFacts(), this.hasTip);

@@ -465,6 +465,79 @@ async function run ()
         return n === null ? !t : t?.view.step === n && t.view.talk !== null;
     }, { key, n }, { timeout: 15000 }).then(() => page.waitForTimeout(350)).then(() => true, () => false);
 
+    await step('статистика: вкладка, лапка, помощник и «Второй шанс» попадают в события', async () =>
+    {
+        // В дев-режиме события никуда не уходят — перехватываем их на входе.
+        await page.evaluate(async () =>
+        {
+            const { analytics } = await import('/src/game/services.ts');
+            window.__events = [];
+            analytics.track = (event, props) => window.__events.push({ event, ...props });
+            const g = window.__game;
+            g.scene.getScenes(true).forEach((x) => g.scene.stop(x.scene.key));
+            g.scene.start('Menu', {});
+        });
+        await activeIs('Menu');
+        await page.waitForTimeout(600);
+        await tap('Menu', 'tab-shop');
+        await page.waitForTimeout(400);
+        await startLevel(31);
+        await page.evaluate(() =>
+        {
+            const L = window.__level;
+            L.debugSurprise('helper');
+            L.debugCollect();
+            L.surprises.freezeLeft = 0;
+            L.graceMs = 0;
+            L.threat.raise(1, 1);
+        });
+        await page.waitForFunction(() => window.__level.usage.second_chance, null, { timeout: 5000 });
+        // Лапке не хватает одного очка: настоящий ход её дозарядит, дальше — удар.
+        await page.evaluate(() =>
+        {
+            const L = window.__level;
+            L.threat.drop(0.5);
+            L.debugSetCharge(1);
+            L.meter.points -= 1;
+        });
+
+        for (let i = 0; i < 25 && !await page.evaluate(() => window.__level.usage.paw_charged > 0); i++)
+        {
+            await page.evaluate(() =>
+            {
+                const L = window.__level;
+                const { hint } = L.debugInfo();
+                L.threat.drop(0.5);
+                L.threat.raise(0.5 - L.threat.level, 1);
+
+                return L.handleSwap(hint.a, hint.b);
+            });
+            await page.waitForTimeout(100);
+        }
+
+        await page.evaluate(async () =>
+        {
+            const L = window.__level;
+            L.threat.raise(0.8 - L.threat.level, 1);
+            await L.strike((L.targetColor + 1) % L.level.colors);
+            L.finish('lost');
+        });
+        const events = await page.evaluate(() => window.__events);
+        const end = events.find((e) => e.event === 'level_lost' || e.event === 'level_won');
+        const ok = events.some((e) => e.event === 'tab_opened' && e.tab === 'shop')
+            && end?.second_chance === true && end.helper_used === 1 && end.paw_charged >= 1 && end.paw_used === 1;
+
+        if (!ok)
+        {
+            throw new Error(JSON.stringify(events));
+        }
+
+        // Новый забег — счётчики с нуля.
+        await startLevel(31);
+
+        return page.evaluate(() => window.__level.usage.paw_used === 0 && window.__level.usage.second_chance === false);
+    });
+
     await step('первый запуск: «Играть» → урок на уровне → угроза стоит, потом пошла', async () =>
     {
         await openLesson(0);

@@ -10,7 +10,8 @@ import { getLevel } from '../levelRegistry';
 import { heroLook } from '../look';
 import { LOST_TIP } from '../tours';
 import { cascadeEscalation } from '../audio/tuning';
-import { runSummary } from '../analytics';
+import type { RunUsage } from '../analytics';
+import { emptyUsage, runSummary } from '../analytics';
 import { analytics, audio, haptics, player, progress, settings } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
@@ -48,6 +49,8 @@ export class Level extends Phaser.Scene
     private houseStars = 0;
     /** Какой кнопкой паузы ушли из уровня (для статистики). */
     private leftBy: 'restart' | 'menu' | null = null;
+    /** Чем пользовались за забег (для статистики). */
+    private usage: RunUsage = emptyUsage();
     private board!: Board;
     private view!: BoardView;
     private rescue!: RescueView;
@@ -94,6 +97,7 @@ export class Level extends Phaser.Scene
         this.challenge = data?.challenge;
         this.houseStars = 0;
         this.leftBy = null;
+        this.usage = emptyUsage();
         this.targetColor = colorIndexOf(this.level.targetColor);
         this.state = 'playing';
         this.graceMs = INTRO_GRACE_MS;
@@ -225,7 +229,7 @@ export class Level extends Phaser.Scene
 
     private runEnd ()
     {
-        return runSummary(this.run.seconds, this.run.moves, this.threat.level);
+        return { ...runSummary(this.run.seconds, this.run.moves, this.threat.level), ...this.usage };
     }
 
     override update (time: number, delta: number): void
@@ -299,6 +303,7 @@ export class Level extends Phaser.Scene
         if (this.run.tick(live))
         {
             // «Второй шанс»: угроза дошла до верха и один раз отступила.
+            this.usage.second_chance = true;
             this.rescue.showBanner(STRINGS.secondChance, 1400);
             audio.sfx.helper(worldOfThreat(this.level.threatType));
             haptics.superReady();
@@ -346,6 +351,7 @@ export class Level extends Phaser.Scene
 
             if (s.kind === 'helper')
             {
+                this.usage.helper_used++;
                 this.rescue.bonus.startHelper();
                 this.syncFrozen();
                 audio.sfx.helper(worldOfThreat(this.level.threatType));
@@ -353,14 +359,20 @@ export class Level extends Phaser.Scene
             }
             else if (s.kind === 'rainbow')
             {
+                this.usage.rainbow_used++;
                 this.rescue.bonus.startGem(this.level.colors);
                 this.chargeFromRainbow(pos);
                 audio.sfx.gem();
                 haptics.superReady();
             }
-            else if (pos)
+            else
             {
-                this.surpriseTiles.caught(s, pos);
+                this.usage[`${s.kind}_caught`]++;
+
+                if (pos)
+                {
+                    this.surpriseTiles.caught(s, pos);
+                }
             }
         }
     }
@@ -379,12 +391,14 @@ export class Level extends Phaser.Scene
 
         if (freed)
         {
+            this.usage.sticky_caught++;
             this.surpriseTiles.freed(freed);
             audio.sfx.sticky(true);
         }
 
         for (const s of dropped)
         {
+            this.usage[`${s.kind}_seen`]++;
             this.surpriseTiles.appear(s, settings.takeTip(s.kind));
             audio.sfx.surprise(s.kind);
         }
@@ -491,6 +505,11 @@ export class Level extends Phaser.Scene
             return;
         }
 
+        for (const { tile } of step.created)
+        {
+            this.usage[tile.special === 'colorBomb' ? 'bombs_made' : 'lines_made']++;
+        }
+
         if (charge)
         {
             this.chargeSuper(step, index);
@@ -536,7 +555,7 @@ export class Level extends Phaser.Scene
     private chargeSuper (step: CascadeStep, index: number): void
     {
         const before = this.meter.charge;
-        this.meter.addStep(step, index, this.targetColor);
+        this.countCharged(this.meter.addStep(step, index, this.targetColor));
 
         if (this.meter.charge === before || step.cleared.length === 0)
         {
@@ -555,11 +574,20 @@ export class Level extends Phaser.Scene
         this.rescue.superMeter.setCharge(this.meter.fraction, { x: sx / step.cleared.length, y: sy / step.cleared.length });
     }
 
+    /** Лапка только что зарядилась до конца — для статистики. */
+    private countCharged (filled: boolean): void
+    {
+        if (filled)
+        {
+            this.usage.paw_charged++;
+        }
+    }
+
     /** Талант «Радуга заряжает»: радужная фишка сразу добавляет заряд лапке. */
     private chargeFromRainbow (pos: Pos | undefined): void
     {
         const before = this.meter.charge;
-        this.meter.add(this.perks.rainbowCharge);
+        this.countCharged(this.meter.add(this.perks.rainbowCharge));
 
         if (this.meter.charge > before)
         {
@@ -941,6 +969,7 @@ export class Level extends Phaser.Scene
         this.boardInput.enabled = false;
         this.boardInput.picker = null;
         this.meter.consume();
+        this.usage.paw_used++;
         this.run.moved();
         // Фишки замирают сразу (хит-стоп), подсказка и затемнение уходят.
         this.view.setTargeting(false);
@@ -1016,6 +1045,7 @@ export class Level extends Phaser.Scene
 
         if (move)
         {
+            this.usage.hints_shown++;
             this.view.showHint(move.a, move.b);
             this.hintShown = true;
         }

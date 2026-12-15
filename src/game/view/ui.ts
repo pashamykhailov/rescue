@@ -4,7 +4,7 @@ import { FADE_RGB, JELLY_BUTTON, JELLY_KINDS, ROOM, STYLE_COLORS, TILE_PALETTE }
 import { HUD_PILL, JELLY, ROOM_FRAME } from '../assets/placeholders';
 import { jellyTextureKeys, roomFrameTextureKey, TEX } from '../assets/textureKeys';
 import type { SettingKey } from '../../storage/SettingsStore';
-import { audio, haptics, settings } from '../services';
+import { analytics, audio, haptics, settings } from '../services';
 import { addHiResCanvas } from './renderScale';
 import { sceneShaker } from './TraumaShake';
 
@@ -528,6 +528,7 @@ export function makeSettingToggle (
         down = false;
         // Сначала меняем настройку — включённый звук/вибрация сразу отзываются на это же нажатие.
         void settings.toggle(key);
+        analytics.track('setting_changed', { setting: key, on: settings.values[key] });
         uiPressFeedback();
 
         // Включили «тряску и вспышки» — экран легонько вздрагивает: видно, за что отвечает кнопка.
