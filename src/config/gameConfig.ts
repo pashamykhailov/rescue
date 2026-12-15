@@ -3,12 +3,6 @@ import type { WorldId } from '../core/chapters';
 import { worldOfThreat } from '../core/chapters';
 import type { ThreatType } from '../core/level';
 
-/**
- * Временный режим для просмотра дизайна: все уровни открыты в меню независимо от прогресса.
- * Перед релизом вернуть false.
- */
-export const UNLOCK_ALL_LEVELS = true;
-
 /** Безопасная область 9:16: всё важное помещается в неё на любом экране. */
 export const SAFE_AREA = {
     width: 720,

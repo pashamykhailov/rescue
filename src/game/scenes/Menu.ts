@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { STYLE_COLORS, UNLOCK_ALL_LEVELS } from '../../config/gameConfig';
+import { STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import { TEX } from '../assets/textureKeys';
 import { getLevel } from '../levelRegistry';
@@ -49,11 +49,10 @@ const HUD = {
     bottomFadeH: 440,
     /** Ниже/выше этой полосы (от краёв экрана) текущий узел считается ушедшим с экрана. */
     offscreen: 150 * K,
-    /** Логотип, «Спаси Лапкинса!» и сброс под «Стартом» (от уровня 1 вниз); logoUnit — px на единицу макета логотипа. */
+    /** Логотип, «Спаси Лапкинса!» под «Стартом» (от уровня 1 вниз); logoUnit — px на единицу макета логотипа. */
     logoY: 380,
     logoUnit: 0.8 * K,
-    tagY: 540,
-    resetY: 620
+    tagY: 540
 } as const;
 
 /** Цвета затемнений и плашки главы по миру. */
@@ -299,7 +298,7 @@ export class Menu extends Phaser.Scene
 
     private isUnlocked (n: number): boolean
     {
-        return UNLOCK_ALL_LEVELS || progress.isCompleted(n) || progress.isUnlocked(n);
+        return progress.isCompleted(n) || progress.isUnlocked(n);
     }
 
     // ---------- действия ----------
@@ -326,7 +325,7 @@ export class Menu extends Phaser.Scene
         fadeTo(this, () => this.scene.start(SceneKeys.Level, { levelId }));
     }
 
-    // ---------- низ карты: название и сброс прогресса ----------
+    // ---------- низ карты: название ----------
 
     private createMapFooter (map: MapView): void
     {
@@ -338,19 +337,7 @@ export class Menu extends Phaser.Scene
             kind: 'water', faceHeight: 46, fontSize: 24
         });
 
-        const reset = makeHeavyText(this, cx, y1 + HUD.resetY, STRINGS.resetProgress, 22, STYLE_COLORS.inkCss)
-            .setAlpha(0.5)
-            .setName('btn-reset')
-            .setInteractive({ useHandCursor: true });
-        const line = this.add.rectangle(cx, y1 + HUD.resetY + 16, reset.width, 2, STYLE_COLORS.ink, 0.3);
-        reset.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, async () =>
-        {
-            uiPressFeedback();
-            await progress.reset();
-            this.scene.restart();
-        });
-
-        map.overlay.add([ logo, tag, reset, line ]);
+        map.overlay.add([ logo, tag ]);
     }
 
     // ---------- HUD ----------

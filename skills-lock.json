@@ -1,5 +1,12 @@
 {
   "skills": {
+    "analytics": {
+      "commit": "913b9028f33948979784d5fe012f604d42eb9b7c",
+      "computedHash": "03520f3205d1bc19696a59ffe7f48e50e388cdfbde2edc93d2523e9b900e1f87",
+      "skillPath": "skills/analytics/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
     "appstore-review": {
       "commit": "c470b35375e8831d6298dda8722a8503fed47409",
       "computedHash": "27f43731154938885f78bd1f4d2741509607f91508432a3ca1e67e48956b3105",
@@ -11,6 +18,20 @@
       "commit": "425277d1cb93c3d1af7d8430bab84ebe958e0305",
       "computedHash": "1bfcb6125179e11880c453bd9773ee9786ac49443c31506687f94f65b2f464b3",
       "skillPath": "skills/capacitor-app-store/SKILL.md",
+      "source": "Cap-go/capgo-skills",
+      "sourceType": "github"
+    },
+    "capacitor-best-practices": {
+      "commit": "425277d1cb93c3d1af7d8430bab84ebe958e0305",
+      "computedHash": "431598279400b602833a36b75b6060a29e497963eaeb18a063064aff6ba7db9b",
+      "skillPath": "skills/capacitor-best-practices/SKILL.md",
+      "source": "Cap-go/capgo-skills",
+      "sourceType": "github"
+    },
+    "capacitor-performance": {
+      "commit": "425277d1cb93c3d1af7d8430bab84ebe958e0305",
+      "computedHash": "d354b3e7f0493761fafac5371465c843a75326521dfd57ea572f2ed7c6894e60",
+      "skillPath": "skills/capacitor-performance/SKILL.md",
       "source": "Cap-go/capgo-skills",
       "sourceType": "github"
     },
