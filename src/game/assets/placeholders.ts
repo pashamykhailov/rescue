@@ -624,12 +624,18 @@ export function drawJellyFace (ctx: Ctx, face: number): void
     ctx.fillStyle = g;
     rrectPath(ctx, o, o, s - o * 2, s - o * 2, r - o);
     ctx.fill();
+    // Светлая кромка и блик — строго внутри лица: без обрезки их углы вылезали за закругление
+    // (светлая «полоска-бордюр» над кнопками).
+    ctx.save();
+    rrectPath(ctx, o, o, s - o * 2, s - o * 2, r - o);
+    ctx.clip();
     ctx.fillStyle = css(shade(face, 1.12), 1);
-    rrectPath(ctx, o + 2, o + 2, s - o * 2 - 4, 6, 3);
+    rrectPath(ctx, o, o, s - o * 2, 8, 4);
     ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    rrectPath(ctx, 16, 10, s - 32, 18, 9);
+    rrectPath(ctx, 22, 11, s - 44, 16, 8);
     ctx.fill();
+    ctx.restore();
 }
 
 /** Замочек закрытого уровня: кремовый, в тёмном контуре. */
