@@ -18,6 +18,9 @@ export class BoardInput
      */
     picker: { onPick: (pos: Pos) => void; onPreview: (pos: Pos | null) => void } | null = null;
 
+    /** Урок: отвечают только эти клетки (пусто — ни одна). null — обычная игра. */
+    only: readonly Pos[] | null = null;
+
     private readonly view: BoardView;
     private readonly onSwap: (a: Pos, b: Pos) => void;
     private readonly onActivity: () => void;
@@ -61,6 +64,11 @@ export class BoardInput
         this.view.setPressed(null);
     }
 
+    private allows (cell: Pos | null): boolean
+    {
+        return this.only === null || (cell !== null && this.only.some((p) => samePos(p, cell)));
+    }
+
     private handleDown (pointer: Phaser.Input.Pointer): void
     {
         if (!this.enabled)
@@ -71,6 +79,12 @@ export class BoardInput
         this.onActivity();
 
         const cell = this.view.cellAt(pointer.worldX, pointer.worldY);
+
+        if (!this.allows(cell))
+        {
+            return;
+        }
+
         this.pressCell = cell;
         this.pressX = pointer.worldX;
         this.pressY = pointer.worldY;
@@ -131,7 +145,7 @@ export class BoardInput
 
         this.clearSelection();
 
-        if (to.row >= 0 && to.row < this.view.rows && to.col >= 0 && to.col < this.view.cols)
+        if (this.allows(to) && to.row >= 0 && to.row < this.view.rows && to.col >= 0 && to.col < this.view.cols)
         {
             this.onSwap(from, to);
         }

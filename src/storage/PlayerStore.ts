@@ -146,6 +146,12 @@ export class PlayerStore
         return SHOP_PRICE[id] === 0 || this.data.goods.includes(id);
     }
 
+    /** Купил ли хоть что-нибудь в магазине. */
+    get hasGoods (): boolean
+    {
+        return this.data.goods.length > 0;
+    }
+
     buyGood (id: ShopId): boolean
     {
         return !this.ownsGood(id) && this.pay(SHOP_PRICE[id], () => this.data.goods.push(id));

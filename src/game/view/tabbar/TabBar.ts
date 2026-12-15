@@ -4,7 +4,8 @@ import { STRINGS } from '../../../config/strings';
 import type { TabId } from '../../assets/tabArt';
 import { TAB_IDS, TAB_TEX } from '../../assets/tabArt';
 import { tabTextureKey, TEX } from '../../assets/textureKeys';
-import { CREAM_CSS, FONT_HEAVY } from '../ui';
+import type { JellyPill } from '../ui';
+import { CREAM_CSS, FONT_HEAVY, makeJellyPill } from '../ui';
 
 /**
  * Нижнее меню «Желейная полка» (макет design-demos/tabbar.html, вариант А; × MAP_K от макета 390):
@@ -53,6 +54,8 @@ export class TabBar
     private readonly label: Phaser.GameObjects.Container;
     private readonly labelBg: Phaser.GameObjects.Graphics;
     private readonly labelText: Phaser.GameObjects.Text;
+    /** Наклейки «Новое» на кубиках. */
+    private readonly badges = new Map<TabId, JellyPill>();
     private readonly sparkles: Phaser.GameObjects.Image[] = [];
     private readonly minX: number;
     private readonly maxX: number;
@@ -187,6 +190,28 @@ export class TabBar
         this.onSelect(id);
     }
 
+    /** На каких вкладках висит наклейка «Новое». */
+    setNew (ids: readonly string[]): void
+    {
+        for (const id of TAB_IDS)
+        {
+            const on = ids.includes(id);
+            const badge = this.badges.get(id);
+
+            if (on && !badge)
+            {
+                const pill = makeJellyPill(this.scene, 26, -70, STRINGS.tour.badge, { kind: 'hot', faceHeight: 50, fontSize: 32, name: `new-${id}` });
+                this.holders.get(id)?.add(pill);
+                this.badges.set(id, pill);
+            }
+            else if (!on && badge)
+            {
+                badge.destroy();
+                this.badges.delete(id);
+            }
+        }
+    }
+
     private applyActive (animate: boolean): void
     {
         const top = this.top;
@@ -266,6 +291,10 @@ export class TabBar
             tile.setY(Math.sin(time / 520) * 4);
             tile.setAngle(Math.sin(time / 900) * 2);
         }
+
+        // Наклейка «Новое» спокойно висит и раз в пару секунд подпрыгивает.
+        const beat = Math.max(0, Math.sin((time % 2200) / 2200 * Math.PI * 5)) * (time % 2200 < 880 ? 1 : 0);
+        this.badges.forEach((b) => b.setAngle(-7 + beat * 9).setScale(1 + beat * 0.12));
 
         this.sparkles.forEach((s, i) => s.setAlpha(0.55 + 0.45 * Math.sin(time / 300 + i * 2.1)));
 

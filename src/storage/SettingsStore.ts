@@ -18,7 +18,7 @@ interface SettingsData extends Settings
 {
     version: 1;
     difficulty: Difficulty;
-    /** Подсказки, которые игрок уже видел (плитки-сюрпризы). */
+    /** Подсказки, которые игрок уже видел (плитки-сюрпризы, обучение). */
     tips: readonly string[];
 }
 
@@ -73,6 +73,11 @@ export class SettingsStore
         void this.save();
 
         return true;
+    }
+
+    hasTip (id: string): boolean
+    {
+        return this.tips.has(id);
     }
 
     async load (): Promise<void>

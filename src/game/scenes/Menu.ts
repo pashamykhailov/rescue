@@ -5,7 +5,7 @@ import { TEX } from '../assets/textureKeys';
 import { getLevel } from '../levelRegistry';
 import { currentInvite } from '../invite';
 import { heroLook } from '../look';
-import { audio, haptics, player, progress } from '../services';
+import { analytics, audio, haptics, player, progress, settings } from '../services';
 import type { MapWorld } from '../view/map/layout';
 import { levelY, MAP_K, MAP_WIDTH, worldOfChapter } from '../view/map/layout';
 import { chapterLabel, MAT } from '../view/map/mapArt';
@@ -20,10 +20,18 @@ import type { TabHost, TabScreen, TabScreenArea } from '../view/tabbar/TabScreen
 import { HeroScreen, ShopScreen, SocialScreen, TalentsScreen } from '../view/tabbar/TabScreens';
 import type { Challenge } from '../../core/challenge';
 import type { HeroLook } from '../../core/level';
+import type { FeatureId } from '../../core/tour';
+import { ledTip, newPlaces, nextLead, seenTip, tourOnOpen } from '../../core/tour';
+import { featureSteps, tourFacts } from '../tours';
+import { ensureHeroTextures } from '../assets/loadTextures';
+import { heroTextureKey } from '../assets/textureKeys';
+import { boundsOf, TourView } from '../view/tour/TourView';
 import type { LevelSceneData } from './keys';
 import { SceneKeys } from './keys';
 
 const K = MAP_K;
+/** Обучение — поверх нижнего меню и подсказок. */
+const TOUR_DEPTH = 40;
 
 /** Раскладка HUD карты (пиксели игры; макет map-a.html × MAP_K). */
 const HUD = {
@@ -80,7 +88,14 @@ interface MenuData
     readonly resized?: boolean;
     /** Игру открыли по вызову друга: сразу показать вкладку «Общение». */
     readonly invite?: boolean;
+    /** Обучение, которое шло до смены размера экрана: продолжить с того же шага. */
+    readonly tour?: ActiveTour;
 }
+
+interface ActiveTour { readonly id: FeatureId; readonly step: number }
+
+/** Карта успевает появиться, потом Лапкинс начинает рассказ (мс). */
+const TOUR_DELAY = 650;
 
 /**
  * Стартовый экран — бесконечная карта уровней «Игровой коврик»: коврик-пазл, мятная дорожка, игрушки по краям,
@@ -124,6 +139,8 @@ export class Menu extends Phaser.Scene
     private mapLook = '';
     private vis!: Phaser.Geom.Rectangle;
     private insetTop = 0;
+    /** Обучение «за ручку» про новинку. */
+    private tour: { readonly id: FeatureId; readonly view: TourView } | null = null;
 
     constructor ()
     {
@@ -187,11 +204,15 @@ export class Menu extends Phaser.Scene
         }
 
         this.createHud(vis, insets.top, look);
+        this.tour = null;
+        this.tabBar.setNew(newPlaces(tourFacts(), this.hasTip));
 
         if (this.tab !== 'world')
         {
-            this.onTab(this.tab);
+            this.onTab(this.tab, data.resized === true);
         }
+
+        this.planTour(data);
 
         // Музыка мира текущего уровня (зазвучит после первого касания — так требует браузер).
         audio.music.play(map.worldOfLevel(this.current), 0);
@@ -201,7 +222,9 @@ export class Menu extends Phaser.Scene
         const onResize = () =>
         {
             resizeTimer?.remove();
-            resizeTimer = this.time.delayedCall(150, () => this.scene.restart({ scroll: this.map?.scrollPos, tab: this.tab, resized: true }));
+            resizeTimer = this.time.delayedCall(150, () => this.scene.restart({
+                scroll: this.map?.scrollPos, tab: this.tab, resized: true, tour: this.tour ? { id: this.tour.id, step: this.tour.view.step } : undefined
+            }));
         };
         this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
 
@@ -213,6 +236,7 @@ export class Menu extends Phaser.Scene
             this.toastTween = null;
             this.tabBar = null;
             this.screen = null;
+            this.tour = null;
         });
 
         if (import.meta.env.DEV)
@@ -231,6 +255,7 @@ export class Menu extends Phaser.Scene
         }
 
         this.tabBar?.update(time);
+        this.tour?.view.update(delta);
 
         if (this.screen)
         {
@@ -246,10 +271,13 @@ export class Menu extends Phaser.Scene
     // ---------- нижнее меню ----------
 
     /** Переключение вкладки: карта («Мир») или экран вкладки поверх неё. */
-    private onTab (id: TabId): void
+    private onTab (id: TabId, reopened = false): void
     {
         uiPressFeedback();
         this.tab = id;
+        // Пришли по подсказке или сами — рассказ с карты закончен, дальше говорит сам экран.
+        this.tour?.view.destroy();
+        this.tour = null;
         this.screen?.destroy();
         this.screen = null;
 
@@ -275,6 +303,94 @@ export class Menu extends Phaser.Scene
         this.toastTween?.stop();
         this.toast.setAlpha(0);
         this.toCur.setVisible(onMap && this.toCurShown);
+
+        if (id !== 'world' && !reopened && !currentInvite())
+        {
+            const feature = tourOnOpen(id, tourFacts(), this.hasTip);
+
+            if (feature)
+            {
+                settings.takeTip(seenTip(feature));
+                this.startTour(feature, 1);
+            }
+        }
+
+        this.tabBar?.setNew(newPlaces(tourFacts(), this.hasTip));
+    }
+
+    // ---------- обучение и новинки ----------
+
+    private readonly hasTip = (tip: string): boolean => settings.hasTip(tip);
+
+    /** Пришли на карту: если пора рассказать о новинке — ведём к ней (не больше одной за раз). */
+    private planTour (data: MenuData): void
+    {
+        if (data.resized === true)
+        {
+            if (data.tour)
+            {
+                this.startTour(data.tour.id, data.tour.step);
+            }
+
+            return;
+        }
+
+        const lead = this.tab === 'world' ? nextLead(tourFacts(), this.hasTip) : null;
+
+        if (lead)
+        {
+            this.time.delayedCall(TOUR_DELAY, () =>
+            {
+                // За это время игрок мог сам открыть вкладку или нажать «Играть».
+                if (this.tab === 'world' && this.input.enabled)
+                {
+                    settings.takeTip(ledTip(lead));
+                    this.startTour(lead, 0);
+                }
+            });
+        }
+    }
+
+    private startTour (id: FeatureId, index: number): void
+    {
+        const steps = featureSteps(id);
+
+        if (index >= steps.length)
+        {
+            return;
+        }
+
+        const look = heroLook(getLevel(this.current).hero);
+        ensureHeroTextures(this, look);
+        const bear = (): Phaser.Geom.Rectangle | null =>
+        {
+            // На экране «Персонаж» говорит сам мишка с экрана.
+            const art = this.tab === 'hero' ? this.screen?.find('hero-bear') : null;
+
+            return art ? Phaser.Geom.Rectangle.Inflate(boundsOf(art), -18, -60) : null;
+        };
+        this.tour = {
+            id,
+            view: new TourView(this, {
+                steps,
+                index,
+                depth: TOUR_DEPTH,
+                portrait: heroTextureKey(look, 'saved'),
+                speaker: bear,
+                onEnd: (how, step) =>
+                {
+                    this.tour = null;
+
+                    // Вкладку пропустили с карты — наклейка «Новое» остаётся, рассказ ждёт внутри.
+                    if (how === 'done' || step > 0)
+                    {
+                        settings.takeTip(seenTip(id));
+                    }
+
+                    analytics.track('tour_finished', { tour: id, how, step });
+                }
+            })
+        };
     }
 
     private openScreen (id: TabId): TabScreen | null

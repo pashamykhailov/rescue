@@ -155,6 +155,16 @@ async function run ()
         }
     };
 
+    // Обычные шаги идут без обучения (оно закрывает экран); само обучение проверяют последние шаги: sessionStorage.lesson.
+    await page.addInitScript(() =>
+    {
+        if (!sessionStorage.getItem('lesson') && !localStorage.getItem('minty.settings'))
+        {
+            const tips = [ 'start', 'mode', 'hero', 'talents', 'shop', 'social', 'level', 'paw' ].map((id) => `tour:${id}`);
+            localStorage.setItem('minty.settings', JSON.stringify({ version: 1, tips }));
+        }
+    });
+
     await page.goto(URL);
     await step('загрузка → карта уровней', () => activeIs('Menu', 60000));
 
@@ -433,6 +443,131 @@ async function run ()
         }
 
         return stuck;
+    });
+
+    /** Открыть игру с обучением: completed пройденных уровней, подсказок ещё не было. */
+    const openLesson = async (completed) =>
+    {
+        await page.evaluate((n) =>
+        {
+            sessionStorage.setItem('lesson', '1');
+            localStorage.clear();
+            const done = Object.fromEntries(Array.from({ length: n }, (_, i) => [ i + 1, { stars: 3 } ]));
+            localStorage.setItem('minty.progress', JSON.stringify({ version: 1, completed: done }));
+        }, completed);
+        await page.goto(URL);
+        await activeIs('Menu', 60000);
+    };
+    const tourStep = (key, n) => page.waitForFunction(({ key, n }) =>
+    {
+        const t = window.__game.scene.getScene(key).tour;
+
+        return n === null ? !t : t?.view.step === n && t.view.talk !== null;
+    }, { key, n }, { timeout: 15000 }).then(() => page.waitForTimeout(350)).then(() => true, () => false);
+
+    await step('первый запуск: «Играть» → урок на уровне → угроза стоит, потом пошла', async () =>
+    {
+        await openLesson(0);
+
+        if (!await tourStep('Menu', 0))
+        {
+            return false;
+        }
+
+        await page.evaluate(() => { window.__level = undefined; });
+        // Мимо подсвеченной кнопки — ничего не открывается.
+        await tap('Menu', 'tab-shop');
+        await tap('Menu', 'btn-play');
+
+        if (!await activeIs('Level') || !await tourStep('Level', 0))
+        {
+            return false;
+        }
+
+        const s = await page.evaluate(() =>
+        {
+            const l = window.__level;
+            const d = l.debugInfo();
+            const [ a, b ] = l.boardInput.only.map(d.cellToScreen);
+
+            return { a, b, threat: d.threat, start: l.level.startThreat };
+        });
+        await page.mouse.move(s.a.x, s.a.y);
+        await page.mouse.down();
+        await page.mouse.move(s.b.x, s.b.y, { steps: 4 });
+        await page.mouse.up();
+
+        for (const n of [ 1, 2 ])
+        {
+            if (!await tourStep('Level', n))
+            {
+                return false;
+            }
+
+            await tap('Level', 'tour-next');
+        }
+
+        const before = await page.evaluate(() => window.__level.threat.level);
+        await page.waitForTimeout(3500);
+
+        return await tourStep('Level', null) && s.threat === s.start && await page.evaluate((v) => window.__level.threat.level > v && window.__level.boardInput.enabled, before);
+    });
+
+    await step('первая заряженная лапка: урок → выбор цвета → удар', async () =>
+    {
+        await page.evaluate(() => window.__level.debugSetCharge(1));
+
+        if (!await tourStep('Level', 0))
+        {
+            return false;
+        }
+
+        await tap('Level', 'btn-super');
+        await page.waitForTimeout(500);
+        const p = await page.evaluate(() =>
+        {
+            const l = window.__level;
+            const pos = l.board.cellsOfColor(l.targetColor)[0];
+
+            return l.superMode === 'targeting' && l.debugInfo().cellToScreen(pos);
+        });
+
+        if (!p)
+        {
+            return false;
+        }
+
+        await page.mouse.click(p.x, p.y);
+
+        return tourStep('Level', null);
+    });
+
+    await step('новинки: ведём в «Персонаж» → шапка надета; «Пропустить» оставляет наклейку «Новое»', async () =>
+    {
+        const badge = (id) => page.evaluate((id) => window.__game.scene.getScene('Menu').tabBar.badges.has(id), id);
+        await openLesson(2);
+
+        if (!await tourStep('Menu', 0) || !await badge('hero'))
+        {
+            return false;
+        }
+
+        await tap('Menu', 'tour-skip');
+        const kept = await tourStep('Menu', null) && await badge('hero');
+
+        for (const [ name, n ] of [ [ 'tab-hero', 1 ], [ 'wear-0', 2 ], [ 'wear-action', null ] ])
+        {
+            await tap('Menu', name);
+
+            if (!await tourStep('Menu', n))
+            {
+                return false;
+            }
+        }
+
+        const hat = await page.evaluate(() => JSON.parse(localStorage.getItem('minty.player') ?? '{}').worn?.hat);
+
+        return kept && hat === 'tricorn' && !await badge('hero');
     });
 
     await browser.close();

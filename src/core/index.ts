@@ -18,3 +18,4 @@ export * from './wear';
 export * from './goods';
 export * from './perks';
 export * from './challenge';
+export * from './tour';

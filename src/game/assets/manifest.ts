@@ -11,6 +11,7 @@ import { STRINGS } from '../../config/strings';
 import { drawArrowIcon, drawCurrentNode, drawDoneNode, drawFadeStrip, drawLockedNode, drawStarIcon, MAP_NODE_TEX } from '../view/map/mapArt';
 import { DIFFICULTIES } from '../../core/rescueRun';
 import { drawModeIcon, MODE_ICON_SIZE } from './modeArt';
+import { drawTourPaw, TOUR_PAW_TEX } from './tourArt';
 import { drawTabGlow, drawTabRays, drawTabTile, TAB_IDS, TAB_TEX } from './tabArt';
 import { heroTextureKey, tabTextureKey, hudTextureKeys, jellyTextureKeys, mapNodeTextureKey, modeTextureKey, roomAlarmFrameTextureKey, roomDecorTextureKey, roomFrameTextureKey, TEX, tileTextureKey } from './textureKeys';
 
@@ -150,6 +151,7 @@ function mapEntries (): TextureEntry[]
         // Нижнее меню (желейная полка).
         canvas(TEX.tabGlow, 64, 64, drawTabGlow),
         canvas(TEX.tabRays, 256, 256, drawTabRays),
+        canvas(TEX.tourPaw, TOUR_PAW_TEX.width, TOUR_PAW_TEX.height, drawTourPaw),
         ...TAB_IDS.map((id) => canvas(tabTextureKey(id), TAB_TEX.size, TAB_TEX.size, (g) => drawTabTile(g, id, 'astronaut')))
     ];
 

@@ -33,6 +33,7 @@ export class DifficultySwitch extends Phaser.GameObjects.Container
     constructor (scene: Phaser.Scene, x: number, y: number, onPick: (mode: Difficulty) => void)
     {
         super(scene, x, y);
+        this.setName('mode-switch').setSize(SWITCH.width, SWITCH.height);
         this.onPick = onPick;
         this.add(new JellyPill(scene, 0, 0, '', { kind: 'water', width: SWITCH.width, faceHeight: SWITCH.height }));
 

@@ -1,4 +1,5 @@
 import type { Difficulty } from '../../core/rescueRun';
+import type { TourId } from '../../core/tour';
 
 interface RunProps
 {
@@ -37,6 +38,8 @@ export interface AnalyticsEvents
     level_lost: RunEndProps;
     /** Ушёл посреди уровня кнопкой в паузе. Закрыл игру — видно по level_started без конца. */
     level_left: RunEndProps & { readonly by: 'restart' | 'menu' };
+    /** Обучение про новинку закончилось: дошёл до конца или пропустил (и на каком шаге). */
+    tour_finished: { readonly tour: TourId; readonly how: 'done' | 'skip'; readonly step: number };
     difficulty_changed: { readonly difficulty: Difficulty };
     purchase: PurchaseProps;
     challenge_shared: { readonly level: number; readonly stars: number; readonly how: string };

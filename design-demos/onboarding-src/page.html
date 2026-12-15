@@ -1,0 +1,113 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Обучение: три варианта</title>
+<style>
+:root{--ink:#0b2a2e;--cream:#fff3da;--creamD:#e3cda0;--mint:#3cdcb0;--mintD:#1c9f84;--sun:#ffc23a;--sunD:#d07f10;--hot:#ff4f68;--hotD:#b92a44;--deep:#0f4a50}
+*{box-sizing:border-box}body{margin:0;background:#8fd9ee;color:var(--ink);font:600 16px/1.45 "Segoe UI",system-ui,sans-serif;padding:34px 20px 70px}
+h1,h2,h3,button,.say,.tag{font-family:"Segoe UI Black","Arial Black",system-ui,sans-serif;font-weight:900}
+h1{font-size:32px;line-height:1.15;margin:0 0 8px;text-align:center}.lead{text-align:center;max-width:640px;margin:0 auto 22px;font-size:17px}
+button{font-size:16px;color:var(--ink);border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.pick{position:sticky;top:10px;z-index:9;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:fit-content;max-width:100%;margin:0 auto 30px;padding:7px;background:var(--deep);border:3px solid var(--ink);border-radius:26px}
+.pick button{padding:9px 16px;border-radius:18px;color:var(--cream);font-size:15px}.pick button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:44px;justify-content:center}.col{width:390px}.col h2{font-size:22px;margin:0 0 4px}.col>p{margin:0 0 14px;min-height:70px}
+.phone{position:relative;width:390px;height:844px;border-radius:40px;overflow:hidden;background:#123;box-shadow:0 0 0 4px var(--ink),0 14px 0 4px var(--ink);user-select:none;cursor:pointer;touch-action:manipulation}
+.phone>*{position:absolute}.bg{inset:0;width:390px;height:844px;display:block;pointer-events:none}
+.hole{border-radius:20px;box-shadow:0 0 0 4px #fff,0 0 22px 8px #fff8,0 0 0 1400px #071f24b8;transition:all .38s cubic-bezier(.3,1.2,.5,1);pointer-events:none}
+.hole.no{animation:no .3s}@keyframes no{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.ring{border-radius:20px;border:5px solid var(--sun);box-shadow:0 0 0 3px var(--ink),inset 0 0 0 3px var(--ink);pointer-events:none;animation:ring 1s infinite alternate ease-in-out}@keyframes ring{to{transform:scale(1.07)}}
+.say{background:var(--cream);border:3px solid var(--ink);border-radius:22px;padding:11px 16px;font-size:18px;line-height:1.25;text-align:center;box-shadow:0 5px 0 var(--creamD),0 8px 0 var(--ink);animation:pop .34s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+.say.talk{text-align:left;font:700 17px/1.35 "Segoe UI",system-ui;padding:13px 16px}.say.talk b{display:block;font:900 19px/1.2 "Segoe UI Black","Arial Black",sans-serif;margin-bottom:3px}
+.say:after{content:"";position:absolute;left:var(--t,50%);width:18px;height:18px;margin-left:-9px;background:var(--cream);border:solid var(--ink);border-width:0 3px 3px 0}
+.say.d:after{bottom:-11.5px;transform:rotate(45deg)}.say.u:after{top:-11.5px;transform:rotate(225deg)}.say.l:after{left:0;margin-left:-11.5px;top:52px;transform:rotate(135deg)}.say.n:after{display:none}
+.foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px}.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:9px;background:#d9c49a}.dots i.on{background:var(--mintD)}
+.ok{background:var(--mint);border:3px solid var(--ink);border-radius:16px;padding:6px 16px;box-shadow:0 4px 0 var(--mintD),0 7px 0 var(--ink);margin-bottom:6px}.ok:active{transform:translateY(3px)}.hintword{font-size:14px;color:#50686a}
+.skip{right:14px;top:72px;padding:9px 15px;background:var(--deep);color:var(--cream);border-radius:16px;font-size:14px;border:2px solid #ffffff50}.skip.low{top:auto;bottom:10px}
+.bear{width:150px;pointer-events:none;animation:bob 2s infinite alternate ease-in-out}@keyframes bob{to{transform:translateY(-6px) rotate(2deg)}}
+.lit{inset:0;pointer-events:none}
+.paw{width:92px;height:120px;pointer-events:none;transform-origin:46px 20px;filter:drop-shadow(0 6px 0 #0005);animation:tap 1.1s infinite ease-in-out;transition:left .38s,top .38s}@keyframes tap{0%,100%{transform:translate(12px,16px) rotate(-12deg)}45%,60%{transform:translate(0,0) rotate(-12deg) scale(.93)}}
+.paw.down{animation:tapd 1.1s infinite ease-in-out}@keyframes tapd{0%,100%{transform:translate(0,-14px) rotate(180deg)}45%,60%{transform:translate(0,0) rotate(180deg) scale(.95)}}.paw.down{transform-origin:50% 50%}
+.paw.swipe{animation:sw 1.7s infinite ease-in-out}@keyframes sw{0%{transform:translate(52px,14px) rotate(-12deg);opacity:0}18%{transform:translate(50px,0) rotate(-12deg) scale(.93);opacity:1}65%,80%{transform:translate(0,0) rotate(-12deg) scale(.93);opacity:1}100%{transform:translate(0,14px) rotate(-12deg);opacity:0}}
+.tag{background:var(--hot);color:#fff;border:3px solid var(--ink);border-radius:13px;padding:2px 9px;font-size:14px;box-shadow:0 3px 0 var(--hotD);animation:wig 1.3s infinite;pointer-events:none}@keyframes wig{0%,60%,100%{transform:rotate(-6deg)}70%{transform:rotate(5deg) scale(1.1)}85%{transform:rotate(-10deg) scale(1.05)}}
+.card{left:24px;right:24px;top:196px;background:var(--cream);border:3px solid var(--ink);border-radius:32px;padding:96px 22px 24px;box-shadow:0 8px 0 var(--creamD),0 12px 0 var(--ink),0 0 0 1400px #071f2470;animation:pop .34s cubic-bezier(.3,1.6,.5,1);text-align:center}
+.card img{position:absolute;width:150px;left:calc(50% - 75px);top:-66px}.card h3{font-size:25px;line-height:1.15;margin:0 0 10px}.card p{margin:0 0 18px;font-weight:700;font-size:17px}.card .ok{font-size:20px;padding:11px 30px}
+.strip{left:14px;right:14px;display:flex;align-items:center;justify-content:center;min-height:50px;background:var(--deep);color:var(--cream);border:3px solid var(--ink);border-radius:20px;padding:8px 16px;text-align:center;font:900 17px/1.2 "Segoe UI Black","Arial Black",sans-serif;animation:pop .3s}
+.end{inset:0;background:#071f2499;display:grid;place-items:center}.end button{background:var(--mint);border:3px solid var(--ink);border-radius:22px;padding:14px 26px;font-size:20px;box-shadow:0 6px 0 var(--mintD),0 10px 0 var(--ink)}
+.when{max-width:1000px;margin:64px auto 0;background:var(--cream);border:3px solid var(--ink);border-radius:30px;padding:26px 30px}.when h2{margin:0 0 4px;font-size:24px}.when p{margin:0 0 14px}table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-top:2px solid #e8d5ab}th{font-size:14px;border:0;color:#50686a}td:first-child{font-weight:800;width:34%}
+@media(max-width:480px){body{padding:24px 0 50px}.pick{margin-inline:8px}.col h2,.col>p{padding:0 14px}.phone{zoom:.95;margin:auto}.when{margin:50px 10px 0;padding:20px 16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<h1>Как Лапкинс будет учить играть</h1><p class="lead">Нажимайте прямо в телефонах. Тема вверху меняется сразу у всех трёх.</p>
+<div class="pick" id="pick"></div><div class="row" id="row"></div>
+<section class="when"><h2>Когда что рассказываем</h2><p>По одной новинке за раз, только когда она уже пригодится. Каждая показывается один раз, любую можно пропустить.</p>
+<table><tr><th>Момент</th><th>Что показываем</th></tr>
+<tr><td>Самый первый уровень</td><td>Как двигать фишки, какие собирать и зачем следить за водой. Вода в это время стоит.</td></tr>
+<tr><td>Лапка впервые зарядилась</td><td>Нажать на лапку и выбрать цвет. Время стоит.</td></tr>
+<tr><td>Вернулся на карту после 2-го уровня</td><td>«Персонаж»: надеть первую шапку, она бесплатная.</td></tr>
+<tr><td>Накопил 10 звёзд</td><td>«Таланты»: купить первое улучшение.</td></tr>
+<tr><td>Первый проигрыш</td><td>Переключатель «Спокойно, Обычно, Смело».</td></tr>
+<tr><td>Прошёл 6-й уровень</td><td>«Магазин»: печати, вид фишек и игрушки для карты.</td></tr>
+<tr><td>Прошёл 8-й уровень</td><td>«Общение»: вызов другу и открытки.</td></tr></table></section>
+<script>
+const IMG=__IMG__;
+const T={shop:[15,774,50,53],hero:[92,774,50,53],talents:[249,774,50,53],social:[327,774,50,53]};
+const S={
+level:{name:'Первый уровень',lvl:1,steps:[
+ {bg:'lvl',r:[121,440,199,50],act:'swipe',go:['lvl-act',1300,'lvl-after'],a:'Собери три капли!',b:['Привет, я Лапкинс!','Сдвинь каплю влево, чтобы стало три в ряд.'],c:'Сдвинь каплю влево: нужно три в ряд'},
+ {bg:'lvl-after',r:[286,146,94,214],a:'Воды стало меньше',b:['Фух, вода убывает!','Не пускай её выше красной черты.'],c:'Вода убывает. Держи её ниже черты'},
+ {bg:'lvl-after',r:[182,11,109,50],a:'Собирай эти фишки',b:['Меня спасают капли','А звёзды гаснут, когда мне страшно.'],c:'Спасают капли. Страшно — звёзды гаснут'}]},
+paw:{name:'Суперлапка',lvl:1,steps:[
+ {bg:'paw',r:[10,9,168,53],act:'tap',go:['paw-pick',0],a:'Лапка готова. Жми!',b:['Лапка зарядилась!','Жми на неё, вода подождёт.'],c:'Лапка зарядилась. Жми!'},
+ {bg:'paw-pick',r:[120,589,50,50],act:'tap',go:['paw-zap',900,'paw-after'],a:'',b:['Теперь жми на каплю','Молния соберёт все капли сразу.'],c:'Выбери каплю: молния соберёт все'}]},
+hero:{name:'Персонаж',steps:[
+ {bg:'map',r:T.hero,act:'tap',go:['hero',0],a:'Тут мой шкаф',b:['У меня есть шкаф!','Загляни, там тебя ждёт подарок.'],tag:1},
+ {bg:'hero',r:[26,544,78,95],act:'tap',go:['hero-pick',0],a:'Бесплатная шапка',b:['Эта шапка уже твоя','Вещи не только красивые: они помогают на уровне.'],card:['Одень Лапкинса','Каждая вещь помогает на уровне. Первая шапка уже твоя.'],c:'Выбери треуголку'},
+ {bg:'hero-pick',r:[62,656,266,54],act:'tap',go:['hero-on',0],a:'Надевай!',b:['Мне идёт?','С ней уровень начнётся чуть спокойнее.'],c:'Теперь надень'}]},
+talents:{name:'Таланты',steps:[
+ {bg:'map',r:T.talents,act:'tap',go:['talents',0],a:'Звёзд уже хватает!',b:['Ого, 12 звёзд!','Пойдём, покажу, на что их потратить.'],tag:1},
+ {bg:'talents',r:[12,407,184,124],act:'tap',go:['talents-on',0],a:'Лапка быстрее',b:['Вот это полезно','Лапка станет заряжаться быстрее. Насовсем!'],card:['Таланты','Улучшения за звёзды. Купил один раз — работает на каждом уровне.'],c:'Начни с быстрого заряда лапки'},
+ {bg:'talents-on',r:[12,407,184,124],a:'Теперь навсегда',b:['Готово!','Дальше выбирай, что нравится тебе.'],c:'Готово! Работает на всех уровнях'}]},
+shop:{name:'Магазин',steps:[
+ {bg:'map',r:T.shop,act:'tap',go:['shop',0],a:'Тут красота!',b:['Открылся магазин!','Там всё для красоты.'],tag:1},
+ {bg:'shop',r:[14,355,362,150],a:'Новый вид фишек',b:['Хочешь плюшевые фишки?','Играть легче не станет, зато красиво.'],card:['Магазин','Печати, фишки и игрушки для карты. Это только красота, без неё тоже всё проходится.'],c:'Например, другой вид фишек'}]},
+social:{name:'Общение',steps:[
+ {bg:'map',r:T.social,act:'tap',go:['social',0],a:'Позови друга',b:['Вдвоём веселее!','Покажу, как позвать друга.'],tag:1},
+ {bg:'social',top:540,r:[46,430,298,54],a:'Отправь ему уровень',b:['Отправь другу уровень','Сравните, у кого я меньше испугаюсь.'],card:['Вызов другу','Отправь ссылку на уровень и сравните звёзды. Ещё тут есть открытки.'],c:'Отправить уровень другу'}]}};
+const V=[['a','А. Лапка показывает','Вокруг темно, нужная кнопка светится, лапка показывает движение. Слов почти нет, поймут и дети.'],
+['b','Б. Лапкинс рассказывает','Та же подсветка, но говорит сам мишка: что это и зачем. Видно, сколько шагов осталось.'],
+['c','В. Наклейка «Новое»','Никто не ведёт за руку. На вкладке висит наклейка: захотел, зашёл и прочитал короткую карточку.']];
+const PAW='<svg viewBox="0 0 92 120"><g stroke="#0b2a2e" stroke-width="4"><path d="M24 62 34 118H72L72 60Z" fill="#3cdcb0"/><ellipse cx="46" cy="42" rx="34" ry="35" fill="#3cdcb0"/></g><path d="M20 34Q28 14 48 13" stroke="#b9ffe9" stroke-width="6" fill="none" stroke-linecap="round"/><g fill="#fff3da"><circle cx="25" cy="43" r="6.5"/><circle cx="37" cy="27" r="7"/><circle cx="55" cy="27" r="7"/><circle cx="67" cy="43" r="6.5"/></g><path d="M46 64C28 53 33 39 46 45C59 39 64 53 46 64Z" fill="#3a1a3c"/></svg>';
+let cur='talents';const el=(t,c,h='')=>{const e=document.createElement(t);e.className=c;e.innerHTML=h;return e};
+const box=(e,r,p=0)=>Object.assign(e.style,{left:r[0]-p+'px',top:r[1]-p+'px',width:r[2]+2*p+'px',height:r[3]+2*p+'px'});
+class Phone{
+ constructor(v,root){this.v=v;this.root=root;root.onclick=e=>this.click(e);let sx=null;root.onpointerdown=e=>sx=e.clientX;root.onpointerup=e=>{if(this.step?.act==='swipe'&&sx!==null&&sx-e.clientX>18&&!this.busy){this.skipClick=1;setTimeout(()=>this.skipClick=0,60);this.next()}}}
+ start(){this.i=0;this.run=(this.run||0)+1;this.busy=0;this.read=0;this.draw()}
+ get step(){return S[cur].steps[this.i]}
+ bg(n){this.root.replaceChildren(Object.assign(el('img','bg'),{src:IMG[n],alt:''}))}
+ add(e){this.root.append(e);return e}
+ draw(){const s=this.step;if(!s)return this.end();this.bg(s.bg);this['draw_'+this.v](s)}
+ end(){const l=S[cur].steps.at(-1);this.bg(l.go?(l.go[2]||l.go[0]):l.bg);this.finish()}
+ finish(){const e=this.add(el('div','end','<button>Показать ещё раз</button>'));this.busy=0;e.firstChild.onclick=x=>{x.stopPropagation();this.start()}}
+ next(){const s=this.step,run=this.run;if(this.busy)return;if(!s?.go){this.i++;return this.draw()}this.busy=1;this.bg(s.go[0]);setTimeout(()=>{if(run!==this.run)return;this.busy=0;this.i++;if(!this.step){this.bg(s.go[2]||s.go[0]);this.busy=1;setTimeout(()=>run===this.run&&this.finish(),1100)}else this.draw()},s.go[1]||120)}
+ click(e){if(this.busy||this.skipClick||!this.step)return;const s=this.step;if(this.v==='c'&&s.card&&!this.read)return;if(!s.act){if(this.v!=='b')this.next();return}
+  const q=this.root.getBoundingClientRect(),k=390/q.width,x=(e.clientX-q.left)*k,y=(e.clientY-q.top)*k,[l,t,w,h]=s.r;
+  if(x>l-12&&x<l+w+12&&y>t-12&&y<t+h+12)this.next();else{const o=this.root.querySelector('.hole');if(o){o.classList.remove('no');void o.offsetWidth;o.classList.add('no')}}}
+ skip(low){const b=this.add(el('button','skip'+(low?' low':''),'Пропустить'));b.onclick=e=>{e.stopPropagation();this.run++;this.busy=0;this.i=99;this.finish()}}
+ draw_a(s){const[x,y,w,h]=s.r,cx=x+w/2,cy=y+h/2;box(this.add(el('div','hole')),s.r,7);
+  if(s.a){const up=y>330,b=this.add(el('div','say '+(up?'d':'u'),s.a));b.style.whiteSpace='nowrap';const bw=b.offsetWidth,L=Math.max(12,Math.min(378-bw,cx-bw/2));b.style.left=L+'px';b.style.setProperty('--t',Math.max(26,Math.min(bw-26,cx-L))+'px');if(up)b.style.top=y-(y>760?136:26)-b.offsetHeight+'px';else b.style.top=y+h+26+(s.act?0:0)+'px';
+   if(!up&&s.act)b.style.top=y+h+110+'px',b.classList.add('n')}
+  if(s.act){const tab=y>760,p=this.add(el('div','paw'+(s.act==='swipe'?' swipe':tab?' down':''),PAW));const px=s.act==='swipe'?x+w-75:w>120?x+w-50:cx;p.style.left=px-(tab?46:30)+'px';p.style.top=(tab?y-112:s.act==='swipe'?cy+2:y+h-16)+'px'}
+  this.skip(y<400&&y>0&&cur==='level'&&this.i||cur==='paw'&&!this.i||cur==='level')}
+ draw_b(s){const[x,y,w,h]=s.r,lv=S[cur].lvl;box(this.add(el('div','hole')),s.r,7);const n=S[cur].steps.length;
+  const foot='<div class="foot"><span class="dots">'+S[cur].steps.map((_,i)=>`<i class="${i<=this.i?'on':''}"></i>`).join('')+'</span>'+(s.act?'':`<button class="ok">${this.i===n-1?'Играем!':'Понятно'}</button>`)+'</div>';
+  const b=el('div','say talk',`<b>${s.b[0]}</b>${s.b[1]}${foot}`);
+  if(lv){const lit=this.add(Object.assign(el('img','bg lit'),{src:IMG[s.bg],alt:''}));lit.style.clipPath='ellipse(76px 88px at 172px 222px)';b.classList.add('u');Object.assign(b.style,{left:'20px',width:'262px',top:(y>430&&y<560?294:318)+'px'});b.style.setProperty('--t','140px')}
+  else if(s.bg.startsWith('hero')){const lit=this.add(Object.assign(el('img','bg lit'),{src:IMG[s.bg],alt:''}));lit.style.clipPath='ellipse(126px 128px at 195px 312px)';b.classList.add('d');Object.assign(b.style,{left:'40px',right:'40px',bottom:844-186+'px'})}
+  else{const top=s.top??(y>420?(y>640?470:290):560);const m=this.add(Object.assign(el('img','bear'),{src:IMG[this.i?'hero-superhero-saved':'hero-superhero-calm'],alt:''}));Object.assign(m.style,{left:'0px',top:top-12+'px'});b.classList.add('l');Object.assign(b.style,{left:'152px',right:'14px',top:top+'px'})}
+  this.add(b);const k=b.querySelector('.ok');if(k)k.onclick=e=>{e.stopPropagation();this.next()};this.skip(lv||s.bg.startsWith('hero'))}
+ draw_c(s){const[x,y,w]=s.r;if(s.tag){const t=this.add(el('div','tag','Новое'));t.style.left=Math.min(x+w-34,318)+'px';t.style.top=y-18+'px';return}
+  if(s.card&&!this.read){const c=this.add(el('div','card',`<img src="${IMG['hero-superhero-saved']}" alt=""><h3>${s.card[0]}</h3><p>${s.card[1]}</p><button class="ok">Попробовать</button>`));c.querySelector('button').onclick=e=>{e.stopPropagation();this.read=1;this.draw()};return}
+  box(this.add(el('div','ring')),s.r,5);const t=this.add(el('div','strip',s.c));t.style.top=(S[cur].lvl?(y<300&&this.i||cur==='paw'?312:312):y>480?(y>600?y-72:y-72):y+s.r[3]+16)+'px';if(S[cur].lvl&&x>280){t.style.right='112px'}}
+}
+const phones=V.map(([v,t,d])=>{const c=el('div','col',`<h2>${t}</h2><p>${d}</p>`),p=el('div','phone');p.id='p-'+v;c.append(p);row.append(c);return new Phone(v,p)});
+const all=()=>{[...pick.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===cur));phones.forEach(p=>p.start())};
+for(const k in S){const b=el('button','',S[k].name);b.dataset.k=k;b.onclick=()=>{cur=k;all()};pick.append(b)}all();window.__p=phones;
+</script></html>

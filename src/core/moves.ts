@@ -152,3 +152,53 @@ export function isStablePlayable (grid: Grid): boolean
 {
     return !hasMatches(grid) && hasAnyMove(grid);
 }
+
+/** Ход, который собирает линию нужного цвета: фишка from переезжает в to; cells — все её участники до обмена. */
+export interface CollectMove
+{
+    readonly from: Pos;
+    readonly to: Pos;
+    readonly cells: readonly Pos[];
+}
+
+/** Самый нижний такой ход (для урока на первом уровне: сверху место облачку Лапкинса) или null. */
+export function findCollectMove (grid: Grid, color: ColorIndex): CollectMove | null
+{
+    for (const { a, b } of findPossibleMoves(grid).reverse())
+    {
+        for (const [ from, to ] of [ [ a, b ], [ b, a ] ])
+        {
+            if (grid.matchColorAt(from.row, from.col) !== color || grid.matchColorAt(to.row, to.col) === color)
+            {
+                continue;
+            }
+
+            for (const [ dr, dc ] of [ [ 0, 1 ], [ 1, 0 ] ])
+            {
+                const line: Pos[] = [];
+
+                for (const s of [ -1, 1 ])
+                {
+                    for (let i = 1; ; i++)
+                    {
+                        const p = { row: to.row + dr * s * i, col: to.col + dc * s * i };
+
+                        if ((p.row === from.row && p.col === from.col) || grid.matchColorAt(p.row, p.col) !== color)
+                        {
+                            break;
+                        }
+
+                        line.push(p);
+                    }
+                }
+
+                if (line.length >= 2)
+                {
+                    return { from, to, cells: [ from, to, ...line ] };
+                }
+            }
+        }
+    }
+
+    return null;
+}

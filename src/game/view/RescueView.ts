@@ -652,6 +652,29 @@ export class RescueView
      * Заставка начала уровня: карточка «Чтобы спасти Лапкинса, собирай [фишка]», потом фишка улетает
      * в плашку таймера (до прилёта фишка в таймере скрыта).
      */
+    /** Места для обучения (координаты сцены): мишка, шкала угрозы, плашка цели. */
+    tourSpot (what: 'hero' | 'gauge' | 'goal'): Phaser.Geom.Rectangle
+    {
+        const R = Phaser.Geom.Rectangle;
+
+        if (what === 'hero')
+        {
+            const r = this.threatArea.headR ?? 100;
+            const top = this.hero.artY(HERO_LINES.headY) - r * 2;
+
+            return new R(this.hero.artX(0) - r * 1.75, top, r * 3.5, this.hero.chinY + r * 0.75 - top);
+        }
+
+        if (what === 'gauge')
+        {
+            const top = this.gaugeTag.y;
+
+            return new R(this.gaugeX - 54, top, 108, this.gaugeGroup.y - top);
+        }
+
+        return new R(this.goalGroup.x - 98, this.goalGroup.y - PILL_FACE / 2, 196, PILL_FACE + HUD_PILL.thickness);
+    }
+
     showGoalIntro (onDone: () => void): void
     {
         const target = this.targetChip;

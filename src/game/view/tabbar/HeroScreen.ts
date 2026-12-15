@@ -49,7 +49,7 @@ export class HeroScreen extends TabScreen
             drawRoom(c, this.left - 8, this.right + 8, top - 8, top + h + 8);
         });
         HOUSE_ITEMS.filter(({ id }) => !HOUSE_PLACE[id].front).forEach(({ id }) => this.addHouseItem(id));
-        this.bear = this.art(55, 110, 280, 340, () => undefined);
+        this.bear = this.art(55, 110, 280, 340, () => undefined).setName('hero-bear');
         HOUSE_ITEMS.filter(({ id }) => HOUSE_PLACE[id].front).forEach(({ id }) => this.addHouseItem(id));
 
         // Одежда: четыре места по бокам и карточка с вещами выбранного места.

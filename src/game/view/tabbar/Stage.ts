@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { TEX } from '../../assets/textureKeys';
 import { audio, haptics } from '../../services';
 import { createHiResCanvasTexture } from '../renderScale';
+import { TOUR_BLOCK } from '../tour/TourView';
 import { makeToyText, uiPressFeedback } from '../ui';
 
 /** Единиц макета по ширине экрана и пикселей игры в одной единице. */
@@ -157,8 +158,16 @@ export abstract class TabScreen
 
         const { input } = scene;
         const E = Phaser.Input.Events;
-        const down = (p: Phaser.Input.Pointer): void =>
+        const down = (p: Phaser.Input.Pointer, over: readonly Phaser.GameObjects.GameObject[]): void =>
         {
+            // Идёт обучение, палец мимо подсвеченного места: экран не прокручивается.
+            if (over.some((o) => o.name === TOUR_BLOCK))
+            {
+                this.drag = null;
+
+                return;
+            }
+
             this.drag = { id: p.id, y: p.y, from: this.sheet.y, moved: false };
         };
         const move = (p: Phaser.Input.Pointer): void =>
@@ -196,6 +205,12 @@ export abstract class TabScreen
     {
         this.unbind();
         this.container.destroy();
+    }
+
+    /** Картинка листа по имени. */
+    find (name: string): Phaser.GameObjects.GameObject | null
+    {
+        return this.sheet.getByName(name);
     }
 
     protected title (text: string, y: number): void

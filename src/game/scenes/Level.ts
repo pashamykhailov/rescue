@@ -2,10 +2,13 @@ import Phaser from 'phaser';
 import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, SUPER, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, ColorIndex, LevelData, Pos } from '../../core';
-import { applyDifficulty, applyPerks, Board, colorIndexOf, cosyBonus, RescueRun, SuperMeter, SurpriseDirector } from '../../core';
+import { applyDifficulty, applyPerks, Board, colorIndexOf, cosyBonus, findCollectMove, RescueRun, seenTip, SuperMeter, SurpriseDirector } from '../../core';
 import type { Challenge, Move, Perks, SurpriseKind } from '../../core';
 import { worldOfThreat } from '../../core/chapters';
+import { heroTextureKey } from '../assets/textureKeys';
 import { getLevel } from '../levelRegistry';
+import { heroLook } from '../look';
+import { LOST_TIP } from '../tours';
 import { cascadeEscalation } from '../audio/tuning';
 import { runSummary } from '../analytics';
 import { analytics, audio, haptics, player, progress, settings } from '../services';
@@ -15,6 +18,8 @@ import { waitAsync } from '../view/async';
 import { SurpriseTiles } from '../view/bonus/SurpriseTiles';
 import { RescueView } from '../view/RescueView';
 import { SuperTargetView } from '../view/SuperTargetView';
+import type { TourStep } from '../view/tour/TourView';
+import { TourView } from '../view/tour/TourView';
 import { renderZoom } from '../view/renderScale';
 import { fitCameraToSafeArea } from '../view/safeArea';
 import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
@@ -73,6 +78,8 @@ export class Level extends Phaser.Scene
     private superMode: SuperMode = 'idle';
     /** Нажали полную лапку, пока доигрывался ход: войти в выбор цвета сразу после него. */
     private pendingArm = false;
+    /** Урок на уровне: пока он идёт, угроза и подсказки стоят. */
+    private tour: { readonly id: 'level' | 'paw'; readonly view: TourView } | null = null;
 
     constructor ()
     {
@@ -100,6 +107,7 @@ export class Level extends Phaser.Scene
         this.threatAtMoveStart = 0;
         this.superMode = 'idle';
         this.pendingArm = false;
+        this.tour = null;
     }
 
     create (): void
@@ -120,6 +128,14 @@ export class Level extends Phaser.Scene
         this.meter = new SuperMeter(this.perks.meter);
         this.meter.add(this.perks.startCharge);
         this.board = new Board({ cols, rows, colors, rng: Math.random });
+        // Самый первый уровень: на поле обязательно есть ход, который собирает нужный цвет, — на нём учим.
+        const lesson = progress.completedCount() === 0 && !settings.hasTip(seenTip('level'));
+
+        for (let i = 0; lesson && i < 60 && !findCollectMove(this.board.grid, this.targetColor); i++)
+        {
+            this.board = new Board({ cols, rows, colors, rng: Math.random });
+        }
+
         this.view = new BoardView(this, this.board.grid, boardThemeFor(this.level.threatType));
         this.rescue = new RescueView(this, this.level, this.perks.surprises.helperSec, () => this.setPaused(true), () => this.onSuperTap());
         this.rescue.setStars(this.run.stars);
@@ -151,6 +167,11 @@ export class Level extends Phaser.Scene
         {
             this.intro = false;
             this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.busy;
+
+            if (lesson)
+            {
+                this.startLevelLesson();
+            }
         });
 
         // Мишка заговорил: тарабарщина «ой-ой» / «фух», при входе в панику — ещё и смешная сирена.
@@ -232,16 +253,17 @@ export class Level extends Phaser.Scene
         this.view.update(scaled);
         this.surpriseTiles.update(scaled);
         this.superFx.update(scaled);
+        this.updateTour(delta);
 
         if (this.state === 'playing')
         {
             // Пока игрок выбирает цвет для молнии или висит заставка цели, угроза стоит, подсказок нет.
-            if (this.superMode !== 'targeting' && !this.intro)
+            if (this.superMode !== 'targeting' && !this.intro && !this.tour)
             {
                 this.tickThreat(delta);
             }
 
-            if (this.superMode === 'idle' && !this.intro)
+            if (this.superMode === 'idle' && !this.intro && !this.tour)
             {
                 this.updateHint(delta);
             }
@@ -566,6 +588,7 @@ export class Level extends Phaser.Scene
         }
 
         this.state = state;
+        this.closeTour();
         this.rescue.bonus.stop();
         this.rescue.setTimeFrozen(false);
         this.surpriseTiles.clear();
@@ -602,6 +625,7 @@ export class Level extends Phaser.Scene
         else
         {
             this.rescue.hero.setState('panic');
+            settings.takeTip(LOST_TIP);
             analytics.track('level_lost', { ...this.runProps(), ...this.runEnd() });
             this.rescue.showBanner(STRINGS.lostThreat, 2000);
             audio.sfx.loseWah();
@@ -660,6 +684,7 @@ export class Level extends Phaser.Scene
 
         this.busy = true;
         this.boardInput.enabled = false;
+        this.tour?.view.hide();
         this.resetIdle();
         this.threatAtMoveStart = this.threat.level;
 
@@ -687,6 +712,122 @@ export class Level extends Phaser.Scene
         }
 
         this.releaseInput();
+        this.tour?.view.next();
+    }
+
+    // ---------- уроки ----------
+
+    /** Первый уровень в жизни: первый ход, шкала угрозы, цель и звёзды. Номер уровня любой — друг мог прислать вызов. */
+    private startLevelLesson (): void
+    {
+        const move = findCollectMove(this.board.grid, this.targetColor);
+
+        if (!move)
+        {
+            return;
+        }
+
+        const cell = (p: Pos): Phaser.Math.Vector2 => new Phaser.Math.Vector2(this.view.cellX(p.col), this.view.cellY(p.row));
+        const xs = move.cells.map((p) => cell(p).x);
+        const ys = move.cells.map((p) => cell(p).y);
+        const half = this.view.tileSize / 2 - 8;
+        const line = new Phaser.Geom.Rectangle(Math.min(...xs) - half, Math.min(...ys) - half,
+            Math.max(...xs) - Math.min(...xs) + half * 2, Math.max(...ys) - Math.min(...ys) + half * 2);
+        this.boardInput.only = [ move.from, move.to ];
+        this.openTour('level', [
+            { target: () => line, act: 'swipe', swipe: { from: cell(move.from), to: cell(move.to) }, text: STRINGS.tour.swap },
+            { target: () => this.rescue.tourSpot('gauge'), act: 'look', text: STRINGS.tour.gauge },
+            { target: () => this.rescue.tourSpot('goal'), act: 'look', text: STRINGS.tour.goal }
+        ], (step) =>
+        {
+            // После хода поле ждёт, пока игрок дочитает.
+            this.boardInput.only = step === 0 ? [ move.from, move.to ] : [];
+        });
+    }
+
+    /** Лапка зарядилась впервые: нажать на неё, потом выбрать цвет (здесь подсказывает уже само поле). */
+    private startPawLesson (): void
+    {
+        settings.takeTip(seenTip('paw'));
+        this.boardInput.clearSelection();
+        this.boardInput.only = [];
+        this.openTour('paw', [
+            { target: 'btn-super', act: 'tap', size: { w: 308, h: 88, dy: 0 }, text: STRINGS.tour.paw },
+            { target: () => this.nearestTarget(), act: 'point' }
+        ], (step) =>
+        {
+            if (step === 1)
+            {
+                this.boardInput.only = null;
+            }
+        });
+    }
+
+    /** Фишка нужного цвета ближе к середине поля — на неё указывает лапка. */
+    private nearestTarget (): Phaser.Geom.Rectangle | null
+    {
+        const { rows, cols } = this.level;
+        const far = (p: Pos): number => Math.abs(p.row - (rows - 1) / 2) + Math.abs(p.col - (cols - 1) / 2);
+        const pos = [ ...this.board.cellsOfColor(this.targetColor) ].sort((a, b) => far(a) - far(b))[0];
+        const s = this.view.tileSize - 16;
+
+        return pos ? new Phaser.Geom.Rectangle(this.view.cellX(pos.col) - s / 2, this.view.cellY(pos.row) - s / 2, s, s) : null;
+    }
+
+    private openTour (id: 'level' | 'paw', steps: readonly TourStep[], onStep: (step: number) => void): void
+    {
+        this.resetIdle();
+        this.tour = {
+            id,
+            view: new TourView(this, {
+                steps,
+                depth: DEPTH.overlay - 0.5,
+                portrait: heroTextureKey(heroLook(this.level.hero), 'saved'),
+                speaker: () => this.rescue.tourSpot('hero'),
+                lastLabel: STRINGS.tour.play,
+                onStep,
+                onEnd: (how, step) =>
+                {
+                    settings.takeTip(seenTip(id));
+                    analytics.track('tour_finished', { tour: id, how, step });
+                    this.closeTour();
+                }
+            })
+        };
+    }
+
+    private closeTour (): void
+    {
+        this.tour?.view.destroy();
+        this.tour = null;
+        this.boardInput.only = null;
+        this.resetIdle();
+    }
+
+    private updateTour (delta: number): void
+    {
+        const { tour } = this;
+
+        if (!tour)
+        {
+            if (this.state === 'playing' && !this.intro && !this.busy && this.superMode === 'idle' && this.meter.full
+                && this.rescue.superMeter.ready && !settings.hasTip(seenTip('paw')))
+            {
+                this.startPawLesson();
+            }
+
+            return;
+        }
+
+        // Выбрал цвет или передумал — урок про лапку пройден.
+        if (tour.id === 'paw' && tour.view.step === 1 && this.superMode !== 'targeting')
+        {
+            tour.view.next();
+
+            return;
+        }
+
+        tour.view.update(delta);
     }
 
     // ---------- супер-приём «Лапка-батарейка» ----------
