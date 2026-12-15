@@ -1,0 +1,56 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Выбор сложности</title>
+<style>
+:root{--ink:#0b2a2e;--cream:#fff3da;--creamD:#e3cda0;--mint:#3cdcb0;--mintD:#1c9f84;--sun:#ffb02e;--sunD:#d07f10;--hot:#ff5d4d;--hotD:#b92a2b;--deep:#0f4a50}
+*{box-sizing:border-box}body{margin:0;background:#2f7f78;color:var(--cream);font-family:"Segoe UI Black","Arial Black",system-ui,sans-serif;font-weight:900;padding:36px 20px 60px}
+h1{font-size:30px;margin:0 0 6px;text-align:center}.lead{font:600 17px/1.45 "Segoe UI",system-ui;text-align:center;max-width:680px;margin:0 auto 30px}
+.row{display:flex;flex-wrap:wrap;gap:40px;justify-content:center}.col{width:390px;max-width:100%}.col h2{font-size:21px;margin:0 0 4px}.col p{font:600 15px/1.45 "Segoe UI",system-ui;margin:0 0 14px;min-height:66px}
+.phone{position:relative;width:390px;height:844px;border-radius:40px;overflow:hidden;background:url(__MAP__) 0 0/390px 844px;box-shadow:0 18px 0 #1e5b56;user-select:none;max-width:100%}
+button{font:inherit;color:var(--ink);border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.jelly{border:2.5px solid var(--ink);border-radius:20px;background:linear-gradient(#fffaf0,var(--cream));box-shadow:0 6px 0 var(--creamD),0 8.5px 0 var(--ink);transition:transform .12s}
+.jelly:active{transform:translateY(4px)}svg{display:block}
+.calm{--c:var(--mint);--d:var(--mintD)}.normal{--c:var(--sun);--d:var(--sunD)}.brave{--c:var(--hot);--d:var(--hotD)}
+/* A */
+.seg{position:absolute;left:22px;right:22px;top:566px;height:58px;display:flex;padding:5px;background:var(--deep);border:2.5px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 #082a2e}
+.seg .thumb{position:absolute;top:4px;bottom:4px;width:calc((100% - 10px)/3);left:5px;border-radius:18px;border:2.5px solid var(--ink);background:var(--c);box-shadow:inset 0 5px 0 #ffffff55,inset 0 -5px 0 var(--d);transition:transform .34s cubic-bezier(.3,1.6,.5,1),background .2s}
+.seg button{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:5px;font-size:15px;color:var(--cream)}.seg button[aria-checked=true]{color:var(--ink)}
+/* B */
+.fab{position:absolute;right:14px;top:560px;width:72px;height:66px;display:grid;place-items:center;background:var(--c);box-shadow:0 6px 0 var(--d),0 8.5px 0 var(--ink)}
+.fabtag{position:absolute;right:96px;top:574px;padding:7px 14px;font-size:15px;background:var(--deep);border-radius:14px;border:2.5px solid var(--ink)}
+.dim{position:absolute;inset:0;background:#0b2a2eb0;opacity:0;pointer-events:none;transition:opacity .2s}.open .dim{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;padding:24px 18px 30px;background:var(--cream);border-top:3px solid var(--ink);border-radius:34px 34px 0 0;color:var(--ink);transform:translateY(105%);transition:transform .36s cubic-bezier(.3,1.25,.5,1);visibility:hidden}.open .sheet{transform:none;visibility:visible}
+.sheet h3{margin:0 0 14px;text-align:center;font-size:23px}.card{width:100%;display:flex;align-items:center;gap:14px;text-align:left;padding:13px 14px;margin:0 0 17px}.card[aria-checked=true]{background:var(--c);box-shadow:0 6px 0 var(--d),0 8.5px 0 var(--ink)}
+.card i{flex:none;width:54px;height:54px;display:grid;place-items:center;border-radius:17px;background:var(--c);border:2.5px solid var(--ink)}.card[aria-checked=true] i{background:var(--cream)}
+.card b{display:block;font-size:19px}.card span{font:700 14.5px/1.3 "Segoe UI",system-ui}
+/* C */
+.hit{position:absolute;left:64px;top:640px;width:262px;height:78px}
+.pop{position:absolute;left:20px;right:20px;top:208px;padding:30px 16px 24px;background:var(--cream);border:3px solid var(--ink);border-radius:34px;box-shadow:0 9px 0 var(--creamD),0 12px 0 var(--ink);color:var(--ink);text-align:center;transform:scale(.6);opacity:0;visibility:hidden;transition:transform .3s cubic-bezier(.3,1.6,.5,1),opacity .15s}.open .pop{transform:none;opacity:1;visibility:visible}
+.pop .lv{position:absolute;left:50%;top:-24px;transform:translateX(-50%);padding:8px 24px;background:var(--deep);color:var(--cream);border:2.5px solid var(--ink);border-radius:16px;font-size:18px;white-space:nowrap}
+.pop h3{margin:4px 0 16px;font-size:22px}.trio{display:flex;gap:9px}.trio button{flex:1;padding:13px 2px 11px;font-size:14px}.trio svg{margin:0 auto 7px}.trio button[aria-checked=true]{background:var(--c);box-shadow:0 6px 0 var(--d),0 8.5px 0 var(--ink);transform:translateY(-5px)}
+.pop .say{font:700 15.5px/1.35 "Segoe UI",system-ui;min-height:42px;margin:22px 0 14px}.go{width:100%;height:66px;font-size:26px;background:linear-gradient(#57ecc4,var(--mint));box-shadow:0 6px 0 var(--mintD),0 8.5px 0 var(--ink)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<h1>Выбор сложности на карте</h1><p class="lead">Всё нажимается. Прогресс общий, по умолчанию «Обычно», сменить можно перед любым уровнем.</p>
+<div class="row">
+<div class="col"><h2>А. Переключатель над «Играть»</h2><p>Все три режима всегда на виду, меняются одним нажатием.</p><div class="phone" id="a"><div class="seg normal" role="radiogroup" aria-label="Сложность"><div class="thumb"></div></div></div></div>
+<div class="col"><h2>Б. Кнопка-значок и шторка</h2><p>Карта чище: видна одна кнопка. Нажал — снизу выезжают три карточки с объяснением.</p><div class="phone" id="b"><div class="fabtag"></div><button class="jelly fab" aria-label="Сменить сложность"></button><div class="dim"></div><div class="sheet" role="radiogroup" aria-label="Сложность"><h3>Как играем?</h3></div></div></div>
+<div class="col"><h2>В. Вопрос перед уровнем</h2><p>Нажми «Играть»: появится карточка с выбором. Понятнее всего, но это лишнее нажатие перед каждым уровнем.</p><div class="phone" id="c"><button class="hit" aria-label="Играть"></button><div class="dim"></div><div class="pop"><div class="lv">Уровень 13</div><h3>Как играем?</h3><div class="trio" role="radiogroup" aria-label="Сложность"></div><div class="say"></div><button class="jelly go">Вперёд!</button></div></div></div>
+</div>
+<script>
+const leaf='<path d="M5 27C3 12 13 4 29 4c1 16-7 26-21 23" fill="#8df0a8" stroke="#0b2a2e" stroke-width="2.6" stroke-linejoin="round"/><path d="M5 30C9 20 15 14 22 11" fill="none" stroke="#0b2a2e" stroke-width="2.6" stroke-linecap="round"/>';
+const paw='<g fill="#fff3da" stroke="#0b2a2e" stroke-width="2.2"><ellipse cx="6.500" cy="15" rx="3.600" ry="4.600"/><ellipse cx="13" cy="8" rx="3.700" ry="5"/><ellipse cx="21" cy="8" rx="3.700" ry="5"/><ellipse cx="27.500" cy="15" rx="3.600" ry="4.600"/></g><path d="M17 31C9 26 8 22 10 18.500c2-3 5.500-2.500 7 0 1.500-2.500 5-3 7 0 2 3.500 1 7.500-7 12.500z" fill="#5a2140" stroke="#0b2a2e" stroke-width="2.200" stroke-linejoin="round"/>';
+const fire='<path d="M17 2c2 7 11 10 11 19a11 11 0 0 1-22 1c0-5 3-7 4-11 2 1 3 3 3 5 3-3 5-8 4-14z" fill="#ff8a2a" stroke="#0b2a2e" stroke-width="2.600" stroke-linejoin="round"/><path d="M17 16c1 4 5 5 5 9a5 5 0 0 1-10 0c0-3 4-5 5-9z" fill="#ffe07a"/>';
+const M=[['calm','Спокойно','Угроза растёт не спеша',leaf],['normal','Обычно','Есть время подумать, но не зевай',paw],['brave','Смело','Угроза спешит — для быстрых лап',fire]];
+const ic=(m,s)=>`<svg width="${s}" height="${s}" viewBox="0 0 34 34" aria-hidden="true">${m[3]}</svg>`;
+const A=document.querySelector('#a .seg'),B=document.querySelector('#b'),C=document.querySelector('#c');
+const st={a:1,b:1,c:1};
+M.forEach((m,i)=>{const mk=(p,cls,html,fn)=>{const b=document.createElement('button');b.className=cls;b.innerHTML=html;b.setAttribute('role','radio');b.onclick=fn;p.append(b);return b};
+ mk(A,'',ic(m,22)+m[1],()=>{st.a=i;draw()});
+ mk(B.querySelector('.sheet'),'jelly card '+m[0],`<i>${ic(m,34)}</i><div><b>${m[1]}</b><span>${m[2]}</span></div>`,()=>{st.b=i;draw();setTimeout(()=>B.classList.remove('open'),280)});
+ mk(C.querySelector('.trio'),'jelly '+m[0],ic(m,40)+m[1],()=>{st.c=i;draw()});});
+B.querySelector('.fab').onclick=()=>B.classList.add('open');C.querySelector('.hit').onclick=()=>C.classList.add('open');
+[B,C].forEach(x=>x.querySelector('.dim').onclick=()=>x.classList.remove('open'));C.querySelector('.go').onclick=()=>C.classList.remove('open');
+function draw(){A.className='seg '+M[st.a][0];A.querySelector('.thumb').style.transform=`translateX(${st.a*100}%)`;
+ const set=(root,v)=>root.querySelectorAll('[role=radio]').forEach((b,i)=>b.setAttribute('aria-checked',i===v));set(A,st.a);set(B,st.b);set(C,st.c);
+ const f=B.querySelector('.fab');f.className='jelly fab '+M[st.b][0];f.innerHTML=ic(M[st.b],40);B.querySelector('.fabtag').textContent=M[st.b][1];C.querySelector('.say').textContent=M[st.c][2];}
+draw();
+</script></html>
