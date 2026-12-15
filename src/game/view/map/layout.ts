@@ -254,9 +254,10 @@ const SMALL_KINDS: Readonly<Record<MapWorld, readonly [ DecorKind, DecorKind ]>>
 
 /**
  * Игрушки по краям главы c: раскладываются из сида главы с той стороны, где нет дорожки.
+ * toys — купленные игрушки: по очереди занимают каждое второе место вместо обычных.
  * У швов (таблички глав) и у старта игрушек нет.
  */
-export function decorOf (layout: MapLayout, c: number): DecorItem[]
+export function decorOf (layout: MapLayout, c: number, toys: readonly DecorKind[] = []): DecorItem[]
 {
     const R = seededRandom(1000 + c * 7919);
     const world = worldOfChapter(c);
@@ -269,6 +270,7 @@ export function decorOf (layout: MapLayout, c: number): DecorItem[]
     const clearance = 120 * MAP_K;
     // Над последней главой — туман: игрушки только до последнего уровня.
     const stopAt = c >= layout.maxChapter ? levelY(layout.lastLevel) - 40 * MAP_K : top + 40 * MAP_K;
+    let place = 0;
     let ki = Math.floor(R() * kinds.length);
 
     for (let y = bottom - 70 * MAP_K; y > stopAt; y -= (104 + R() * 26) * MAP_K)
@@ -286,7 +288,9 @@ export function decorOf (layout: MapLayout, c: number): DecorItem[]
         const px = pathXAtY(y);
         const side = px > MAP_WIDTH / 2 ? -1 : 1;
         const x = side < 0 ? edge + R() * 14 * MAP_K : MAP_WIDTH - edge - R() * 14 * MAP_K;
-        out.push({ kind: kinds[ki++ % kinds.length], x, y, s: 0.92 + R() * 0.2, flip: side < 0 ? 1 : -1 });
+        const own = toys.length > 0 && place % 2 === 0 ? toys[(place / 2 + c) % toys.length] : null;
+        place++;
+        out.push({ kind: own ?? kinds[ki++ % kinds.length], x, y, s: 0.92 + R() * 0.2, flip: side < 0 ? 1 : -1 });
 
         // Дорожка посередине — место есть с обеих сторон: мелочь на другой край.
         if (Math.abs(px - MAP_WIDTH / 2) < 40 * MAP_K && R() < 0.8)

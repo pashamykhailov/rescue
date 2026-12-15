@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import type { RoomTheme } from '../../config/gameConfig';
 import { ROOM, STYLE_COLORS, TILE_PALETTE } from '../../config/gameConfig';
+import type { TileSkinId } from '../../core/goods';
+import { skin } from './skin';
 
 // Графика, нарисованная кодом. Функции рисуют одну текстуру: простые — в Graphics (Preload «запекает»
 // их через generateTexture), фишки и эффекты нового стиля — в Canvas 2D (градиенты, кривые Безье).
@@ -146,11 +148,63 @@ function symbolPath (ctx: Ctx, kind: number | 'arrow', u: number): void
 const TILE_S = TILE_TEXTURE_SIZE - 4;
 const TILE_BOTTOM = TILE_TEXTURE_SIZE - 2;
 
+/** Поверхность фишки под символом: глянец желе, сахар мармелада или мягкий плюш со строчкой (магазин). */
+function drawSurface (ctx: Ctx, look: TileSkinId, L: number, fy: number, S: number, faceH: number, R: number): void
+{
+    if (look === 'plush')
+    {
+        // Мягкий матовый верх и строчка по краю.
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        rrectPath(ctx, L + S * 0.05, fy + S * 0.05, S * 0.9, faceH * 0.5, R * 0.85);
+        ctx.fill();
+        ctx.save();
+        ctx.setLineDash([ S * 0.085, S * 0.055 ]);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = S * 0.04;
+        rrectPath(ctx, L + S * 0.1, fy + S * 0.09, S * 0.8, faceH - S * 0.18, R * 0.7);
+        ctx.stroke();
+        ctx.restore();
+
+        return;
+    }
+
+    // Глянец и искра.
+    ctx.fillStyle = look === 'jelly' ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.22)';
+    rrectPath(ctx, L + S * 0.13, fy + S * 0.09, S * 0.74, faceH * 0.3, S * 0.14);
+    ctx.fill();
+
+    if (look === 'marmalade')
+    {
+        // Сахарные крупинки по спирали «подсолнуха» — ровно, но без сетки.
+        ctx.save();
+        rrectPath(ctx, L + S * 0.03, fy + S * 0.03, S * 0.94, faceH - S * 0.06, R * 0.9);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+
+        for (let i = 0; i < 64; i++)
+        {
+            const a = i * 2.4;
+            const d = S * 0.073 * Math.sqrt(i + 6);
+            circlePath(ctx, Math.cos(a) * d, fy + faceH / 2 + Math.sin(a) * d, S * (i % 3 ? 0.016 : 0.026));
+            ctx.fill();
+        }
+
+        ctx.restore();
+
+        return;
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    circlePath(ctx, L + S * 0.2, fy + S * 0.19, S * 0.055);
+    ctx.fill();
+}
+
 /**
  * Желейный леденец как в макете: тёмная «толщина» снизу, грань с градиентом от светлого,
  * светлый внутренний кант, глянцевый блик, искра и белый символ с тёмной тенью.
  */
-function drawJelly (ctx: Ctx, color: number, kind: 'plain' | 'row' | 'col'): void
+function drawJelly (ctx: Ctx, color: number, kind: 'plain' | 'row' | 'col', look: TileSkinId = skin().tiles): void
 {
     const { base, dark, light } = TILE_PALETTE[color];
     const S = TILE_S;
@@ -211,13 +265,7 @@ function drawJelly (ctx: Ctx, color: number, kind: 'plain' | 'row' | 'col'): voi
     rrectPath(ctx, L + S * 0.06, fy + S * 0.05, S - S * 0.12, faceH - S * 0.1, R * 0.8);
     ctx.stroke();
 
-    // Глянец и искра.
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    rrectPath(ctx, L + S * 0.13, fy + S * 0.09, S * 0.74, faceH * 0.3, S * 0.14);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    circlePath(ctx, L + S * 0.2, fy + S * 0.19, S * 0.055);
-    ctx.fill();
+    drawSurface(ctx, look, L, fy, S, faceH, R);
 
     // Символ: тень цвета толщины, затем белый.
     const sym: number | 'arrow' = kind === 'plain' ? color : 'arrow';
@@ -254,9 +302,9 @@ function drawJelly (ctx: Ctx, color: number, kind: 'plain' | 'row' | 'col'): voi
     ctx.restore();
 }
 
-export function drawTile (ctx: Ctx, color: number): void
+export function drawTile (ctx: Ctx, color: number, look?: TileSkinId): void
 {
-    drawJelly(ctx, color, 'plain');
+    drawJelly(ctx, color, 'plain', look);
 }
 
 /** Линейная спецфишка: полосы и двойная стрелка вдоль направления очистки. */

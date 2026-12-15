@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { HERO_ART, JELLY_KINDS, MOTION, ROOM_THEMES, STYLE_COLORS } from '../../config/gameConfig';
-import type { HeroOutfit } from '../../core/level';
+import type { HeroLook } from '../../core/level';
 import { DEFAULT_HERO_OUTFIT, MAX_COLORS } from '../../core/level';
 import { drawHero, drawHeroBlink, HERO_BLINK } from './heroArt';
 import * as P from './placeholders';
@@ -41,7 +41,8 @@ const canvas = (key: string, width: number, height: number, draw: (ctx: CanvasRe
 
 const T = P.TILE_TEXTURE_SIZE;
 
-function tileEntries (): TextureEntry[]
+/** Фишки цветов: их перерисовывает «Вид фишек» из магазина. */
+export function tileColorEntries (): TextureEntry[]
 {
     const out: TextureEntry[] = [];
 
@@ -52,6 +53,12 @@ function tileEntries (): TextureEntry[]
         out.push(canvas(tileTextureKey(color, 'col'), T, T, (g) => P.drawLineTile(g, color, 'col')));
     }
 
+    return out;
+}
+
+function tileEntries (): TextureEntry[]
+{
+    const out = tileColorEntries();
     out.push(canvas(TEX.tileBomb, T, T, P.drawBombTile));
     // Радужный бриллиант: радиус 40 единиц в поле 128 (запас на обводку и блик).
     out.push(canvas(TEX.gem, 128, 128, (g) =>
@@ -120,6 +127,15 @@ function uiEntries (): TextureEntry[]
     return out;
 }
 
+/** Пройденные узлы карты (на них печать): их перерисовывает «Печать» из магазина. */
+export function sealEntries (): TextureEntry[]
+{
+    const { width, height } = MAP_NODE_TEX.small;
+
+    return ([ 'water', 'lava' ] as const).flatMap((world) => [ 0, 1, 2, 3 ].map((stars) =>
+        canvas(mapNodeTextureKey(world, 'done', stars), width, height, (g) => drawDoneNode(g, world, stars))));
+}
+
 /** Карта уровней: узлы по мирам (пройден с 0–3 звёздами, закрыт, текущий) и значки HUD карты. */
 function mapEntries (): TextureEntry[]
 {
@@ -130,6 +146,7 @@ function mapEntries (): TextureEntry[]
         canvas(TEX.mapArrow, 48, 48, drawArrowIcon),
         canvas(TEX.mapFade, 8, 128, (g) => drawFadeStrip(g, 8, 128)),
         ...DIFFICULTIES.map((mode) => canvas(modeTextureKey(mode), MODE_ICON_SIZE, MODE_ICON_SIZE, (g) => drawModeIcon(g, mode))),
+        ...sealEntries(),
         // Нижнее меню (желейная полка).
         canvas(TEX.tabGlow, 64, 64, drawTabGlow),
         canvas(TEX.tabRays, 256, 256, drawTabRays),
@@ -138,11 +155,6 @@ function mapEntries (): TextureEntry[]
 
     for (const world of [ 'water', 'lava' ] as const)
     {
-        for (let stars = 0; stars <= 3; stars++)
-        {
-            out.push(canvas(mapNodeTextureKey(world, 'done', stars), sm.width, sm.height, (g) => drawDoneNode(g, world, stars)));
-        }
-
         out.push(canvas(mapNodeTextureKey(world, 'locked'), sm.width, sm.height, (g) => drawLockedNode(g, world)));
         out.push(canvas(mapNodeTextureKey(world, 'current'), cur.width, cur.height, (g) => drawCurrentNode(g, world)));
     }
@@ -167,7 +179,7 @@ export const BRAND_TEXTURES: readonly TextureEntry[] = [
  * Образ по умолчанию рисуется при загрузке (он в меню), остальные — когда уровень с ними открывается
  * (ensureHeroTextures в loadTextures.ts), чтобы загрузка не росла с числом образов.
  */
-export function heroTextureEntries (outfit: HeroOutfit): TextureEntry[]
+export function heroTextureEntries (outfit: HeroLook): TextureEntry[]
 {
     const { width: w, height: h, unit } = HERO_ART;
 

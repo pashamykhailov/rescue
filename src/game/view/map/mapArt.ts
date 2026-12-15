@@ -1,7 +1,7 @@
 import { STRINGS } from '../../../config/strings';
 import { chapterInfo } from '../../../core/chapters';
 import { drawNodeStamp } from '../../assets/pawArt';
-import type { DecorItem, MapLayout, MapWorld } from './layout';
+import type { DecorItem, DecorKind, MapLayout, MapWorld } from './layout';
 import { decorOf, hash, levelY, MAP, MAP_K, MAP_WIDTH, pathX, pathXAtY, seamY, seededRandom, worldOfChapter, yOfU } from './layout';
 
 /**
@@ -1256,7 +1256,7 @@ const ITEMS: Record<DecorItem['kind'] | 'pool' | 'duck', (c: C, s: number) => vo
     }
 };
 
-function drawItem (c: C, d: DecorItem): void
+export function drawItem (c: C, d: DecorItem): void
 {
     at(c, d.x, d.y, () => ITEMS[d.kind](c, d.s), d.flip);
 }
@@ -1412,9 +1412,10 @@ function drawTopFog (c: C, layout: MapLayout): void
 
 /**
  * Статичный фон главы ch (коврик, дорожка, игрушки, табличка) в холсте c высотой (bottom − top).
+ * toys — купленные игрушки (см. decorOf).
  * Соседние куски рисуют общие детали у границы одинаково, поэтому стык не виден.
  */
-export function drawChapterChunk (c: C, layout: MapLayout, ch: number, current: number): void
+export function drawChapterChunk (c: C, layout: MapLayout, ch: number, current: number, toys: readonly DecorKind[]): void
 {
     const top = Math.floor(layout.chapterTop(ch));
     const bottom = Math.ceil(layout.chapterBottom(ch));
@@ -1447,7 +1448,7 @@ export function drawChapterChunk (c: C, layout: MapLayout, ch: number, current: 
 
     for (const n of near)
     {
-        decorOf(layout, n).forEach((d) =>
+        decorOf(layout, n, toys).forEach((d) =>
         {
             if (d.y > top - margin && d.y < bottom + margin)
             {

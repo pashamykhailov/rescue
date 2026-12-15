@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лапкинс: Магазин, Таланты, Общение</title>
+<style>
+:root{--ink:#0B2E33;--cream:#FFF3DA;--creamD:#CDB184;--mint:#3BDDB0;--mintD:#14876B;--heavy:"Segoe UI Black","Arial Black",system-ui,Roboto,sans-serif}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--ink);background:#EAF7F1}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible{outline:4px solid #2F8CFF;outline-offset:2px}
+header,section{padding:44px max(20px,calc((100vw - 1290px)/2))}
+h1{font:900 clamp(32px,4.4vw,56px)/1.05 var(--heavy);letter-spacing:-.02em;text-wrap:balance}
+h2{font:900 clamp(28px,3.4vw,42px)/1.1 var(--heavy);letter-spacing:-.01em}
+header p,.lead{max-width:68ch;margin-top:12px;font-size:18px}
+#b{background:#FFE2C4}#v{background:#E1DAFF}
+.board{display:flex;flex-wrap:wrap;gap:44px;margin-top:32px;align-items:flex-start}
+#b .board>figure:nth-child(2),#v .board>figure:nth-child(odd){margin-top:40px}
+figure{width:390px;max-width:100%}
+figcaption{margin-top:16px;font-size:16px}figcaption b{font-weight:800}
+table{border-collapse:collapse;margin-top:26px;width:100%;max-width:1100px;background:#fff;border-radius:18px;overflow:hidden}
+td,th{text-align:left;padding:13px 16px;vertical-align:top;border-top:1px solid #d5e9e1}th{font-weight:800;border-top:0;background:#CDEFE2}
+.tw{overflow-x:auto}
+/* телефон */
+.ph{position:relative;width:390px;height:844px;border-radius:44px;overflow:hidden;outline:5px solid var(--ink);background:#FFF3DA;user-select:none;-webkit-tap-highlight-color:transparent}
+.ph canvas{display:block;pointer-events:none}
+.bg{position:absolute;inset:0}
+.top{position:absolute;left:14px;top:14px;z-index:8}
+.jel{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(#FFFAEC,var(--cream) 45%);border:3px solid var(--ink);border-radius:16px;box-shadow:0 5px 0 var(--creamD),0 8px 0 var(--ink);font:900 17px/1 var(--heavy);padding:9px 13px}
+.go{background:linear-gradient(#8DF2D3,var(--mint) 45%);box-shadow:0 5px 0 var(--mintD),0 8px 0 var(--ink)}
+.jel.off{background:#D8DDD2;box-shadow:0 5px 0 #A9B3A8,0 8px 0 var(--ink)}
+button.jel:active{transform:translateY(4px)}
+.star{width:20px;height:20px;flex:none;fill:#FFC93A;stroke:#8A5200;stroke-width:1.6;stroke-linejoin:round}
+.ttl{position:absolute;left:0;right:0;text-align:center;z-index:3;font:900 37px/1 var(--heavy)}
+.ttl span{display:inline-block;color:var(--c);-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;text-shadow:0 4px 0 var(--ink)}
+.bar{position:absolute;left:0;right:0;bottom:0;height:82px;background:linear-gradient(#FFF9E8,#FFF0D2);border-top:3px solid var(--ink);border-radius:24px 24px 0 0;z-index:9}
+.bar canvas{position:absolute}
+.bar i{position:absolute;bottom:5px;transform:translateX(-50%);font:900 13px/1 var(--heavy);background:var(--ink);color:var(--cream);border-radius:11px;padding:6px 10px}
+.abs{position:absolute}
+.card{position:absolute;background:linear-gradient(#FFFAEC,var(--cream) 30%);border:3px solid var(--ink);border-radius:26px;box-shadow:0 5px 0 var(--creamD),0 8px 0 var(--ink)}
+.s{font-size:14px;line-height:1.32;font-weight:600}.h{font:900 19px/1.15 var(--heavy)}
+.toast{position:absolute;right:16px;top:16px;transform:translateY(-20px);background:var(--ink);color:var(--cream);border-radius:16px;padding:11px 16px;font-weight:700;font-size:15px;width:max-content;max-width:262px;text-align:center;text-wrap:balance;z-index:20;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+.price{display:inline-flex;align-items:center;gap:3px;background:var(--ink);color:var(--cream);border-radius:11px;padding:4px 9px 4px 6px;font:900 14px/1 var(--heavy);white-space:nowrap}
+.price .star{width:16px;height:16px;stroke:none}
+@keyframes pop{0%{scale:.4}60%{scale:1.12}100%{scale:1}}.pop{animation:pop .4s}
+@keyframes pulse{50%{scale:1.07}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:430px){header,section{padding:30px 0}header>*,section>h2,.lead,figcaption{margin-left:16px;margin-right:16px}.ph{zoom:calc(100vw/390px)}figure{width:100%}}
+</style></head><body>
+<header><h1>Что положить в три пустые вкладки</h1>
+<p>Показаны три направления, в каждом Магазин, Таланты и Общение. Экраны живые: нажимайте на вещи. Звёзды условные, у каждого телефона свои 75.</p>
+<p>Во всех направлениях нет оплаты деньгами, рекламы, случайных коробок и чата с незнакомцами. Сервер тоже не нужен.</p></header>
+<section id="a"><h2>А. Игрушечная лавка</h2><p class="lead">Самое простое и понятное. Всё видно на одном экране: увидел, нажал, взял.</p><div class="board"></div></section>
+<section id="b"><h2>Б. Домик Лапкинса</h2><p class="lead">Вместо витрин — место, где мишка живёт между спасениями. Звёзды превращаются в уют.</p><div class="board"></div></section>
+<section id="v"><h2>В. Альбом спасателя</h2><p class="lead">Всё собирается в один альбом: наклейки миров, помощники, снимки спасений.</p><div class="board"></div></section>
+<section><h2>Сравнение</h2><div class="tw"><table>
+<tr><th>Направление</th><th>Зачем возвращаться</th><th>Влияние на сложность</th><th>Объём работы</th></tr>
+<tr><td><b>А. Лавка</b></td><td>Накопить на вещь, попробовать другой супер-приём, ответить другу</td><td>Приёмы разные, но должны быть равными по силе. Проверить ботом</td><td>Средний</td></tr>
+<tr><td><b>Б. Домик</b></td><td>Обставить комнату, получить письмо после новой главы</td><td>Никакого: значки только за умение</td><td>Больше всего рисования</td></tr>
+<tr><td><b>В. Альбом</b></td><td>Закрыть страницу, усилить помощника</td><td>Игра станет ещё легче. Придётся поднимать угрозу</td><td>Средний, плюс настройка баланса</td></tr>
+</table></div></section>
+<script>__ART__</script>
+<script>__LIB__</script>
+<script>__SCREENS__</script>
+</body></html>

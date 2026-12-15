@@ -61,6 +61,12 @@ export class ThreatMeter
         return this.value;
     }
 
+    /** Опускает угрозу до отметки to (если она выше). */
+    drop (to: number): void
+    {
+        this.value = Math.min(this.value, clamp01(to));
+    }
+
     /** Учитывает собранные фишки целевого цвета. */
     relieve (targetTiles: number): number
     {

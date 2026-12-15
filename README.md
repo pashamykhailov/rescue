@@ -112,7 +112,7 @@ src/
   config/
     gameConfig.ts       настраиваемые числа: раскладка, тайминги, эффекты, пулы
     strings.ts          тексты интерфейса
-  storage/              KeyValueStorage (+ localStorage-адаптер), ProgressStore и SettingsStore
+  storage/              KeyValueStorage (+ localStorage-адаптер), ProgressStore, SettingsStore и PlayerStore (кошелёк и покупки)
 tests/                  юнит-тесты Vitest
 ```
 
@@ -248,6 +248,7 @@ tests/                  юнит-тесты Vitest
 - **Чистая логика** (тон по шагу каскада, выбор вариации, темп от угрозы) — `tuning.ts`, тесты — `tests/audio.test.ts`.
 - **Вибрация** — `src/game/haptics/`: интерфейс `Haptics` (`tick/select/match(step)/special/invalid/win/lose`), рисунки — `hapticPattern()`, ограничитель частоты — `HAPTIC_MIN_GAP` (всё в `Haptics.ts`, тесты — `tests/haptics.test.ts`). Реализация для веба — `WebHaptics` (`navigator.vibrate`, работает в Android Chrome; в iOS Safari API нет — подставляется `NoopHaptics`).
 - **Переход на Capacitor**: написать `CapacitorHaptics extends PatternHaptics` с драйвером из `@capacitor/haptics` (`Haptics.impact` для коротких, `Haptics.vibrate` для рисунков) и подставить его вместо `createWebHaptics(...)` в `src/game/services.ts` — больше ничего менять не нужно.
+- **Покупки за звёзды** — `PlayerStore` (`src/storage/PlayerStore.ts`, ключ `minty.player`): кошелёк, таланты, одежда, домик, магазин. Цены и числа — `src/core/talents.ts`, `wear.ts`, `goods.ts`; что они меняют на уровне — `src/core/perks.ts`.
 - **Настройки** (звуки, музыка, вибрация) — `SettingsStore` (`src/storage/SettingsStore.ts`, ключ `minty.settings`, по умолчанию всё включено). Выключатели-желе — `makeSettingsToggles` в `view/ui.ts` (в меню справа от мишки и в меню паузы), действуют сразу.
 - «Сочность» анимаций (задержка падения по столбцам, нарастание каскада, микропауза и ударная волна у спецфишек, замедление на победном ходе, «На волоске!») настраивается в `FEEL` (`src/config/gameConfig.ts`).
 - Качество звука в автотестах не проверить — только на слух, на телефоне (и с наушниками, и через динамик).

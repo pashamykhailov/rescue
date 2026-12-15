@@ -4,9 +4,11 @@ import { STRINGS } from '../../config/strings';
 import { generateManifestTextures, generateTextureEntries, queueManifestFiles } from '../assets/loadTextures';
 import { BRAND_TEXTURES } from '../assets/manifest';
 import { BRAND_WORD_TEX } from '../assets/pawArt';
+import { setSkin } from '../assets/skin';
 import { TEX } from '../assets/textureKeys';
 import { makePawStamp } from '../view/brand';
-import { progress, settings } from '../services';
+import { readInvite } from '../invite';
+import { player, progress, settings } from '../services';
 import { fitCameraToSafeArea, visibleRect } from '../view/safeArea';
 import { makeHeavyText } from '../view/ui';
 import { SceneKeys } from './keys';
@@ -91,10 +93,12 @@ export class Preload extends Phaser.Scene
 
     async create (): Promise<void>
     {
+        // Сохранения — раньше картинок: вид фишек и печатей выбирает игрок.
+        await Promise.all([ progress.load(), settings.load(), player.load() ]);
+        setSkin(player);
         await generateManifestTextures(this, (done) => this.setBar(FILES_SHARE + done * (1 - FILES_SHARE)));
-        await Promise.all([ progress.load(), settings.load() ]);
 
-        this.scene.start(SceneKeys.Menu, {});
+        this.scene.start(SceneKeys.Menu, { invite: readInvite() !== null });
     }
 
     /** Редкие мятные искорки по фону (одни и те же при каждом запуске). */

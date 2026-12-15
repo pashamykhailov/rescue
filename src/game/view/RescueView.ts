@@ -11,6 +11,7 @@ import { HUD_FLASK, HUD_PILL, RELIEF_PILL } from '../assets/placeholders';
 import { hudTextureKeys, TEX, tileTextureKey } from '../assets/textureKeys';
 import { HeroView } from './HeroView';
 import { BonusScene } from './bonus/BonusScene';
+import { heroLook } from '../look';
 import type { ThreatArea, ThreatRenderer } from './threats';
 import { threatLineY } from './threats/ThreatRenderer';
 import { createThreatRenderer } from './threats';
@@ -151,7 +152,7 @@ export class RescueView
     /** Мишка заговорил (реплика показана): hot — «Ой-ой!», иначе «Фух!». Для звука и вибрации. */
     onSay: ((hot: boolean) => void) | null = null;
 
-    constructor (scene: Phaser.Scene, level: LevelData, onPause: () => void, onSuper: () => void)
+    constructor (scene: Phaser.Scene, level: LevelData, helperSec: number, onPause: () => void, onSuper: () => void)
     {
         this.scene = scene;
         this.level = level;
@@ -164,9 +165,9 @@ export class RescueView
         const room = buildRoom(scene, vis, roomTheme);
         const centerX = SAFE_AREA.width / 2;
 
-        // Мишка в образе уровня стоит на полу; угроза: задняя волна за ним, передняя — перед ним.
+        // Мишка (в своей одежде или в образе уровня) стоит на полу; угроза: задняя волна за ним, передняя — перед ним.
         // В высокой комнате (вытянутый экран) мишка и цифра крупнее — комната не пустует.
-        this.hero = new HeroView(scene, level.hero, ROOM.heroX, room.heroFeetY, DEPTH.rescue + 2, HERO_ART.scale * room.heroScale);
+        this.hero = new HeroView(scene, heroLook(level.hero), ROOM.heroX, room.heroFeetY, DEPTH.rescue + 2, HERO_ART.scale * room.heroScale);
         this.alarmFrame = room.alarmFrame;
         this.vignette = room.vignette;
         // Угроза 0 — пол, порог паники — грудь, угроза 1 — подбородок: в начале уровня костюм виден,
@@ -287,6 +288,7 @@ export class RescueView
         const contentTop = room.tall ? room.innerTop + 14 : pillTop + PILL_FACE + HUD_PILL.thickness + 14;
 
         this.bonus = new BonusScene(scene, this.hero, {
+            holdSec: helperSec,
             area,
             world: worldOfThreat(level.threatType),
             top: contentTop,

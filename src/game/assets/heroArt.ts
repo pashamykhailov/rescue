@@ -1,4 +1,4 @@
-import type { HeroOutfit } from '../../core/level';
+import type { HeroLook, HeroOutfit } from '../../core/level';
 import { HERO_ART } from '../../config/gameConfig';
 import type { Ctx, HeroState, Outfit, P, PropKind, Rig } from './heroKit';
 import { TAU, lerp, m, ellPts, sqHalf, capPts, rrPts, smooth, leafPts, heartPts, starPts, qPts, pathOf, paint, tube, flat, paw, sparkle, RIG, headPts, bodyPts, hatY, MT, PINK_IN, LEAF_STEM, LEAF_A, LEAF_B } from './heroKit';
@@ -14,7 +14,7 @@ import { WORLD_OUTFIT_ART } from './heroWorlds';
 export type { HeroState } from './heroKit';
 export { HERO_LINES, heartPts } from './heroKit';
 
-const OUTFITS: Readonly<Record<HeroOutfit, Outfit>> = {
+export const OUTFITS: Readonly<Record<HeroOutfit, Outfit>> = {
     ...WORLD_OUTFIT_ART,
     // ---------- вода ----------
     diver: {
@@ -837,11 +837,24 @@ export interface HeroDrawOptions
     readonly eyesClosed?: boolean;
 }
 
-/** Рисует мишку в образе outfit и состоянии state; начало координат — точка между ступнями. */
-export function drawHeroFigure (c: Ctx, outfit: HeroOutfit, state: HeroState, opts: HeroDrawOptions = {}): void
+/** Своя одежда игрока: какой наряд сейчас рисуется под видом 'custom' (id меняется вместе с нарядом). */
+let custom: { readonly id: string; readonly outfit: Outfit } = { id: '', outfit: {} };
+
+export function setCustomLook (id: string, outfit: Outfit): void
+{
+    custom = { id, outfit };
+}
+
+export function customLookId (): string
+{
+    return custom.id;
+}
+
+/** Рисует мишку в образе outfit (имя или готовый наряд) и состоянии state; начало координат — точка между ступнями. */
+export function drawHeroFigure (c: Ctx, outfit: HeroLook | Outfit, state: HeroState, opts: HeroDrawOptions = {}): void
 {
     const R = RIG;
-    const O = OUTFITS[outfit];
+    const O = typeof outfit !== 'string' ? outfit : outfit === 'custom' ? custom.outfit : OUTFITS[outfit];
     const hy = R.head.y;
 
     O.back?.(c, R);
@@ -980,7 +993,7 @@ export function drawHeroFigure (c: Ctx, outfit: HeroOutfit, state: HeroState, op
 }
 
 /** Текстура мишки целиком: размер HERO_ART.width × HERO_ART.height, ступни в (footX, footY). */
-export function drawHero (c: Ctx, outfit: HeroOutfit, state: HeroState): void
+export function drawHero (c: Ctx, outfit: HeroLook, state: HeroState): void
 {
     c.save();
     c.translate(HERO_ART.footX, HERO_ART.footY);
@@ -995,7 +1008,7 @@ export function drawHero (c: Ctx, outfit: HeroOutfit, state: HeroState): void
  */
 export const HERO_BLINK = { x: -52, y: -134, width: 104, height: 34 } as const;
 
-export function drawHeroBlink (c: Ctx, outfit: HeroOutfit): void
+export function drawHeroBlink (c: Ctx, outfit: HeroLook): void
 {
     c.save();
     c.scale(HERO_ART.unit, HERO_ART.unit);

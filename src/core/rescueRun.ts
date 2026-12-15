@@ -12,6 +12,8 @@ export interface RunRules
 {
     /** Во сколько раз быстрее растёт угроза, чем записано в уровне. */
     readonly rise: Readonly<Record<Difficulty, number>>;
+    /** Плавное ускорение к поздним уровням: до from — ×1, к уровню to набирает ×rise, дальше ×rise. */
+    readonly late: { readonly from: number; readonly to: number; readonly rise: number };
     /** Прибавка к стартовой угрозе и потолок — чтобы уровень не начинался выше линии паники. */
     readonly startBonus: number;
     readonly startMax: number;
@@ -26,14 +28,18 @@ export interface RunRules
     readonly hotSec: number;
     readonly criticalLine: number;
     readonly criticalSec: number;
+    /** «Второй шанс»: один раз за забег угроза, дойдя до верха, отступает до этой отметки; null — выключен. */
+    readonly secondChanceTo: number | null;
 }
 
 /**
  * Правила забега. Подобраны ботом (npm run balance -- --mode=calm|normal|brave) при темпе 3,85 / 4,8 / 6 с на ход:
- * calm — 100/100/100 % побед, normal — 100/100/98 %, brave — 99/98/94 % (скорости снижены после игры на устройстве: «напрягает»). Менять — только с прогоном бота до и после.
+ * без покупок, уровни 11–15, 26–35, 51–55: calm — 100/100/99 % побед, normal — 97/96/91 %, brave — 88/84/77 %.
+ * Менять — только с прогоном бота до и после.
  */
 export const RUN_RULES: RunRules = {
     rise: { calm: 1, normal: 1.2, brave: 1.4 },
+    late: { from: 10, to: 35, rise: 1.4 },
     startBonus: 0.1,
     startMax: 0.55,
     waitSec: 3.5,
@@ -43,8 +49,15 @@ export const RUN_RULES: RunRules = {
     hotLine: 0.6,
     hotSec: 10,
     criticalLine: 0.85,
-    criticalSec: 5
+    criticalSec: 5,
+    secondChanceTo: 0.8
 };
+
+/** Во сколько раз быстрее растёт угроза на уровне id, чем на первых уровнях. */
+export function lateRise (id: number, { from, to, rise }: RunRules['late'] = RUN_RULES.late): number
+{
+    return 1 + (rise - 1) * Math.min(1, Math.max(0, (id - from) / (to - from)));
+}
 
 /** Уровень с поправкой на выбранную сложность: старт и скорость роста угрозы. */
 export function applyDifficulty (level: LevelData, difficulty: Difficulty, rules: RunRules = RUN_RULES): LevelData
@@ -52,7 +65,7 @@ export function applyDifficulty (level: LevelData, difficulty: Difficulty, rules
     return {
         ...level,
         startThreat: Math.max(level.startThreat, Math.min(rules.startMax, level.startThreat + rules.startBonus)),
-        risePerSec: level.risePerSec * rules.rise[difficulty]
+        risePerSec: level.risePerSec * rules.rise[difficulty] * lateRise(level.id, rules.late)
     };
 }
 
@@ -69,6 +82,7 @@ export class RescueRun
     private sinceMoveSec = 0;
     private hotSec = 0;
     private criticalSec = 0;
+    private chanceUsed = false;
 
     constructor (level: LevelData, rules: RunRules = RUN_RULES)
     {
@@ -83,12 +97,12 @@ export class RescueRun
         this.sinceMoveSec = 0;
     }
 
-    /** Прошло dtSec секунд игры (пауза, заставка и выбор цвета сюда не входят). */
-    tick (dtSec: number): void
+    /** Прошло dtSec секунд игры (пауза, заставка и выбор цвета сюда не входят). true — только что сработал «Второй шанс». */
+    tick (dtSec: number): boolean
     {
         if (dtSec <= 0)
         {
-            return;
+            return false;
         }
 
         // До waitSec после хода — полная скорость, дальше — доля waitRate.
@@ -97,6 +111,16 @@ export class RescueRun
         this.grow(dtSec - full, this.risePerSec * this.rules.waitRate, this.rules.waitRate);
         this.sinceMoveSec += dtSec;
         this.playedSec += dtSec;
+
+        if (!this.threat.reachedTop || this.chanceUsed || this.rules.secondChanceTo === null)
+        {
+            return false;
+        }
+
+        this.chanceUsed = true;
+        this.threat.drop(this.rules.secondChanceTo);
+
+        return true;
     }
 
     /** Собрано tiles фишек цели. */

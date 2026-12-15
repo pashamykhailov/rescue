@@ -7,7 +7,8 @@ import { drawPawStampTexture, PAW_STAMP_TEX } from '../assets/pawArt';
 import { HERO_LINES } from '../assets/heroArt';
 import { TEX } from '../assets/textureKeys';
 import { getLevel, getNextLevel } from '../levelRegistry';
-import { audio, haptics } from '../services';
+import { heroLook } from '../look';
+import { audio, haptics, progress } from '../services';
 import { HeroView } from '../view/HeroView';
 import { sceneShaker } from '../view/TraumaShake';
 import type { ThreatArea, ThreatRenderer } from '../view/threats';
@@ -87,13 +88,14 @@ export class Result extends Phaser.Scene
         fadeIn(this);
         audio.music.stop();
 
-        const { levelId, won, stars } = this.data_;
+        const { levelId, won, stars, bonus, challenge } = this.data_;
         const level = getLevel(levelId);
         const theme = roomThemeFor(level.threatType);
         const world = theme.id;
         const cx = SAFE_AREA.width / 2;
         // Уровни бесконечные: после победы следующий уровень есть всегда.
-        const next = getNextLevel(levelId);
+        // После вызова друга — к своему текущему уровню, а не дальше чужого.
+        const next = challenge ? getLevel(progress.currentLevel()) : getNextLevel(levelId);
         const vis = visibleRect(this);
         const insets = safeInsets(this);
         const bottom = vis.bottom - insets.bottom;
@@ -103,7 +105,7 @@ export class Result extends Phaser.Scene
 
         // ---------- кадр сцены во весь экран над листом ----------
         const floorY = sheetTop + 18;
-        const hero = new HeroView(this, level.hero, ROOM.heroX, floorY, D.hero, HERO_ART.scale * R.heroScale);
+        const hero = new HeroView(this, heroLook(level.hero), ROOM.heroX, floorY, D.hero, HERO_ART.scale * R.heroScale);
         this.hero = hero;
         const area: ThreatArea = {
             left: vis.left,
@@ -149,8 +151,9 @@ export class Result extends Phaser.Scene
         {
             this.celebrate(sheetTop - 260);
             this.starsRow(cx, sheetTop + R.starsY, stars);
-            // За что столько звёзд — по-доброму и без цифр.
-            makeJellyPill(this, cx, sheetTop + R.starsNoteY, STRINGS.starsNote[stars], { kind: 'cream', faceHeight: 56, fontSize: 28 })
+            // За что столько звёзд — по-доброму и без цифр; у вызова — сравнение с другом, у домика — его прибавка.
+            const note = challenge ? STRINGS.challengeNote(stars, challenge.stars) : STRINGS.starsNote[stars];
+            makeJellyPill(this, cx, sheetTop + R.starsNoteY, bonus > 0 ? `${note} · ${STRINGS.houseBonus(bonus)}` : note, { kind: 'cream', faceHeight: 56, fontSize: 28 })
                 .setDepth(D.fx);
             this.stampWin(levelId, vis.right - R.stampDX, vis.top + insets.top + R.stampDY);
             // Сцена изредка повторяет «ответ на сбор» (насос, ведро, скотч…) — кадр живой.
@@ -176,7 +179,7 @@ export class Result extends Phaser.Scene
         }
         else
         {
-            makeJellyButton(this, cx, primaryY, STRINGS.retry, () => this.go(SceneKeys.Level, { levelId }),
+            makeJellyButton(this, cx, primaryY, STRINGS.retry, () => this.go(SceneKeys.Level, { levelId, challenge }),
                 { kind: 'mint', width: 420, name: 'btn-primary' }).setDepth(D.fx);
         }
 

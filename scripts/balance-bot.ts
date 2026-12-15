@@ -11,20 +11,23 @@
  *   npm run balance -- --relief=0.9                 — сила фишки цели
  *   npm run balance -- --stars=20,5                 — свои пороги звёзд: секунд выше 60 % и секунд выше 85 %
  *   npm run balance -- --no-surprises                — без плиток-сюрпризов (правила — SURPRISE_RULES в src/core/surprises.ts)
+ *   npm run balance -- --talents=4 --wear=4        — все таланты на ступени 0..4 и четвёртая по счёту вещь на каждом месте (1..4)
+ *   npm run balance -- --late=10,35,1.4             — с какого уровня, к какому и во сколько раз ускоряется угроза
  *
  * Бот — не человек: жадно берёт лучший ход на один шаг вперёд и ходит в одном темпе (--pace, секунд на ход).
  * Смотреть надо на разницу «до/после», а не на само число. Погрешность: 200 партий — около ±7%, группа из 5 уровней — ±3%.
  */
 import { readFileSync } from 'node:fs';
 import type { CascadeStep, LevelData, Pos } from '../src/core';
-import type { Difficulty, RunRules, Stars } from '../src/core';
-import { applyDifficulty, Board, colorIndexOf, createSeededRng, DEFAULT_DIFFICULTY, DIFFICULTIES, findPossibleMoves, parseLevel, RescueRun, RUN_RULES, SUPER_METER_RULE, SuperMeter, SURPRISE_RULES, SurpriseDirector } from '../src/core';
+import type { Difficulty, RunRules, Stars, TalentLevels, Worn } from '../src/core';
+import { applyDifficulty, applyPerks, Board, colorIndexOf, createSeededRng, DEFAULT_DIFFICULTY, DIFFICULTIES, findPossibleMoves, NOTHING_WORN, parseLevel, RescueRun, RUN_RULES, SUPER_METER_RULE, SuperMeter, SurpriseDirector, WEAR } from '../src/core';
 import { generateLevel } from '../src/core/levelGen';
 
 interface Setup
 {
     readonly name: string;
-    readonly superCapacity: number;
+    /** Подмена ёмкости лапки (--cap); null — как выходит по талантам. */
+    readonly superCapacity: number | null;
     /** Множитель скорости роста угрозы. */
     readonly rise: number;
 }
@@ -51,8 +54,8 @@ const num = (key: string, fallback: number): number =>
 const RUNS = Math.round(num('runs', 200));
 /** Среднее время на ход с анимацией; каждый лишний шаг каскада добавляет 0,35 с. */
 const PACE = num('pace', 3.85);
-const CHANGED = [ 'cap', 'rise', 'relief', 'no-super', 'soft', 'wait', 'start', 'stars' ].some((k) => args.has(k));
-const BASE: Setup = { name: (CHANGED ? 'с изменениями' : 'как в игре') + (args.has('no-surprises') ? ', без сюрпризов' : ''), superCapacity: num('cap', SUPER_METER_RULE.capacity), rise: num('rise', 1) };
+const CHANGED = [ 'cap', 'rise', 'relief', 'no-super', 'soft', 'wait', 'start', 'stars', 'talents', 'wear', 'late' ].some((k) => args.has(k));
+const BASE: Setup = { name: (CHANGED ? 'с изменениями' : 'как в игре') + (args.has('no-surprises') ? ', без сюрпризов' : ''), superCapacity: args.has('cap') ? num('cap', SUPER_METER_RULE.capacity) : null, rise: num('rise', 1) };
 const USE_SURPRISES = !args.has('no-surprises');
 const USE_SUPER = !args.has('no-super');
 /** Множитель: сколько угрозы снимает фишка цели. */
@@ -68,9 +71,21 @@ const DIFFICULTY: Difficulty = MODE;
 const SOFT = pair('soft', [ RUN_RULES.softFromSec, RUN_RULES.softPerMin ]);
 const WAIT = pair('wait', [ RUN_RULES.waitSec, RUN_RULES.waitRate ]);
 const STAR_LIMITS = pair('stars', [ RUN_RULES.hotSec, RUN_RULES.criticalSec ]);
+const T = args.has('talents') ? num('talents', 0) : 0;
+const TALENTS: TalentLevels = { long: T, often: T, paw: T, warm: T, slow: T, rain: T };
+const W = args.has('wear') ? num('wear', 1) - 1 : -1;
+const WORN: Worn = W < 0 ? NOTHING_WORN : { hat: WEAR.hat[W].id, suit: WEAR.suit[W].id, back: WEAR.back[W].id, hand: WEAR.hand[W].id };
+const LATE = args.get('late')?.split(',').map(Number) ?? [ RUN_RULES.late.from, RUN_RULES.late.to, RUN_RULES.late.rise ];
+
+if (LATE.length !== 3 || !LATE.every((n) => n > 0))
+{
+    throw new Error('Пример: --late=10,35,1.4');
+}
+
 /** Правила игры с подменами из ключей. */
 const RULES: RunRules = {
     ...RUN_RULES,
+    late: { from: LATE[0], to: LATE[1], rise: LATE[2] },
     startBonus: args.has('start') ? num('start', 0) : RUN_RULES.startBonus,
     softFromSec: SOFT[0], softPerMin: SOFT[1],
     waitSec: WAIT[0], waitRate: WAIT[1],
@@ -108,26 +123,28 @@ function riseFor (id: number, full: number): number
 
 // ---------- партия ----------
 
-interface Stats { games: number; wins: number; seconds: number; supers: number; bonuses: number; helpers: number; pranks: number; leaks: number; spills: number }
+interface Stats { games: number; wins: number; seconds: number; supers: number; bonuses: number; helpers: number; pranks: number; leaks: number; spills: number; chances: number }
 
 /** Итог одной партии — для длины и звёзд. */
 interface Game { readonly won: boolean; readonly seconds: number; readonly stars: Stars }
 
-const emptyStats = (): Stats => ({ games: 0, wins: 0, seconds: 0, supers: 0, bonuses: 0, helpers: 0, pranks: 0, leaks: 0, spills: 0 });
+const emptyStats = (): Stats => ({ games: 0, wins: 0, seconds: 0, supers: 0, bonuses: 0, helpers: 0, pranks: 0, leaks: 0, spills: 0, chances: 0 });
 
 function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats, log: Game[]): void
 {
     const eased = applyDifficulty(source, DIFFICULTY, RULES);
-    const level = { ...eased, risePerSec: eased.risePerSec * riseFor(source.id, setup.rise), reliefPerTile: eased.reliefPerTile * RELIEF };
+    const perks = applyPerks({ ...eased, risePerSec: eased.risePerSec * riseFor(source.id, setup.rise), reliefPerTile: eased.reliefPerTile * RELIEF }, TALENTS, WORN, RULES);
+    const level = perks.level;
     const rng = createSeededRng(seed);
     const botRng = createSeededRng(seed * 7 + 1);
     const luck = createSeededRng(seed * 13 + 5);
     const board = new Board({ cols: level.cols, rows: level.rows, colors: level.colors, rng });
-    const run = new RescueRun(level, RULES);
+    const run = new RescueRun(level, perks.run);
     const threat = run.threat;
-    const meter = new SuperMeter({ ...SUPER_METER_RULE, capacity: setup.superCapacity });
+    const meter = new SuperMeter({ ...perks.meter, capacity: setup.superCapacity ?? perks.meter.capacity });
+    meter.add(perks.startCharge);
     const target = colorIndexOf(level.targetColor);
-    const surprises = USE_SURPRISES ? new SurpriseDirector(level.id, luck) : null;
+    const surprises = USE_SURPRISES ? new SurpriseDirector(level.id, luck, perks.surprises) : null;
     let clock = 0;
 
     /** Прошло dt секунд. hold — ход как раз собирает шалость: она уже не сработает. true — уровень проигран. */
@@ -135,12 +152,12 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
     {
         clock += dt;
         const { live, event } = surprises?.tick(dt, hold) ?? { live: dt, event: null };
-        run.tick(live);
+        stats.chances += run.tick(live) ? 1 : 0;
 
         if (event?.type === 'spill')
         {
             stats.spills++;
-            threat.raise(SURPRISE_RULES.leakThreat, SURPRISE_RULES.leakCeiling);
+            threat.raise(perks.surprises.leakThreat, perks.surprises.leakCeiling);
         }
 
         return threat.reachedTop;
@@ -156,6 +173,7 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
             for (const got of surprises?.collect(steps[i]) ?? [])
             {
                 stats.helpers += got.kind === 'helper' ? 1 : 0;
+                meter.add(got.kind === 'rainbow' ? perks.rainbowCharge : 0);
             }
 
             if (charge)
@@ -320,7 +338,7 @@ console.log(`Сложность ${DIFFICULTY}, темп ${PACE} с на ход, 
     const setup = BASE;
     const total = emptyStats();
     const log: Game[] = [];
-    console.log(`\n${setup.name} (лапка ${setup.superCapacity}, рост угрозы ×${setup.rise}${RAMP ? ` плавно с ${RAMP[0]} по ${RAMP[1]}` : ''})`);
+    console.log(`\n${setup.name} (таланты ${T}, одежда ${W + 1}, поздние уровни ×${LATE[2]}, рост угрозы ×${setup.rise}${RAMP ? ` плавно с ${RAMP[0]} по ${RAMP[1]}` : ''})`);
 
     for (const ids of groups)
     {
@@ -346,7 +364,7 @@ console.log(`Сложность ${DIFFICULTY}, темп ${PACE} с на ход, 
     }
 
     const per = (v: number): string => (v / total.games).toFixed(2);
-    console.log(`  Итого    побед ${((100 * total.wins) / total.games).toFixed(1)}%   партия ${(total.seconds / total.games).toFixed(0)} с, супер-приёмов ${per(total.supers)}`
+    console.log(`  Итого    побед ${((100 * total.wins) / total.games).toFixed(1)}%   партия ${(total.seconds / total.games).toFixed(0)} с, супер-приёмов ${per(total.supers)}, вторых шансов ${per(total.chances)}`
         + (USE_SURPRISES ? `, бонусов ${per(total.bonuses)} (помощник сработал ${per(total.helpers)}), шалостей ${per(total.pranks)}, протечек пролилось ${total.spills} из ${total.leaks}` : ''));
     const lengths = log.map((g) => g.seconds).sort((a, b) => a - b);
     const at = (q: number): string => lengths[Math.min(lengths.length - 1, Math.floor(q * lengths.length))].toFixed(0);

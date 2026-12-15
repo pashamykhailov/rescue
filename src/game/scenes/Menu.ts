@@ -3,7 +3,9 @@ import { STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import { TEX } from '../assets/textureKeys';
 import { getLevel } from '../levelRegistry';
-import { audio, haptics, progress } from '../services';
+import { currentInvite } from '../invite';
+import { heroLook } from '../look';
+import { audio, haptics, player, progress } from '../services';
 import type { MapWorld } from '../view/map/layout';
 import { levelY, MAP_K, MAP_WIDTH, worldOfChapter } from '../view/map/layout';
 import { chapterLabel, MAT } from '../view/map/mapArt';
@@ -14,8 +16,11 @@ import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeav
 import type { TabId } from '../assets/tabArt';
 import { DifficultySwitch, SWITCH } from '../view/DifficultySwitch';
 import { TabBar } from '../view/tabbar/TabBar';
-import type { AnyTabScreen } from '../view/tabbar/TabScreens';
-import { SoonScreen, WardrobeScreen } from '../view/tabbar/TabScreens';
+import type { TabHost, TabScreen, TabScreenArea } from '../view/tabbar/TabScreens';
+import { HeroScreen, ShopScreen, SocialScreen, TalentsScreen } from '../view/tabbar/TabScreens';
+import type { Challenge } from '../../core/challenge';
+import type { HeroLook } from '../../core/level';
+import type { LevelSceneData } from './keys';
 import { SceneKeys } from './keys';
 
 const K = MAP_K;
@@ -71,8 +76,10 @@ interface MenuData
     readonly scroll?: number;
     /** Открытая вкладка нижнего меню (только при пересоздании сцены из-за смены размера экрана). */
     readonly tab?: TabId;
-    /** Сцена пересоздана из-за смены размера экрана (а не открыта из игры). */
+    /** Сцена пересоздана (сменился размер экрана или вид карты), а не открыта из игры. */
     readonly resized?: boolean;
+    /** Игру открыли по вызову друга: сразу показать вкладку «Общение». */
+    readonly invite?: boolean;
 }
 
 /**
@@ -109,7 +116,12 @@ export class Menu extends Phaser.Scene
     // Нижнее меню и экран открытой вкладки (кроме «Мир» — это сама карта).
     private tabBar: TabBar | null = null;
     private tab: TabId = 'world';
-    private screen: AnyTabScreen | null = null;
+    private screen: TabScreen | null = null;
+    /** Плашка звёзд: сколько можно потратить. */
+    private wallet!: JellyPill;
+    private toggles!: Phaser.GameObjects.Container;
+    /** Каким был вид карты (наряд, печать, игрушки), когда её рисовали. */
+    private mapLook = '';
     private vis!: Phaser.Geom.Rectangle;
     private insetTop = 0;
 
@@ -138,7 +150,9 @@ export class Menu extends Phaser.Scene
         this.screen = null;
         // Phaser помнит данные прошлого запуска сцены, поэтому вкладку берём только при пересоздании из-за
         // смены размера экрана; из игры и с загрузки всегда открывается «Мир» (карта).
-        this.tab = data.resized === true ? (data.tab ?? 'world') : 'world';
+        this.tab = data.resized === true ? (data.tab ?? 'world') : data.invite === true && currentInvite() ? 'social' : 'world';
+        this.mapLook = this.currentMapLook();
+        const look = heroLook(level.hero);
 
         // Нижнее меню: Магазин · Персонаж · Мир · Таланты · Общение.
         this.tabBar = new TabBar(this, vis, vis.centerX, Math.min(vis.width, MAP_WIDTH), insets.bottom, this.tab, (id) => this.onTab(id));
@@ -149,7 +163,8 @@ export class Menu extends Phaser.Scene
 
         const map = new MapView(this, {
             current: this.current,
-            outfit: level.hero,
+            outfit: look,
+            toys: player.toys,
             starsOf: (n) => this.starsOf(n),
             onTapLevel: (n) => this.onTapLevel(n)
         });
@@ -171,7 +186,7 @@ export class Menu extends Phaser.Scene
             map.jumpToLevel(this.current);
         }
 
-        this.createHud(vis, insets.top, level.hero);
+        this.createHud(vis, insets.top, look);
 
         if (this.tab !== 'world')
         {
@@ -238,16 +253,15 @@ export class Menu extends Phaser.Scene
         this.screen?.destroy();
         this.screen = null;
 
-        const area = { vis: this.vis, top: this.vis.y + this.insetTop + HUD.top + HUD.barH + 24, bottom: this.tabBar?.top ?? this.vis.bottom, centerX: this.vis.centerX };
+        if (id === 'world' && this.mapLook !== this.currentMapLook())
+        {
+            // Мишку переодели или поставили игрушку — карта рисуется заново на том же месте.
+            this.scene.restart({ scroll: this.map?.scrollPos, tab: 'world', resized: true });
 
-        if (id === 'hero')
-        {
-            this.screen = new WardrobeScreen(this, area, this.current, getLevel(this.current).hero);
+            return;
         }
-        else if (id !== 'world')
-        {
-            this.screen = new SoonScreen(this, area, id);
-        }
+
+        this.screen = this.openScreen(id);
 
         if (this.screen)
         {
@@ -257,8 +271,44 @@ export class Menu extends Phaser.Scene
         }
 
         const onMap = id === 'world';
-        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.modeSwitch, this.toast ].forEach((o) => o.setVisible(onMap));
+        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.modeSwitch, this.toggles ].forEach((o) => o.setVisible(onMap));
+        this.toastTween?.stop();
+        this.toast.setAlpha(0);
         this.toCur.setVisible(onMap && this.toCurShown);
+    }
+
+    private openScreen (id: TabId): TabScreen | null
+    {
+        const barY = this.vis.y + this.insetTop + HUD.top + HUD.barH / 2;
+        const area: TabScreenArea = { vis: this.vis, barY, top: barY + HUD.barH / 2 + 24, bottom: this.tabBar?.top ?? this.vis.bottom, centerX: this.vis.centerX };
+        const host: TabHost = { toast: (message) => this.showToast(message), refresh: () => this.refreshWallet() };
+
+        switch (id)
+        {
+            case 'shop':
+                return new ShopScreen(this, area, host);
+            case 'hero':
+                return new HeroScreen(this, area, host);
+            case 'talents':
+                return new TalentsScreen(this, area, host, this.current);
+            case 'social':
+                return new SocialScreen(this, area, host, (challenge) => this.startLevel(challenge.level, challenge));
+            case 'world':
+                return null;
+        }
+    }
+
+    private currentMapLook (): string
+    {
+        return JSON.stringify([ player.worn, player.toys ]);
+    }
+
+    private refreshWallet (): void
+    {
+        this.wallet.setLabel(String(player.balance));
+        this.tweens.killTweensOf(this.wallet);
+        this.wallet.setScale(1.12);
+        this.tweens.add({ targets: this.wallet, scale: 1, duration: 260, ease: 'Back.easeOut' });
     }
 
     // ---------- прогресс ----------
@@ -281,19 +331,6 @@ export class Menu extends Phaser.Scene
         }
 
         return s;
-    }
-
-    /** Сумма звёзд по пройденным уровням (до самого дальнего пройденного — уровни могут быть пройдены вразнобой). */
-    private totalStars (): number
-    {
-        let total = 0;
-
-        for (let n = 1; n <= progress.maxCompleted(); n++)
-        {
-            total += this.starsOf(n);
-        }
-
-        return total;
     }
 
     private isUnlocked (n: number): boolean
@@ -319,10 +356,11 @@ export class Menu extends Phaser.Scene
         this.showToast(STRINGS.map.locked(n));
     }
 
-    private startLevel (levelId: number): void
+    private startLevel (levelId: number, challenge?: Challenge): void
     {
         this.input.enabled = false;
-        fadeTo(this, () => this.scene.start(SceneKeys.Level, { levelId }));
+        const data: LevelSceneData = { levelId, challenge };
+        fadeTo(this, () => this.scene.start(SceneKeys.Level, data));
     }
 
     // ---------- низ карты: название ----------
@@ -342,7 +380,7 @@ export class Menu extends Phaser.Scene
 
     // ---------- HUD ----------
 
-    private createHud (vis: Phaser.Geom.Rectangle, insetTop: number, outfit: keyof typeof STRINGS.outfit): void
+    private createHud (vis: Phaser.Geom.Rectangle, insetTop: number, outfit: HeroLook): void
     {
         const left = HUD.side;
         const right = MAP_WIDTH - HUD.side;
@@ -355,16 +393,17 @@ export class Menu extends Phaser.Scene
         this.bottomFade = this.add.image(vis.centerX, barTop + HUD.underBar, TEX.mapFade).setOrigin(0.5, 1)
             .setDisplaySize(vis.width + 4, HUD.underBar + HUD.bottomFadeH).setDepth(5);
 
-        // Звёзды за все уровни.
-        const total = this.totalStars();
-        const pill = makeJellyPill(this, 0, barY, String(total), { kind: 'cream', faceHeight: HUD.barH, fontSize: 40, minWidth: 150 });
+        // Кошелёк: звёзды, которые можно потратить (заработанные на уровнях при этом остаются на карте).
+        const digits = String(player.balance).length;
+        const pill = makeJellyPill(this, 0, barY, String(player.balance), { kind: 'cream', faceHeight: HUD.barH, fontSize: 40, width: Math.max(150, 88 + digits * 24) });
         pill.setX(left + pill.pillWidth / 2).setDepth(HUD.topDepth).setName('stars-total');
-        const star = this.add.image(-pill.pillWidth / 2 + 38, 0, TEX.mapStar).setScale(0.95);
-        pill.label.setX(18);
+        const star = this.add.image(-pill.pillWidth / 2 + 32, 0, TEX.mapStar).setScale(0.95);
+        pill.label.setX(21);
         pill.add(star);
+        this.wallet = pill;
 
         // Четыре выключателя (звук, музыка, вибрация, тряска и вспышки), правый — у края.
-        makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap * 1.5, barY, {
+        this.toggles = makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap * 1.5, barY, {
             size: HUD.barH, gap: HUD.toggleGap, onKind: 'cream', offKind: 'muted'
         }).setDepth(HUD.topDepth);
 
@@ -403,7 +442,7 @@ export class Menu extends Phaser.Scene
         // Всплывающая подсказка («Уровень N пока закрыт»).
         this.toastBg = this.add.graphics();
         this.toastText = this.add.text(0, 0, '', { fontFamily: FONT_FAMILY, fontSize: '28px', fontStyle: 'bold', color: CREAM_CSS }).setOrigin(0.5);
-        this.toast = this.add.container(MAP_WIDTH / 2, this.chipY + 110, [ this.toastBg, this.toastText ]).setDepth(20).setAlpha(0);
+        this.toast = this.add.container(MAP_WIDTH / 2, this.chipY + 110, [ this.toastBg, this.toastText ]).setDepth(HUD.topDepth + 1).setAlpha(0);
     }
 
     private createPlayButton (x: number, y: number, sub: string): void

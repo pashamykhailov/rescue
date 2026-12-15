@@ -1,7 +1,7 @@
 import type { WorldId } from '../../core/chapters';
 import type { SurpriseKind } from '../../core/surprises';
 import type { Difficulty } from '../../core/rescueRun';
-import type { HeroOutfit } from '../../core/level';
+import type { HeroLook } from '../../core/level';
 import type { ColorIndex, SpecialKind } from '../../core/types';
 
 // Ключи всех текстур. Игровой код обращается к графике только через эти ключи,
@@ -166,7 +166,7 @@ export function tileTextureKey (color: ColorIndex, special: SpecialKind): string
  * Текстура мишки Лапкинса: образ × состояние (calm, panic, saved) и кусок «моргание» (blink).
  * Например, hero-pirate-panic.
  */
-export function heroTextureKey (outfit: HeroOutfit, state: 'calm' | 'panic' | 'saved' | 'blink'): string
+export function heroTextureKey (outfit: HeroLook, state: 'calm' | 'panic' | 'saved' | 'blink'): string
 {
     return `hero-${outfit}-${state}`;
 }

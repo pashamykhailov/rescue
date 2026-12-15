@@ -178,16 +178,65 @@ async function run ()
             }
         }
 
-        // В гардеробе: другой мир и образ.
-        await tap('Menu', 'tab-hero');
-        await page.waitForTimeout(400);
-        await tap('Menu', 'world-lava');
-        await page.waitForTimeout(300);
         await tap('Menu', 'tab-world');
         await page.waitForTimeout(400);
 
         return page.evaluate(() => window.__game.scene.isActive('Menu')
             && !window.__game.scene.getScene('Menu').children.list.some((o) => String(o.name).startsWith('screen-')));
+    });
+
+    await step('покупки: талант, одежда, домик, игрушка → списались звёзды, мишка одет на карте и на уровне', async () =>
+    {
+        // Игрок, который прошёл 40 уровней на три звезды: 120 звёзд в кошельке.
+        await page.evaluate(() =>
+        {
+            const completed = {};
+
+            for (let i = 1; i <= 40; i++)
+            {
+                completed[i] = { stars: 3 };
+            }
+
+            localStorage.setItem('minty.progress', JSON.stringify({ version: 1, completed }));
+        });
+        await page.reload();
+        await activeIs('Menu', 60000);
+        await page.waitForTimeout(600);
+
+        for (const name of [ 'tab-talents', 'talent-slow', 'tab-hero', 'slot-hat', 'wear-1', 'wear-action', 'hero-house', 'house-rug', 'tab-shop', 'good-snowman', 'shop-action', 'tab-world' ])
+        {
+            await tap('Menu', name);
+            await page.waitForTimeout(450);
+        }
+
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('minty.player') ?? '{}'));
+
+        if (saved.talents?.slow !== 1 || saved.worn?.hat !== 'cowboy' || !saved.house?.includes('rug') || !saved.toys?.includes('snowman') || !(saved.spent > 0))
+        {
+            return false;
+        }
+
+        await activeIs('Menu');
+        await page.waitForTimeout(600);
+        await page.evaluate(() => { window.__level = undefined; });
+        await tap('Menu', 'btn-play');
+
+        return await activeIs('Level') && page.evaluate(() => window.__level.level.id === 41 && window.__game.textures.exists('hero-custom-calm'));
+    });
+
+    await step('вызов друга по ссылке → «Принять» → нужный уровень', async () =>
+    {
+        await page.goto(`${URL}?c=12-2`);
+        await activeIs('Menu', 60000);
+        await page.waitForTimeout(600);
+        await page.evaluate(() => { window.__level = undefined; });
+        await tap('Menu', 'social-action');
+        const ok = await activeIs('Level') && await page.evaluate(() => window.__level.level.id === 12);
+        // Дальше проверки идут как у нового игрока.
+        await page.evaluate(() => localStorage.clear());
+        await page.goto(URL);
+
+        return ok && activeIs('Menu', 60000);
     });
 
     await step('после смены размера на вкладке «Персонаж» игра → «Меню» открывает «Мир»', async () =>

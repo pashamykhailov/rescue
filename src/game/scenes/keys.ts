@@ -1,3 +1,4 @@
+import type { Challenge } from '../../core/challenge';
 import type { Stars } from '../../core/rescueRun';
 
 export const SceneKeys = {
@@ -11,6 +12,8 @@ export const SceneKeys = {
 export interface LevelSceneData
 {
     readonly levelId: number;
+    /** Уровень открыт по вызову друга. */
+    readonly challenge?: Challenge;
 }
 
 export interface ResultSceneData
@@ -19,4 +22,7 @@ export interface ResultSceneData
     readonly won: boolean;
     /** Звёзды за этот забег (при поражении не показываются). */
     readonly stars: Stars;
+    /** Сколько звёзд добавил домик. */
+    readonly bonus: number;
+    readonly challenge?: Challenge;
 }

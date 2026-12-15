@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { HERO_ART, REACTIONS } from '../../config/gameConfig';
-import type { HeroOutfit } from '../../core/level';
+import type { HeroLook } from '../../core/level';
 import type { HeroState } from '../assets/heroArt';
 import { HERO_BLINK, HERO_LINES } from '../assets/heroArt';
 import { ensureHeroTextures } from '../assets/loadTextures';
@@ -48,7 +48,7 @@ export class HeroView
     private readonly scene: Phaser.Scene;
     private readonly baseX: number;
     private readonly baseY: number;
-    readonly outfit: HeroOutfit;
+    readonly outfit: HeroLook;
     /** Масштаб спрайта: в высокой комнате мишка крупнее. */
     private readonly scale: number;
     private state: HeroState | null = null;
@@ -67,7 +67,7 @@ export class HeroView
     private sweatWait = 0;
     private sweatSide = 1;
 
-    constructor (scene: Phaser.Scene, outfit: HeroOutfit, x: number, y: number, depth: number, scale: number = HERO_ART.scale)
+    constructor (scene: Phaser.Scene, outfit: HeroLook, x: number, y: number, depth: number, scale: number = HERO_ART.scale)
     {
         this.scene = scene;
         this.outfit = outfit;

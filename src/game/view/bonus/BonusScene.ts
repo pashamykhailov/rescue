@@ -14,9 +14,7 @@ import { clamp01, lerp, Poly } from '../threats/scene/SceneThreatRenderer';
 import { FONT_HEAVY } from '../ui';
 
 const IN = SURPRISE_RULES.helperIntroSec;
-const HOLD = SURPRISE_RULES.helperSec;
 const OUT = 0.8;
-const TOTAL = IN + HOLD + OUT;
 /** Сколько мишка держит радужный бриллиант, с. */
 const GEM_SEC = 2.8;
 /** Холст помощника в «единицах мишки»: размер и точка опоры (0, 0) рисунка. */
@@ -43,10 +41,12 @@ export interface BonusPlace
     readonly top: number;
     /** Помощник прилетел / улетел: сцена мира прячет то, что держал мишка (круг, насос), и замедляется. */
     readonly onHelper: (on: boolean) => void;
+    /** Сколько секунд помощник держит угрозу (растёт с талантом «Помогает дольше»). */
+    readonly holdSec: number;
 }
 
 /**
- * Сценки бонусов поверх сцены выживания. Помощник мира (свой в каждом) прилетает, держит угрозу 4 секунды
+ * Сценки бонусов поверх сцены выживания. Помощник мира (свой в каждом) прилетает, держит угрозу несколько секунд
  * и улетает; радужная фишка — мишка поднимает бриллиант, фишки летят в него.
  * Сложный рисунок помощника живёт на одном небольшом холсте, остальное (струйки, верёвка, пар) — Graphics.
  */
@@ -198,7 +198,7 @@ export class BonusScene
         this.sinceDraw += dt;
         this.age += this.hold ? 0 : delta / 1000;
 
-        if (this.age >= (this.mode === 'helper' ? TOTAL : GEM_SEC))
+        if (this.age >= (this.mode === 'helper' ? IN + this.place.holdSec + OUT : GEM_SEC))
         {
             this.stop();
 
@@ -217,7 +217,7 @@ export class BonusScene
         }
 
         const a = this.age;
-        this.haze.setVisible(true).setAlpha(clamp01((a - 0.5) / 0.4) * clamp01((IN + HOLD + 0.2 - a) / 0.3) * 0.7);
+        this.haze.setVisible(true).setAlpha(clamp01((a - 0.5) / 0.4) * clamp01((IN + this.place.holdSec + 0.2 - a) / 0.3) * 0.7);
 
         switch (this.place.world)
         {
@@ -282,7 +282,7 @@ export class BonusScene
         {
             c.save();
 
-            if (a < IN * 0.5 || a > IN + HOLD + OUT * 0.5)
+            if (a < IN * 0.5 || a > IN + this.place.holdSec + OUT * 0.5)
             {
                 c.scale(Math.cos(t * 24), 1);
                 this.bear(c, 0, 0, 1);
@@ -308,9 +308,9 @@ export class BonusScene
 
             c.restore();
 
-            if (a < IN || a > IN + HOLD)
+            if (a < IN || a > IN + this.place.holdSec)
             {
-                const u = a < IN ? a / IN : (a - IN - HOLD) / OUT;
+                const u = a < IN ? a / IN : (a - IN - this.place.holdSec) / OUT;
                 c.save();
                 c.translate(0, -34);
                 drawWhirl(c, t, Math.pow(Math.sin(clamp01(u) * Math.PI), 0.45));
@@ -338,11 +338,11 @@ export class BonusScene
     private drawVacuumScene (): void
     {
         const a = this.age;
-        const k = a < IN ? easeOut(a / IN) : a > IN + HOLD ? 1 - Math.pow((a - IN - HOLD) / OUT, 2) : 1;
+        const k = a < IN ? easeOut(a / IN) : a > IN + this.place.holdSec ? 1 - Math.pow((a - IN - this.place.holdSec) / OUT, 2) : 1;
         const s = this.unit * 0.95;
         const x = lerp(this.L - 170, this.L + this.W * 0.31, k);
         const y = Math.min(this.B - 6, this.fillY(this.B) + 26);
-        const on = a > IN * 0.8 && a < IN + HOLD ? 1 : 0;
+        const on = a > IN * 0.8 && a < IN + this.place.holdSec ? 1 : 0;
         const nx = -112 + Math.sin(this.time * 2.6) * 26 * on;
 
         this.paint(x, y, Math.sin(this.time * 5) * 0.015, s, this.place.area.depthFront + 0.25, (c, t) => drawVacuum(c, t, nx, 2, on));
@@ -374,7 +374,7 @@ export class BonusScene
         const lava = t <= p ? this.B - lerp(10, 30, t / p) : lerp(this.B - 30, this.hero.chinY, (t - p) / (1 - p));
         const s = this.unit * 0.95;
         const px = this.L + this.W * 0.31;
-        const k = a < IN ? a / IN : a < IN + HOLD ? 1 : 1 - (a - IN - HOLD) / OUT;
+        const k = a < IN ? a / IN : a < IN + this.place.holdSec ? 1 : 1 - (a - IN - this.place.holdSec) / OUT;
         const sy = lerp(this.B + 30, Math.min(this.B - 74, lava - 22), back(k * 1.6));
         const g = this.over;
 
@@ -389,9 +389,9 @@ export class BonusScene
             g.fillRoundedRect(px - 66, sy + 7, 60, 6, 3);
         }
 
-        const lift = clamp01((a - IN) / 0.25) * clamp01((IN + HOLD - a) / 0.25);
+        const lift = clamp01((a - IN) / 0.25) * clamp01((IN + this.place.holdSec - a) / 0.25);
         const u = a < IN ? clamp01((a - 0.2) / (IN - 0.2)) : 1;
-        const v = a > IN + HOLD ? (a - IN - HOLD) / OUT : 0;
+        const v = a > IN + this.place.holdSec ? (a - IN - this.place.holdSec) / OUT : 0;
         const x = lerp(this.L - 120, px, u) - v * (this.W * 0.31 + 130);
         const y = sy + 4 - (u < 1 ? Math.sin(u * Math.PI) * 150 : 0) - Math.sin(v * Math.PI * 0.8) * 100;
 
@@ -450,7 +450,7 @@ export class BonusScene
     {
         const a = this.age;
         const inn = easeOut(a / IN);
-        const out = a > IN + HOLD ? (a - IN - HOLD) / OUT : 0;
+        const out = a > IN + this.place.holdSec ? (a - IN - this.place.holdSec) / OUT : 0;
         const pose = this.hero.currentPose;
         const unit = this.unit;
         const s = unit * 0.9;
@@ -520,7 +520,7 @@ export class BonusScene
     {
         const a = this.age;
         const inn = easeOut(a / IN);
-        const out = a > IN + HOLD ? Math.pow((a - IN - HOLD) / OUT, 2) : 0;
+        const out = a > IN + this.place.holdSec ? Math.pow((a - IN - this.place.holdSec) / OUT, 2) : 0;
         const s = this.unit;
         const x = lerp(this.L - 130, this.L + this.W * 0.27, inn) + out * this.W * 1.1 + Math.sin(this.time * 1.6) * 7;
         const y = lerp(this.T, this.B, 0.64) - Math.sin(inn * Math.PI) * 60 - out * 190 + Math.sin(this.time * 2.6) * 8;
@@ -608,7 +608,7 @@ export class BonusScene
     private drawClock (): void
     {
         const a = this.age;
-        const on = a > IN * 0.6 && a < IN + HOLD + 0.25;
+        const on = a > IN * 0.6 && a < IN + this.place.holdSec + 0.25;
         this.clockText.setVisible(on);
 
         if (!on)
@@ -616,8 +616,8 @@ export class BonusScene
             return;
         }
 
-        const pop = Math.max(0.01, back((a - IN * 0.6) / 0.35) * clamp01((IN + HOLD + 0.25 - a) / 0.25));
-        const left = IN + HOLD - Math.max(a, IN);
+        const pop = Math.max(0.01, back((a - IN * 0.6) / 0.35) * clamp01((IN + this.place.holdSec + 0.25 - a) / 0.25));
+        const left = IN + this.place.holdSec - Math.max(a, IN);
         const x = this.L + 58;
         const y = this.T + 50;
         const g = this.over;
@@ -629,7 +629,7 @@ export class BonusScene
         g.strokeCircle(x, y, 32 * pop);
         g.lineStyle(8 * pop, 0x16b894, 1);
         g.beginPath();
-        g.arc(x, y, 32 * pop, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01(left / HOLD));
+        g.arc(x, y, 32 * pop, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01(left / this.place.holdSec));
         g.strokePath();
         this.clockText.setPosition(x, y).setScale(pop).setText(String(Math.max(1, Math.ceil(left))));
     }

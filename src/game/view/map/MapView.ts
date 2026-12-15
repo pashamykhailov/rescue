@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { HERO_ART, REACTIONS, STYLE_COLORS } from '../../../config/gameConfig';
-import type { HeroOutfit } from '../../../core/level';
+import type { MapToyId } from '../../../core/goods';
+import type { HeroLook } from '../../../core/level';
 import { HERO_BLINK } from '../../assets/heroArt';
 import { ensureHeroTextures } from '../../assets/loadTextures';
 import { SPOTLIGHT_SIZE } from '../../assets/placeholders';
@@ -22,7 +23,9 @@ export interface MapViewOptions
     /** Текущий уровень (первый непройденный). */
     readonly current: number;
     /** Образ Лапкинса на текущем уровне. */
-    readonly outfit: HeroOutfit;
+    readonly outfit: HeroLook;
+    /** Игрушки из магазина: стоят в каждой главе. */
+    readonly toys: readonly MapToyId[];
     /** Пройден ли уровень и сколько у него звёзд (0 — не пройден). */
     readonly starsOf: (level: number) => number;
     /** Нажатие на узел уровня (открыт он или нет, решает сцена). */
@@ -495,7 +498,7 @@ export class MapView
         // Глава запекается в разрешении экрана телефона (renderScale.ts; сторона холста не больше 4096).
         const key = `map-chunk-${c}-${++chunkSeq}`;
 
-        if (!addHiResCanvas(this.scene, key, MAP_WIDTH, bottom - top, (ctx) => drawChapterChunk(ctx, this.layout, c, this.opts.current)))
+        if (!addHiResCanvas(this.scene, key, MAP_WIDTH, bottom - top, (ctx) => drawChapterChunk(ctx, this.layout, c, this.opts.current, this.opts.toys)))
         {
             return;
         }
@@ -659,7 +662,7 @@ export class MapView
 
         if (!d)
         {
-            d = decorOf(this.layout, c);
+            d = decorOf(this.layout, c, this.opts.toys);
             this.decor.set(c, d);
         }
 

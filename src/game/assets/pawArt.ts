@@ -1,4 +1,6 @@
+import type { SealId } from '../../core/goods';
 import { drawLeaf, heartPts } from './heroArt';
+import { skin } from './skin';
 
 // Знак Лапкинса — «Лапка-печать» (утверждённый вариант А из design-demos/paw-logo.html).
 // Желейная мятная печать с волнистым краем, пунктирным кольцом, четырьмя кремовыми пальчиками,
@@ -20,6 +22,13 @@ interface Jelly { readonly stops: readonly [ number, string ][]; readonly dark: 
 const MINT: Jelly = { stops: [ [ 0, '#A8F3DC' ], [ 0.55, '#3BDDB0' ], [ 1, '#2CC69C' ] ], dark: '#14876B' };
 const CREAM_J: Jelly = { stops: [ [ 0, '#FFFFFF' ], [ 0.6, '#FFF3DA' ], [ 1, '#F6E2BE' ] ], dark: '#D9BE90' };
 const PLUM: Jelly = { stops: [ [ 0, '#8A4A80' ], [ 0.6, '#4A1D45' ], [ 1, '#3A1236' ] ], dark: '#22091F' };
+
+/** Цвета печати на карте и на победе (магазин). */
+const SEAL: Readonly<Record<SealId, Jelly>> = {
+    mint: MINT,
+    blueberry: { stops: [ [ 0, '#C3CEFF' ], [ 0.55, '#7F95F5' ], [ 1, '#6A80E6' ] ], dark: '#3A4BA8' },
+    raspberry: { stops: [ [ 0, '#FFC9DE' ], [ 0.55, '#FF82B2' ], [ 1, '#F26A9E' ] ], dark: '#B8336B' }
+};
 
 /** Размеры текстур печати: px на единицу макета и центр печати в текстуре. */
 export const PAW_STAMP_TEX = {
@@ -161,19 +170,20 @@ export function drawPaw (c: Ctx, x: number, y: number, s: number, o: PawOpts = {
  * Печать целиком с центром в (0, 0), в единицах макета (край ≈ 58, с листиком сверху до ≈ −85, толщина вниз до ≈ 68).
  * ring — надпись по кругу (тогда лапка мельче, надпись внутри пунктира).
  */
-export function drawPawStamp (c: Ctx, ring?: string): void
+export function drawPawStamp (c: Ctx, ring?: string, seal: SealId = 'mint'): void
 {
+    const J = SEAL[seal];
     const edge = scallopPath(58, 14, 0.045);
 
     // Толщина и лицо желе.
     c.save();
     c.translate(0, 7);
-    c.fillStyle = MINT.dark;
+    c.fillStyle = J.dark;
     c.fill(edge);
     c.restore();
-    c.fillStyle = grad(c, MINT, -61, 61);
+    c.fillStyle = grad(c, J, -61, 61);
     c.fill(edge);
-    c.strokeStyle = MINT.dark;
+    c.strokeStyle = J.dark;
     c.lineWidth = 1.5;
     c.stroke(edge);
 
@@ -270,7 +280,8 @@ export function drawPawStampTexture (c: Ctx, size: keyof typeof PAW_STAMP_TEX, r
     c.save();
     c.translate(t.cx, t.cy);
     c.scale(t.scale, t.scale);
-    drawPawStamp(c, ring);
+    // Знак игры всегда мятный, печать победы — та, что выбрал игрок.
+    drawPawStamp(c, ring, ring ? skin().seal : 'mint');
     c.restore();
 }
 
@@ -281,7 +292,7 @@ export function drawNodeStamp (c: Ctx, x: number, y: number, s: number, rotDeg: 
     c.translate(x, y);
     c.rotate(rotDeg * DEG);
     c.scale(s, s);
-    drawPawStamp(c);
+    drawPawStamp(c, undefined, skin().seal);
     c.restore();
 }
 

@@ -120,6 +120,17 @@ export class ProgressStore
         return Math.max(1, record.stars ?? 0, old) as Stars;
     }
 
+    /** Сумма лучших звёзд по всем пройденным уровням. timeLimitOf нужен только старым записям (когда был таймер). */
+    totalStars (timeLimitOf: (levelId: number) => number): number
+    {
+        return this.sortedIds.reduce((sum, id) =>
+        {
+            const old = this.data.completed[String(id)]?.bestTimeLeftSec !== undefined;
+
+            return sum + this.starsOf(id, old ? timeLimitOf(id) : 1);
+        }, 0);
+    }
+
     async markCompleted (levelId: number, stars: Stars): Promise<void>
     {
         const key = String(levelId);

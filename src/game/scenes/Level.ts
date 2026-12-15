@@ -2,12 +2,12 @@ import Phaser from 'phaser';
 import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, SUPER, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, ColorIndex, LevelData, Pos } from '../../core';
-import { applyDifficulty, Board, colorIndexOf, RescueRun, SuperMeter, SURPRISE_RULES, SurpriseDirector } from '../../core';
-import type { Move, SurpriseKind } from '../../core';
+import { applyDifficulty, applyPerks, Board, colorIndexOf, cosyBonus, RescueRun, SuperMeter, SurpriseDirector } from '../../core';
+import type { Challenge, Move, Perks, SurpriseKind } from '../../core';
 import { worldOfThreat } from '../../core/chapters';
 import { getLevel } from '../levelRegistry';
 import { cascadeEscalation } from '../audio/tuning';
-import { audio, haptics, progress, settings } from '../services';
+import { audio, haptics, player, progress, settings } from '../services';
 import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
@@ -35,6 +35,11 @@ const PAUSE_PANEL = { width: 560, height: 750 } as const;
 export class Level extends Phaser.Scene
 {
     private level!: LevelData;
+    /** Правила забега с учётом талантов и одежды. */
+    private perks!: Perks;
+    private challenge: Challenge | undefined;
+    /** Звёзды домика за этот забег. */
+    private houseStars = 0;
     private board!: Board;
     private view!: BoardView;
     private rescue!: RescueView;
@@ -74,7 +79,10 @@ export class Level extends Phaser.Scene
     init (data: LevelSceneData): void
     {
         // Сложность берётся в начале уровня: сменили в настройках — подействует со следующего забега.
-        this.level = applyDifficulty(getLevel(data?.levelId), settings.difficulty);
+        this.perks = applyPerks(applyDifficulty(getLevel(data?.levelId), settings.difficulty), player.talents, player.worn);
+        this.level = this.perks.level;
+        this.challenge = data?.challenge;
+        this.houseStars = 0;
         this.targetColor = colorIndexOf(this.level.targetColor);
         this.state = 'playing';
         this.graceMs = INTRO_GRACE_MS;
@@ -103,20 +111,27 @@ export class Level extends Phaser.Scene
         audio.setPaused(false);
 
         const { cols, rows, colors } = this.level;
-        this.run = new RescueRun(this.level);
-        // Шкала супер-приёма — новая на каждый уровень (заряд с нуля).
-        this.meter = new SuperMeter();
+        this.run = new RescueRun(this.level, this.perks.run);
+        // Шкала супер-приёма — новая на каждый уровень (с нуля или с «Заряда на старте»).
+        this.meter = new SuperMeter(this.perks.meter);
+        this.meter.add(this.perks.startCharge);
         this.board = new Board({ cols, rows, colors, rng: Math.random });
         this.view = new BoardView(this, this.board.grid, boardThemeFor(this.level.threatType));
-        this.rescue = new RescueView(this, this.level, () => this.setPaused(true), () => this.onSuperTap());
+        this.rescue = new RescueView(this, this.level, this.perks.surprises.helperSec, () => this.setPaused(true), () => this.onSuperTap());
         this.rescue.setStars(this.run.stars);
         this.rescue.superMeter.onFull = () =>
         {
             audio.sfx.superReady();
             haptics.superReady();
         };
+
+        if (this.meter.charge > 0)
+        {
+            this.rescue.superMeter.setCharge(this.meter.fraction);
+        }
+
         this.superFx = new SuperTargetView(this, this.view.bounds);
-        this.surprises = new SurpriseDirector(this.level.id, Math.random);
+        this.surprises = new SurpriseDirector(this.level.id, Math.random, this.perks.surprises);
         this.surpriseTiles = new SurpriseTiles(this, this.view, this.board, this.surprises, worldOfThreat(this.level.threatType));
         this.boardInput = new BoardInput(this, this.view, (a, b) => void this.handleSwap(a, b), () => this.resetIdle(), () =>
         {
@@ -237,7 +252,15 @@ export class Level extends Phaser.Scene
 
         // Помощник держит угрозу: она растёт только в оставшуюся часть кадра.
         const { live, event } = this.surprises.tick(delta / 1000, this.busy);
-        this.run.tick(live);
+
+        if (this.run.tick(live))
+        {
+            // «Второй шанс»: угроза дошла до верха и один раз отступила.
+            this.rescue.showBanner(STRINGS.secondChance, 1400);
+            audio.sfx.helper(worldOfThreat(this.level.threatType));
+            haptics.superReady();
+        }
+
         this.syncFrozen();
 
         if (event?.type === 'spill')
@@ -288,6 +311,7 @@ export class Level extends Phaser.Scene
             else if (s.kind === 'rainbow')
             {
                 this.rescue.bonus.startGem(this.level.colors);
+                this.chargeFromRainbow(pos);
                 audio.sfx.gem();
                 haptics.superReady();
             }
@@ -327,7 +351,7 @@ export class Level extends Phaser.Scene
     private onSpill (id: number): void
     {
         const before = this.threat.level;
-        this.threat.raise(SURPRISE_RULES.leakThreat, SURPRISE_RULES.leakCeiling);
+        this.threat.raise(this.perks.surprises.leakThreat, this.perks.surprises.leakCeiling);
         this.surpriseTiles.spill(id, Math.round((this.threat.level - before) * 100));
         this.surpriseTiles.sync();
         audio.sfx.leakSpill();
@@ -488,6 +512,18 @@ export class Level extends Phaser.Scene
         this.rescue.superMeter.setCharge(this.meter.fraction, { x: sx / step.cleared.length, y: sy / step.cleared.length });
     }
 
+    /** Талант «Радуга заряжает»: радужная фишка сразу добавляет заряд лапке. */
+    private chargeFromRainbow (pos: Pos | undefined): void
+    {
+        const before = this.meter.charge;
+        this.meter.add(this.perks.rainbowCharge);
+
+        if (this.meter.charge > before)
+        {
+            this.rescue.superMeter.setCharge(this.meter.fraction, pos && { x: this.view.cellX(pos.col), y: this.view.cellY(pos.row) });
+        }
+    }
+
     private updateHeroMood (): void
     {
         if (this.state === 'playing')
@@ -521,7 +557,7 @@ export class Level extends Phaser.Scene
         if (state === 'won')
         {
             this.rescue.hero.setState('saved');
-            void progress.markCompleted(this.level.id, this.run.stars);
+            this.saveWin();
 
             // Победный ход доигрывается замедленно — «камера» задерживается на спасении.
             this.slowMoMs = FEEL.slowMoMs;
@@ -550,12 +586,30 @@ export class Level extends Phaser.Scene
         }
     }
 
+    /** Победа в копилку. Уровень из вызова друга, до которого игрок ещё не дошёл, карту не меняет. */
+    private saveWin (): void
+    {
+        const { id } = this.level;
+
+        if (this.challenge && !progress.isUnlocked(id))
+        {
+            return;
+        }
+
+        // Домик благодарит за каждый новый уровень (не за повтор старых).
+        this.houseStars = progress.isCompleted(id) ? 0 : cosyBonus(player.house.length);
+        void progress.markCompleted(id, this.run.stars);
+        player.addBonus(this.houseStars);
+    }
+
     private goToResult (): void
     {
         const data: ResultSceneData = {
             levelId: this.level.id,
             won: this.state === 'won',
-            stars: this.run.stars
+            stars: this.run.stars,
+            bonus: this.houseStars,
+            challenge: this.challenge
         };
 
         fadeTo(this, () => this.scene.start(SceneKeys.Result, data), 250);
@@ -854,7 +908,7 @@ export class Level extends Phaser.Scene
         const title = makeToyText(this, 0, top + 112, STRINGS.paused, { size: 84 });
         const tag = makeJellyPill(this, 0, top + 4, STRINGS.level(this.level.id), { kind: theme.id, faceHeight: 54, fontSize: 28, minWidth: 220 });
         const resume = makeJellyButton(this, 0, top + 262, STRINGS.resume, () => this.setPaused(false), { kind: 'mint', width: 400, name: 'btn-resume' });
-        const restart = makeJellyButton(this, 0, top + 386, STRINGS.restart, () => this.scene.restart({ levelId: this.level.id }), { kind: 'cream', width: 400, name: 'btn-restart' });
+        const restart = makeJellyButton(this, 0, top + 386, STRINGS.restart, () => this.scene.restart({ levelId: this.level.id, challenge: this.challenge }), { kind: 'cream', width: 400, name: 'btn-restart' });
         const menu = makeJellyButton(this, 0, top + 510, STRINGS.menu, () => this.scene.start(SceneKeys.Menu, {}), { kind: theme.id, width: 400, name: 'btn-menu' });
         // Выключатели звуков, музыки, вибрации, тряски и вспышек — срабатывают сразу.
         const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 112 });

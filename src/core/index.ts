@@ -13,3 +13,8 @@ export * from './level';
 export * from './superMeter';
 export * from './rescueRun';
 export * from './surprises';
+export * from './talents';
+export * from './wear';
+export * from './goods';
+export * from './perks';
+export * from './challenge';

@@ -1,4 +1,7 @@
 // Тексты интерфейса. Собраны в одном месте, чтобы позже подключить локализацию.
+/** Дробь по-русски: 4,5. */
+const dec = (v: number): string => String(v).replace('.', ',');
+
 export const STRINGS = {
     /** Имя героя в логотипе (подпись «Minty Rescue» под ним рисуется в pawArt.ts — точка над «i» там лапка). */
     heroName: 'Лапкинс',
@@ -37,20 +40,127 @@ export const STRINGS = {
         hero: 'Персонаж',
         world: 'Мир',
         talents: 'Таланты',
-        social: 'Общение',
-        soon: 'Скоро',
-        soonText: {
-            shop: [ 'Скоро здесь появятся наряды', 'и помощники для Лапкинса' ],
-            talents: [ 'Прокачивай супер-лапку', 'и свои умения — скоро!' ],
-            social: [ 'Друзья и команды —', 'совсем скоро!' ]
-        },
-        /** Гардероб (вкладка «Персонаж»). */
-        wardrobeOpen: (n: number) => `Встречается с уровня ${n}`,
-        wardrobeLocked: (n: number) => `Откроется на уровне ${n}`,
-        wardrobeCount: (open: number, total: number) => `Образы: ${open} из ${total}`
+        social: 'Общение'
     },
+    /** Не хватает звёзд на покупку. */
+    needStars: (n: number) => `Не хватает звёзд: нужно ещё ${n}`,
+    /** Вкладка «Таланты». */
+    talents: {
+        helper: 'Помощник',
+        helperSub: 'В каждом мире свой, а помогают одинаково',
+        name: {
+            long: 'Помогает дольше',
+            often: 'Бонусы чаще',
+            paw: 'Быстрее заряд',
+            warm: 'Заряд на старте',
+            slow: 'Угроза медленнее',
+            rain: 'Радуга заряжает'
+        },
+        /** Число ступени — так, как его видит игрок. */
+        value: {
+            long: (v: number) => `${dec(v)} с`,
+            often: (v: number) => `раз в ${dec(v)} с`,
+            paw: (v: number) => `${v} очк.`,
+            warm: (v: number) => `${v}%`,
+            slow: (v: number) => (v > 0 ? `−${dec(v)}%` : '0%'),
+            rain: (v: number) => (v > 0 ? `+${v}%` : '0%')
+        },
+        /** Показывается, если нажать на уже самый сильный талант. */
+        about: {
+            long: 'Столько помощник держит угрозу',
+            often: 'Так часто прилетают бонусы',
+            paw: 'Столько очков нужно для молнии',
+            warm: 'С таким зарядом начинается уровень',
+            slow: 'Настолько медленнее прибывает угроза',
+            rain: 'Столько заряда даёт радужная фишка'
+        },
+        done: 'Готово',
+        chanceLocked: (n: number) => `Второй шанс: с уровня ${n}`,
+        chanceOpen: 'Второй шанс работает',
+        chanceText: 'Раз за уровень спасает в последний миг'
+    },
+    /** Вкладка «Персонаж»: одежда и домик. */
+    hero: {
+        wearTab: 'Персонаж',
+        houseTab: 'Домик',
+        slot: { hat: 'Шапка', suit: 'Костюм', back: 'На спину', hand: 'В лапу' },
+        slotShort: { hat: 'Старт', suit: 'Фишки', back: 'Протечка', hand: 'Раздумье' },
+        value: {
+            hat: (v: number) => `−${v}%`,
+            suit: (v: number) => `+${v}%`,
+            back: (v: number) => `−${v}%`,
+            hand: (v: number) => `−${dec(v)} с`
+        },
+        about: {
+            hat: (v: number) => `Уровень начинается с угрозой на ${v}% ниже`,
+            suit: (v: number) => `Нужные фишки сбивают угрозу на ${v}% сильнее`,
+            back: (v: number) => `Протечка добавляет на ${v}% меньше угрозы`,
+            hand: (v: number) => `Пока думаешь, угроза замедлится раньше на ${dec(v)} с`
+        },
+        item: {
+            tricorn: 'Треуголка', cowboy: 'Ковбойская шляпа', helmet: 'Каска', wizard: 'Колпак',
+            sailor: 'Тельняшка', tuxedo: 'Смокинг', ski: 'Лыжный костюм', hero: 'Геройский костюм',
+            cape: 'Плащ', board: 'Доска', tanks: 'Баллоны', jetpack: 'Ранец',
+            compass: 'Компас', net: 'Сачок', rod: 'Удочка', stick: 'Клюшка'
+        } as Readonly<Record<string, string>>,
+        empty: 'пусто',
+        worn: 'Надето',
+        owned: 'Есть',
+        pick: 'Выбери вещь внизу',
+        undressed: 'Сейчас на уровнях он в наряде уровня',
+        pickButton: 'Выбери вещь',
+        putOn: 'Надеть',
+        takeOff: 'Снять',
+        buy: 'Купить',
+        boughtWear: (name: string) => `${name}: куплено и надето`,
+        furniture: { rug: 'Ковёр', lights: 'Огоньки', shelf: 'Полка', armchair: 'Кресло', lamp: 'Лампа', palm: 'Пальма' },
+        placed: (name: string) => `${name} на месте!`,
+        cosy: (n: number, total: number) => `Уют ${n} из ${total}`,
+        cosyNext: (left: number, bonus: number) => `Ещё ${left}, и будет +${bonus} ${bonus === 1 ? 'звезда' : 'звезды'} за новый уровень`,
+        cosyFull: 'Домик готов: +2 звезды за новый уровень'
+    },
+    /** Вкладка «Магазин». */
+    shop: {
+        shelf: { seals: 'Печати на карту', tiles: 'Вид фишек', toys: 'Игрушки на карту' },
+        name: {
+            mint: 'Мятная печать', blueberry: 'Черничная печать', raspberry: 'Малиновая печать',
+            jelly: 'Желе', marmalade: 'Мармелад', plush: 'Плюш',
+            snowman: 'Снеговик', rocket: 'Ракета', lighthouse: 'Маяк'
+        },
+        owned: 'Есть',
+        inUse: 'В деле',
+        take: (name: string) => `Взять: ${name.toLowerCase()}`,
+        chosen: (name: string) => `Выбрано: ${name.toLowerCase()}`,
+        placeToy: 'Поставить на карту',
+        removeToy: 'Убрать с карты',
+        bought: (name: string) => `Куплено: ${name.toLowerCase()}`
+    },
+    /** Вкладка «Общение». */
+    social: {
+        challenge: 'Вызов другу',
+        inviteTitle: 'Друг бросил вызов!',
+        who: 'Кто спокойнее спасёт Лапкинса?',
+        you: 'Ты',
+        friend: 'Друг',
+        yourTurn: 'Твоя очередь',
+        friendWaits: 'Друг ещё не играл',
+        send: (n: number) => `Отправить уровень ${n}`,
+        sendLocked: 'Отправить вызов',
+        firstWin: 'Сначала пройди первый уровень',
+        accept: (n: number) => `Принять: уровень ${n}`,
+        message: (level: number, stars: number) => `Спаси Лапкинса! Уровень ${level}, мой результат: ${stars} из 3 звёзд. А твой?`,
+        postcards: 'Открытки',
+        postcard: { fine: 'Я в порядке!', help: 'Спасай!', hug: 'Обнимаю!' },
+        sent: { shared: 'Отправлено!', copied: 'Ссылка скопирована — вставь её другу', saved: 'Открытка сохранена', failed: 'Не получилось отправить' }
+    },
+    /** «Второй шанс» сработал. */
+    secondChance: 'Второй шанс!',
+    houseBonus: (n: number) => `домик +${n}`,
+    /** Итог вызова: свои звёзды против звёзд друга. */
+    challengeNote: (mine: number, friend: number) => (mine > friend ? 'Спокойнее, чем друг!' : mine === friend ? 'Ничья с другом!' : 'Друг был спокойнее!'),
     /** Образы Лапкинса (поле hero уровня). */
     outfit: {
+        custom: 'Свой наряд',
         diver: 'Водолаз',
         pirate: 'Пират',
         astronaut: 'Космонавт',

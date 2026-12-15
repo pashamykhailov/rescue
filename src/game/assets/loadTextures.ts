@@ -1,10 +1,11 @@
 import type Phaser from 'phaser';
 import type { WorldId } from '../../core/chapters';
-import type { HeroOutfit } from '../../core/level';
+import type { HeroLook } from '../../core/level';
 import type { SurpriseKind } from '../../core/surprises';
 import { DEFAULT_HERO_OUTFIT, HERO_OUTFITS } from '../../core/level';
 import type { TextureEntry } from './manifest';
-import { heroTextureEntries, TEXTURE_MANIFEST } from './manifest';
+import { heroTextureEntries, sealEntries, TEXTURE_MANIFEST, tileColorEntries } from './manifest';
+import { customLookId } from './heroArt';
 import { addHiResCanvas } from '../view/renderScale';
 import { drawSurpriseTile } from './bonusArt';
 import { TILE_TEXTURE_SIZE } from './placeholders';
@@ -59,11 +60,43 @@ export async function generateManifestTextures (scene: Phaser.Scene, onProgress?
     g.destroy();
 }
 
+/** Наряд, который сейчас запечён в текстурах 'custom'. */
+let bakedLook = '';
+
+/** Перерисовывает уже готовые текстуры Canvas 2D на месте: картинки, которые их показывают, обновятся сами. */
+function redrawEntries (scene: Phaser.Scene, entries: readonly TextureEntry[]): void
+{
+    for (const { key, source } of entries)
+    {
+        const tex = scene.textures.exists(key) ? scene.textures.get(key) as Phaser.Textures.CanvasTexture : null;
+
+        if (!tex || source.kind !== 'canvas')
+        {
+            continue;
+        }
+
+        const c = tex.context;
+        c.clearRect(0, 0, source.width, source.height);
+        c.save();
+        source.draw(c);
+        c.restore();
+        tex.refresh();
+    }
+}
+
+/** Игрок выбрал другой вид фишек или печать: перерисовать фишки и пройденные узлы карты. */
+export function refreshSkin (scene: Phaser.Scene): void
+{
+    redrawEntries(scene, [ ...tileColorEntries(), ...sealEntries() ]);
+    // Плитки-сюрпризы рисуются при первом появлении — старые просто забываем.
+    scene.textures.getTextureKeys().filter((k) => k.startsWith('surprise-')).forEach((k) => scene.textures.remove(k));
+}
+
 /**
  * Текстуры мишки в образе outfit: рисуются при первом показе (~десятки мс) и остаются в памяти.
  * Образы других уровней (кроме образа по умолчанию — он в меню) освобождаются: в памяти не больше двух образов.
  */
-export function ensureHeroTextures (scene: Phaser.Scene, outfit: HeroOutfit): void
+export function ensureHeroTextures (scene: Phaser.Scene, outfit: HeroLook): void
 {
     for (const other of HERO_OUTFITS)
     {
@@ -82,6 +115,13 @@ export function ensureHeroTextures (scene: Phaser.Scene, outfit: HeroOutfit): vo
     }
 
     const entries = heroTextureEntries(outfit);
+
+    // Своя одежда: игрок переоделся — перерисовываем те же текстуры на месте.
+    if (outfit === 'custom' && bakedLook !== customLookId())
+    {
+        bakedLook = customLookId();
+        redrawEntries(scene, entries);
+    }
 
     if (entries.every((e) => scene.textures.exists(e.key)))
     {

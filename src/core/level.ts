@@ -28,6 +28,9 @@ export const HERO_OUTFITS = [
 ] as const;
 export type HeroOutfit = typeof HERO_OUTFITS[number];
 
+/** Вид мишки на экране: образ уровня или 'custom' — своя одежда игрока (core/wear.ts). */
+export type HeroLook = HeroOutfit | 'custom';
+
 /** Образ, если в уровне поле "hero" не указано (он же — в меню). */
 export const DEFAULT_HERO_OUTFIT: HeroOutfit = 'diver';
 

@@ -158,7 +158,9 @@ export function addHiResCanvas (scene: Phaser.Scene, key: string, w: number, h: 
         return null;
     }
 
+    ctx.save();
     draw(ctx);
+    ctx.restore();
     const tex = scene.textures.addCanvas(key, el);
 
     if (tex)

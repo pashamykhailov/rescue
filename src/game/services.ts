@@ -1,6 +1,8 @@
 import { createDefaultStorage } from '../storage/KeyValueStorage';
+import { PlayerStore } from '../storage/PlayerStore';
 import { ProgressStore } from '../storage/ProgressStore';
 import { SettingsStore } from '../storage/SettingsStore';
+import { getLevel } from './levelRegistry';
 import { GameAudio } from './audio';
 import type { Haptics } from './haptics/Haptics';
 import { createWebHaptics } from './haptics/WebHaptics';
@@ -10,6 +12,8 @@ import { createWebHaptics } from './haptics/WebHaptics';
 export const storage = createDefaultStorage();
 export const progress = new ProgressStore(storage);
 export const settings = new SettingsStore(storage);
+/** Кошелёк звёзд, таланты, одежда, домик, покупки магазина. */
+export const player = new PlayerStore(storage, () => progress.totalStars((id) => getLevel(id).timeLimitSec));
 
 /** Звук (WebAudio, всё синтезируется кодом). К звуку Phaser подключается в сцене Boot. */
 export const audio = new GameAudio();
