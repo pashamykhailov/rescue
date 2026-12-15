@@ -1,15 +1,13 @@
 import type Phaser from 'phaser';
 import type { ThreatType } from '../../../core/level';
-import { AirThreatRenderer } from './AirThreatRenderer';
-import { CrushThreatRenderer } from './CrushThreatRenderer';
-import { FireThreatRenderer } from './FireThreatRenderer';
-import { FreezeThreatRenderer } from './FreezeThreatRenderer';
-import { LavaThreatRenderer } from './LavaThreatRenderer';
-import { SandThreatRenderer } from './SandThreatRenderer';
-import { SnowThreatRenderer } from './SnowThreatRenderer';
+import type { HeroView } from '../HeroView';
 import type { ThreatArea, ThreatRenderer, ThreatRendererFactory } from './ThreatRenderer';
-import { VinesThreatRenderer } from './VinesThreatRenderer';
-import { WaterThreatRenderer } from './WaterThreatRenderer';
+import { BlizzardThreatRenderer } from './scene/BlizzardThreatRenderer';
+import { GorgeThreatRenderer } from './scene/GorgeThreatRenderer';
+import { RocketThreatRenderer } from './scene/RocketThreatRenderer';
+import { TempleThreatRenderer } from './scene/TempleThreatRenderer';
+import { SeaThreatRenderer } from './scene/SeaThreatRenderer';
+import { VolcanoThreatRenderer } from './scene/VolcanoThreatRenderer';
 
 export type { ThreatArea, ThreatRenderer } from './ThreatRenderer';
 
@@ -18,18 +16,18 @@ export type { ThreatArea, ThreatRenderer } from './ThreatRenderer';
  * для каждого значения из THREAT_TYPES: забыть новый тип не получится.
  */
 const FACTORIES: Record<ThreatType, ThreatRendererFactory> = {
-    water: (scene, area) => new WaterThreatRenderer(scene, area),
-    lava: (scene, area) => new LavaThreatRenderer(scene, area),
-    sand: (scene, area) => new SandThreatRenderer(scene, area),
-    snow: (scene, area) => new SnowThreatRenderer(scene, area),
-    vines: (scene, area) => new VinesThreatRenderer(scene, area),
-    air: (scene, area) => new AirThreatRenderer(scene, area),
-    fire: (scene, area) => new FireThreatRenderer(scene, area),
-    freeze: (scene, area) => new FreezeThreatRenderer(scene, area),
-    crush: (scene, area) => new CrushThreatRenderer(scene, area)
+    water: (scene, area, hero) => new SeaThreatRenderer(scene, area, hero),
+    lava: (scene, area, hero) => new VolcanoThreatRenderer(scene, area, hero),
+    sand: (scene, area, hero) => new TempleThreatRenderer(scene, area, hero),
+    snow: (scene, area, hero) => new BlizzardThreatRenderer(scene, area, hero),
+    vines: (scene, area, hero) => new GorgeThreatRenderer(scene, area, hero),
+    air: (scene, area, hero) => new RocketThreatRenderer(scene, area, hero),
+    fire: (scene, area, hero) => new VolcanoThreatRenderer(scene, area, hero),
+    freeze: (scene, area, hero) => new BlizzardThreatRenderer(scene, area, hero),
+    crush: (scene, area, hero) => new SeaThreatRenderer(scene, area, hero)
 };
 
-export function createThreatRenderer (type: ThreatType, scene: Phaser.Scene, area: ThreatArea): ThreatRenderer
+export function createThreatRenderer (type: ThreatType, scene: Phaser.Scene, area: ThreatArea, hero: HeroView): ThreatRenderer
 {
-    return FACTORIES[type](scene, area);
+    return FACTORIES[type](scene, area, hero);
 }

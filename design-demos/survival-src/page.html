@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minty Rescue · сцены выживания</title>
+<style>
+:root{--ink:#0B2E33;--cream:#FFF3DA;--mint:#3BDDB0}
+*{box-sizing:border-box}
+body{margin:0;background:#F3ECDF;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,Inter,sans-serif}
+header{max-width:1180px;margin:0 auto;padding:34px 24px 6px}
+h1{font:900 36px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 10px}
+header p{max-width:860px;font-size:17px;margin:0 0 10px}
+.how{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 4px}
+.how div{background:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 3px 0 #E2D3BA;font-size:15px;max-width:360px}
+nav{position:sticky;top:0;z-index:5;background:rgba(243,236,223,.94);backdrop-filter:blur(6px)}
+nav .in{max-width:1180px;margin:0 auto;padding:10px 24px;display:flex;gap:8px;flex-wrap:wrap}
+nav a{padding:7px 14px;border-radius:999px;background:#fff;color:var(--ink);text-decoration:none;font-weight:800;box-shadow:0 2px 0 #E2D3BA}
+section{max-width:1180px;margin:0 auto;padding:26px 24px 10px}
+section h2{font:900 28px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+section h2 i{width:16px;height:16px;border-radius:50%;display:inline-block}
+section .ask{margin:0 0 16px;font-size:16px;max-width:880px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.card{background:#fff;border-radius:26px;padding:14px;box-shadow:0 5px 0 #E2D3BA;display:flex;flex-direction:column;gap:10px}
+.card.user{outline:3px solid var(--mint)}
+.badge{align-self:flex-start;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;background:#F3ECDF}
+.card.user .badge{background:#D8FFF0}
+.card canvas.live{width:100%;height:auto;border-radius:18px;display:block;background:#222}
+.ctl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800}
+.ctl input{flex:1;accent-color:#16977A}
+.ctl button{border:0;border-radius:999px;padding:5px 12px;font-weight:900;background:var(--ink);color:var(--cream);cursor:pointer}
+.strip{display:flex;gap:6px}
+.strip figure{margin:0;flex:1;text-align:center;font-size:11px;font-weight:800;opacity:.85}
+.strip canvas{width:100%;height:auto;border-radius:8px;display:block}
+.card h3{margin:0;font:900 20px/1.15 "Segoe UI Black","Arial Black",Inter,sans-serif}
+.card p{margin:0;font-size:15px}
+.card .m{background:#F3ECDF;border-radius:12px;padding:8px 10px;font-size:14px}
+.card .m b{color:#16977A}
+footer{max-width:1180px;margin:10px auto 0;padding:10px 24px 60px;font-size:15px}
+footer ul{padding-left:20px}
+@media (max-width:980px){.row{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header>
+<h1>Сцены выживания: у каждого мира — своя беда</h1>
+<p>По 3 варианта на мир. Обведённый мятным — ваша идея, два других — мои альтернативы. Цифры и правила игры не меняются: угроза так же растёт от таймера и падает от фишек цели, 60% — паника. Меняется то, <b>как беда выглядит</b> и <b>что мишка делает, когда вы собираете фишки</b>.</p>
+<div class="how">
+<div>▶ Сцены живые: угроза растёт, а каждые пару секунд «собираются фишки» — видно ответ мишки.</div>
+<div>Ползунок под сценой — прокрутить вручную. Ниже — три момента: начало, паника 60%, «на волоске».</div>
+<div>Мишка — настоящий рисунок из игры, в образах уже готовых миров.</div>
+</div>
+</header>
+<nav><div class="in"><a href="#sea">Вода · море</a><a href="#water">Вода</a><a href="#lava">Лава</a><a href="#space">Космос</a><a href="#sand">Пустыня</a><a href="#jungle">Джунгли</a></div></nav>
+<div id="worlds"></div>
+<footer>
+<b>Как это ляжет в игру</b>
+<ul>
+<li>Правила и баланс прежние: одна шкала угрозы 0–100%. Сцена — её «костюм», поэтому новые уровни по-прежнему не требуют кода.</li>
+<li>Ответ на сбор фишек (гребок, заплатка, ведро воды…) — короткая анимация 0,4–0,6 с поверх обычных эффектов, чтобы игрок <b>видел свой вклад</b> прямо в комнате.</li>
+<li>Читаемость на телефоне: главное «насколько плохо» должно считываться за полсекунды краем глаза, пока смотришь на поле, — поэтому у каждой сцены одна главная крупная мера (уровень воды, длина трещины, угол створок…).</li>
+<li>Мороз пока остаётся как есть (лавина) — можно переделать следующим шагом.</li>
+</ul>
+</footer>
+<script>__BEAR__</script>
+<script>__LIB__</script>
+<script>__SCENES__</script>
+<script>
+const ORDER = [ 'sea', 'water', 'lava', 'space', 'sand', 'jungle' ].filter((w) => WORLDS[w]);
+const root = document.getElementById('worlds');
+const live = [];
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+
+function makeCanvas (w, h, cls)
+{
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(w * DPR);
+    cv.height = Math.round(h * DPR);
+    if (cls) cv.className = cls;
+    return cv;
+}
+
+function render (cv, concept, k)
+{
+    const c = cv.getContext('2d');
+    const sc = cv.width / S.W;
+    c.setTransform(sc, 0, 0, sc, 0, 0);
+    c.clearRect(0, 0, S.W, S.H);
+    concept.draw(c, k);
+}
+
+ORDER.forEach((wid) =>
+{
+    const W = WORLDS[wid];
+    const sec = document.createElement('section');
+    sec.id = wid;
+    sec.innerHTML = `<h2><i style="background:${W.color}"></i>${W.name}</h2><p class="ask">${W.ask}</p>`;
+    const row = document.createElement('div');
+    row.className = 'row';
+
+    W.concepts.forEach((cp, ci) =>
+    {
+        const card = document.createElement('div');
+        card.className = 'card' + (cp.user ? ' user' : '');
+        card.innerHTML = `<span class="badge">${cp.user ? 'Ваша идея' : 'Вариант ' + 'АБВ'[ci]}</span>`;
+        const cv = makeCanvas(S.W, S.H, 'live');
+        card.appendChild(cv);
+        const ctl = document.createElement('div');
+        ctl.className = 'ctl';
+        ctl.innerHTML = `<button>⏸</button><input type="range" min="0" max="100" value="0"><span>0%</span>`;
+        card.appendChild(ctl);
+        const strip = document.createElement('div');
+        strip.className = 'strip';
+        [ [ 0.15, 'начало' ], [ 0.6, 'паника 60%' ], [ 0.95, 'на волоске' ] ].forEach(([ t, lbl ]) =>
+        {
+            const f = document.createElement('figure');
+            const sc = makeCanvas(S.W / 2.2, S.H / 2.2);
+            f.appendChild(sc);
+            f.insertAdjacentHTML('beforeend', `<figcaption>${lbl}</figcaption>`);
+            strip.appendChild(f);
+            render(sc, cp, { t, time: 1.3, pulse: 0, still: true });
+        });
+        card.appendChild(strip);
+        card.insertAdjacentHTML('beforeend', `<h3>${cp.title}</h3><p>${cp.pitch}</p><div class="m"><b>Собрал фишки →</b> ${cp.match}</div>`);
+        row.appendChild(card);
+
+        const st = { cv, cp, t: 0, pulse: 0, next: 2.2, hold: 0, play: true, visible: true, range: ctl.querySelector('input'), lbl: ctl.querySelector('span') };
+        ctl.querySelector('button').onclick = (e) => { st.play = !st.play; e.target.textContent = st.play ? '⏸' : '▶'; };
+        st.range.oninput = () => { st.play = false; ctl.querySelector('button').textContent = '▶'; st.t = st.range.value / 100; };
+        new IntersectionObserver((en) => { st.visible = en[0].isIntersecting; }).observe(cv);
+        live.push(st);
+    });
+
+    sec.appendChild(row);
+    root.appendChild(sec);
+});
+
+let last = performance.now();
+function frame (now)
+{
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const time = now / 1000;
+
+    live.forEach((st) =>
+    {
+        if (st.play)
+        {
+            if (st.hold > 0)
+            {
+                st.hold -= dt;
+                if (st.hold <= 0) st.t = 0;
+            }
+            else
+            {
+                st.t = Math.min(1, st.t + dt * 0.085);
+                st.next -= dt;
+                if (st.next <= 0) { st.next = 2.4; st.t = Math.max(0, st.t - 0.06); st.pulse = 1; }
+                if (st.t >= 1) st.hold = 1.6;
+            }
+            st.range.value = Math.round(st.t * 100);
+        }
+
+        st.pulse = Math.max(0, st.pulse - dt * 1.3);
+        st.lbl.textContent = Math.round(st.t * 100) + '%';
+
+        if (st.visible)
+        {
+            render(st.cv, st.cp, { t: st.t, time, pulse: st.pulse });
+        }
+    });
+
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body></html>

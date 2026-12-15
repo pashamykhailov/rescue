@@ -11,6 +11,18 @@ export type { HeroState } from '../assets/heroArt';
 /** Сколько капель пота одновременно (пул картинок). */
 const SWEAT_POOL = 3;
 
+/**
+ * Поза мишки поверх его места: сдвиг, наклон вокруг ступней (радианы) и масштаб.
+ * Ей управляет сцена угрозы: мишка плавает, качается на лиане, парит в невесомости.
+ */
+export interface HeroPose
+{
+    readonly x: number;
+    readonly y: number;
+    readonly rot: number;
+    readonly scale: number;
+}
+
 /** Капля пота: картинка из пула и её время жизни. */
 interface SweatDrop
 {
@@ -30,6 +42,9 @@ interface SweatDrop
 export class HeroView
 {
     readonly sprite: Phaser.GameObjects.Image;
+    /** Контейнер в точке ступней: в нём спрайт и веки; его двигает поза (setPose). */
+    private readonly root: Phaser.GameObjects.Container;
+    private pose: HeroPose = { x: 0, y: 0, rot: 0, scale: 1 };
     private readonly scene: Phaser.Scene;
     private readonly baseX: number;
     private readonly baseY: number;
@@ -56,17 +71,17 @@ export class HeroView
         this.baseY = y;
         this.scale = scale;
         ensureHeroTextures(scene, outfit);
-        this.sprite = scene.add.image(x, y, heroTextureKey(outfit, 'calm'))
+        // Спрайт и веки — внутри контейнера с началом в ступнях (координаты внутри — относительно ступней).
+        this.sprite = scene.add.image(0, 0, heroTextureKey(outfit, 'calm'))
             .setOrigin(HERO_ART.footX / HERO_ART.width, HERO_ART.footY / HERO_ART.height)
-            .setScale(scale)
-            .setDepth(depth);
+            .setScale(scale);
 
         // Кусок текстуры с закрытыми глазами: его origin — та же точка «ступни» (в единицах мишки — 0, 0).
-        this.blink = scene.add.image(x, y, heroTextureKey(outfit, 'blink'))
+        this.blink = scene.add.image(0, 0, heroTextureKey(outfit, 'blink'))
             .setOrigin(-HERO_BLINK.x / HERO_BLINK.width, -HERO_BLINK.y / HERO_BLINK.height)
             .setScale(scale)
-            .setDepth(depth + 0.01)
             .setVisible(false);
+        this.root = scene.add.container(x, y, [ this.sprite, this.blink ]).setDepth(depth);
 
         for (let i = 0; i < SWEAT_POOL; i++)
         {
@@ -82,6 +97,41 @@ export class HeroView
         this.setState('calm');
     }
 
+    /** Поза поверх места мишки (сцена угрозы двигает его). Пот и реплика следуют за позой. */
+    setPose (pose: HeroPose): void
+    {
+        this.pose = pose;
+        this.root.setPosition(this.baseX + pose.x, this.baseY + pose.y).setRotation(pose.rot).setScale(pose.scale);
+    }
+
+    /** Слой мишки: сцена угрозы может переложить его (например, за переднюю волну). */
+    setDepth (depth: number): void
+    {
+        this.root.setDepth(depth);
+
+        for (const d of this.sweat)
+        {
+            d.img.setDepth(depth + 0.02);
+        }
+    }
+
+    /** Масштаб мишки без позы (в высокой комнате мишка крупнее). */
+    get baseScale (): number
+    {
+        return this.scale;
+    }
+
+    /** Ступни без позы (место мишки в комнате). */
+    get feetX (): number
+    {
+        return this.baseX;
+    }
+
+    get feetY (): number
+    {
+        return this.baseY;
+    }
+
     /** Линия груди (верх животика) в координатах мира: порог паники. */
     get chestY (): number
     {
@@ -94,15 +144,18 @@ export class HeroView
         return this.artY(HERO_LINES.chin);
     }
 
-    /** Точка в координатах мира по точке рисунка мишки (единицы heroArt: 0 — ступни, вверх — минус; без дыхания и наклона). */
+    /**
+     * Точка в координатах мира по точке рисунка мишки (единицы heroArt: 0 — ступни, вверх — минус).
+     * С учётом сдвига и масштаба позы, без дыхания и наклона.
+     */
     artX (x: number): number
     {
-        return this.baseX + x * HERO_ART.unit * this.scale;
+        return this.baseX + this.pose.x + x * HERO_ART.unit * this.scale * this.pose.scale;
     }
 
     artY (y: number): number
     {
-        return this.baseY + y * HERO_ART.unit * this.scale;
+        return this.baseY + this.pose.y + y * HERO_ART.unit * this.scale * this.pose.scale;
     }
 
     get current (): HeroState
@@ -124,7 +177,7 @@ export class HeroView
         this.hopElapsed = -1;
         this.blinkLeft = 0;
         this.blink.setVisible(false);
-        this.sprite.setPosition(this.baseX, this.baseY).setAngle(0).setScale(this.scale);
+        this.sprite.setPosition(0, 0).setAngle(0).setScale(this.scale);
 
         const s = this.scale;
 
@@ -148,7 +201,7 @@ export class HeroView
                 this.loop = this.scene.tweens.add({
                     targets: this.sprite,
                     angle: { from: -4, to: 4 },
-                    x: { from: this.baseX - 3, to: this.baseX + 3 },
+                    x: { from: -3, to: 3 },
                     duration: 110,
                     yoyo: true,
                     repeat: -1,
@@ -160,7 +213,7 @@ export class HeroView
                 // Радостные прыжки.
                 this.loop = this.scene.tweens.add({
                     targets: this.sprite,
-                    y: this.baseY - 26,
+                    y: -26,
                     duration: 260,
                     yoyo: true,
                     repeat: -1,
@@ -210,12 +263,12 @@ export class HeroView
         if (k >= 1)
         {
             this.hopElapsed = -1;
-            this.sprite.setY(this.baseY);
+            this.sprite.setY(0);
 
             return;
         }
 
-        this.sprite.setY(this.baseY - Math.abs(Math.sin(k * Math.PI * 2)) * REACTIONS.hopHeight * (1 - k));
+        this.sprite.setY(-Math.abs(Math.sin(k * Math.PI * 2)) * REACTIONS.hopHeight * (1 - k));
     }
 
     private updateBlink (delta: number): void
@@ -269,7 +322,7 @@ export class HeroView
                 continue;
             }
 
-            d.img.setPosition(d.x + this.sweatDrift(d) * k, d.y + k * k * 70 * this.scale)
+            d.img.setPosition(d.x + this.sweatDrift(d) * k, d.y + k * k * 70 * this.scale * this.pose.scale)
                 .setAlpha(k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
         }
 
@@ -299,11 +352,11 @@ export class HeroView
         // С висков, поочерёдно слева и справа.
         drop.x = this.artX(this.sweatSide * (HERO_LINES.headRx - 4));
         drop.y = this.artY(HERO_LINES.headY - 22);
-        drop.img.setScale(this.scale * 1.6).setFlipX(this.sweatSide < 0).setPosition(drop.x, drop.y).setAlpha(1).setVisible(true);
+        drop.img.setScale(this.scale * this.pose.scale * 1.6).setFlipX(this.sweatSide < 0).setPosition(drop.x, drop.y).setAlpha(1).setVisible(true);
     }
 
     private sweatDrift (d: SweatDrop): number
     {
-        return (d.img.flipX ? -1 : 1) * 14 * this.scale;
+        return (d.img.flipX ? -1 : 1) * 14 * this.scale * this.pose.scale;
     }
 }

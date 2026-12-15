@@ -113,9 +113,15 @@ export class Result extends Phaser.Scene
             {
                 this.sooty(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
             }
-            else if (theme.id === 'water')
+            else if (theme.id === 'water' || theme.id === 'vines')
             {
+                // Джунгли: лиана порвалась — мишка плюхнулся в реку и вынырнул с кувшинкой на голове.
                 this.soaked(hero, R.floorY + dy, panel.innerLeft, panel.innerRight, panel.innerBottom, theme);
+
+                if (theme.id === 'vines')
+                {
+                    this.lilyPad(hero);
+                }
             }
             else if (theme.id === 'air')
             {
@@ -301,7 +307,7 @@ export class Result extends Phaser.Scene
             frequency: 140,
             scale: { min: 0.7, max: 1 },
             alpha: { start: 1, end: 0.2 },
-            tint: theme.hud.gaugeLight
+            tint: theme.id === 'vines' ? 0x7fd8f0 : theme.hud.gaugeLight
         }).setDepth(D.fx);
 
         this.add.particles(0, 0, TEX.waterBubble, {
@@ -313,6 +319,33 @@ export class Result extends Phaser.Scene
             scale: { start: 0.6, end: 1 },
             alpha: { start: 0.9, end: 0 }
         }).setDepth(D.liquid + 0.1);
+    }
+
+    /** Кувшинка на макушке (провал в джунглях): лист с вырезом и розовый цветок, чуть покачивается. */
+    private lilyPad (hero: HeroView): void
+    {
+        const x = hero.artX(0);
+        const y = hero.artY(-172);
+        const g = this.add.graphics({ x, y }).setDepth(D.fx);
+        g.fillStyle(0x2e9a55, 1);
+        g.fillEllipse(0, 2, 112, 34);
+        g.fillStyle(0x3bb86a, 1);
+        g.fillEllipse(0, -2, 104, 26);
+        g.lineStyle(2, 0x9be8a8, 1);
+        g.lineBetween(0, -2, 40, -8);
+        g.lineBetween(0, -2, -36, 4);
+        const flower = this.add.graphics({ x: x - 14, y: y - 10 }).setDepth(D.fx + 0.1);
+
+        for (let i = 0; i < 6; i++)
+        {
+            const a = (i / 6) * Math.PI * 2;
+            flower.fillStyle(0xff6aa2, 1);
+            flower.fillEllipse(Math.cos(a) * 8, Math.sin(a) * 5, 14, 9);
+        }
+
+        flower.fillStyle(0xffd84a, 1);
+        flower.fillCircle(0, 0, 5);
+        this.tweens.add({ targets: [ g, flower ], angle: { from: -5, to: 5 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
 
     /** Лава: мишка закопчён и дымится, внизу светится остывающая лава, летят угольки. */

@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { RESCUE } from '../../../config/gameConfig';
 import type { ThreatType } from '../../../core/level';
+import type { HeroView } from '../HeroView';
 
 /** Где рисуется угроза (в координатах безопасной области). */
 export interface ThreatArea
@@ -54,7 +55,11 @@ export interface ThreatRenderer
     destroy (): void;
 }
 
-export type ThreatRendererFactory = (scene: Phaser.Scene, area: ThreatArea) => ThreatRenderer;
+/**
+ * Фабрика рендерера. hero — мишка уровня: сцена выживания может двигать его (setPose) —
+ * плавать в круге, качаться на лиане, парить в невесомости.
+ */
+export type ThreatRendererFactory = (scene: Phaser.Scene, area: ThreatArea, hero: HeroView) => ThreatRenderer;
 
 /** Высота линии угрозы для значения level. */
 export function threatLineY (area: ThreatArea, level: number): number

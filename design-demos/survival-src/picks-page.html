@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minty Rescue · сцены выживания</title>
+<style>
+:root{--ink:#0B2E33;--cream:#FFF3DA;--mint:#3BDDB0}
+*{box-sizing:border-box}
+body{margin:0;background:#F3ECDF;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,Inter,sans-serif}
+header{max-width:1180px;margin:0 auto;padding:34px 24px 6px}
+h1{font:900 36px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 10px}
+header p{max-width:860px;font-size:17px;margin:0 0 10px}
+.how{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 4px}
+.how div{background:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 3px 0 #E2D3BA;font-size:15px;max-width:360px}
+nav{position:sticky;top:0;z-index:5;background:rgba(243,236,223,.94);backdrop-filter:blur(6px)}
+nav .in{max-width:1180px;margin:0 auto;padding:10px 24px;display:flex;gap:8px;flex-wrap:wrap}
+nav a{padding:7px 14px;border-radius:999px;background:#fff;color:var(--ink);text-decoration:none;font-weight:800;box-shadow:0 2px 0 #E2D3BA}
+section{max-width:1180px;margin:0 auto;padding:26px 24px 10px}
+section h2{font:900 28px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+section h2 i{width:16px;height:16px;border-radius:50%;display:inline-block}
+section .ask{margin:0 0 16px;font-size:16px;max-width:880px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.card{background:#fff;border-radius:26px;padding:14px;box-shadow:0 5px 0 #E2D3BA;display:flex;flex-direction:column;gap:10px}
+.card.user{outline:3px solid var(--mint)}
+.badge{align-self:flex-start;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;background:#F3ECDF}
+.card.user .badge{background:#D8FFF0}
+.card canvas.live{width:100%;height:auto;border-radius:18px;display:block;background:#222}
+.ctl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800}
+.ctl input{flex:1;accent-color:#16977A}
+.ctl button{border:0;border-radius:999px;padding:5px 12px;font-weight:900;background:var(--ink);color:var(--cream);cursor:pointer}
+.strip{display:flex;gap:6px}
+.strip figure{margin:0;flex:1;text-align:center;font-size:11px;font-weight:800;opacity:.85}
+.strip canvas{width:100%;height:auto;border-radius:8px;display:block}
+.card h3{margin:0;font:900 20px/1.15 "Segoe UI Black","Arial Black",Inter,sans-serif}
+.card p{margin:0;font-size:15px}
+.card .m{background:#F3ECDF;border-radius:12px;padding:8px 10px;font-size:14px}
+.card .m b{color:#16977A}
+footer{max-width:1180px;margin:10px auto 0;padding:10px 24px 60px;font-size:15px}
+footer ul{padding-left:20px}
+@media (max-width:980px){.row{grid-template-columns:1fr}}
+.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0 0}
+.snd{border:0;border-radius:999px;padding:10px 18px;font-weight:900;font-size:16px;background:var(--ink);color:var(--cream);cursor:pointer}
+.snd.on{background:#16977A}
+.ctl .go{background:#16977A}
+.card .w{font:900 22px/1.1 "Segoe UI Black","Arial Black",Inter,sans-serif;display:flex;align-items:center;gap:8px}
+.card .w i{width:14px;height:14px;border-radius:50%;display:inline-block}
+.card .sn{font-size:14px;opacity:.85}
+.card .lose{font-size:14px;background:#FFE9E4;border-radius:12px;padding:8px 10px}
+</style></head>
+<body>
+<header>
+<h1>Выбранные сцены выживания</h1>
+<p>По одной сцене на мир — то, что вы выбрали, с вашими правками: насос у круга, мишка заливает лаву из ведра, ракета вместо одного окна, лопата копает, новое ущелье на лиане и метель в горах. У каждой сцены есть свой звук при сборе фишек — синтез без файлов, как в игре.</p>
+<div class="top"><button class="snd" id="snd">Включить звук</button><span>Звук играет на кнопке «Собрать фишки» и у сцены под мышкой.</span></div>
+</header>
+<section><div class="row" id="row"></div></section>
+<footer>
+<b>Как это ляжет в игру</b>
+<ul>
+<li>Правила и баланс прежние: одна шкала угрозы 0–100%, 60% — паника. Сцена — её «костюм».</li>
+<li>Ответ на сбор фишек — короткая анимация 0,6–0,8 с и свой звук, поверх обычных эффектов.</li>
+<li>Джунгли: на 100% лиана рвётся и мишка падает в реку (подождите конец цикла в живой сцене) — смешной безопасный провал вместо «засыпало».</li>
+<li>Звуки при выключенном звуке в настройках не играют, как и все остальные.</li>
+</ul>
+</footer>
+<script>__BEAR__</script>
+<script>__LIB__</script>
+<script>__SCENES__</script>
+<script>__SOUND__</script>
+<script>__PICKS__</script>
+<script>
+const ORDER = [ 'water', 'lava', 'space', 'sand', 'jungle', 'snow' ];
+const row = document.getElementById('row');
+const live = [];
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+let soundOn = false;
+const sndBtn = document.getElementById('snd');
+sndBtn.onclick = () => { soundOn = !soundOn; SND.unlock(); sndBtn.textContent = soundOn ? 'Звук включён' : 'Включить звук'; sndBtn.classList.toggle('on', soundOn); };
+
+function makeCanvas (w, h, cls)
+{
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(w * DPR);
+    cv.height = Math.round(h * DPR);
+    if (cls) cv.className = cls;
+    return cv;
+}
+
+function render (cv, concept, k)
+{
+    const c = cv.getContext('2d');
+    const sc = cv.width / S.W;
+    c.setTransform(sc, 0, 0, sc, 0, 0);
+    c.clearRect(0, 0, S.W, S.H);
+    concept.draw(c, k);
+}
+
+ORDER.forEach((wid, idx) =>
+{
+    const cp = PICKS[wid];
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<div class="w"><i style="background:${cp.color}"></i>${cp.world}</div>`;
+    const cv = makeCanvas(S.W, S.H, 'live');
+    card.appendChild(cv);
+    const ctl = document.createElement('div');
+    ctl.className = 'ctl';
+    ctl.innerHTML = `<button>⏸</button><input type="range" min="0" max="100" value="0"><span>0%</span><button class="go">Собрать фишки</button>`;
+    card.appendChild(ctl);
+    const strip = document.createElement('div');
+    strip.className = 'strip';
+    [ [ 0.15, 'начало' ], [ 0.6, 'паника 60%' ], [ 0.95, 'на волоске' ] ].forEach(([ t, lbl ]) =>
+    {
+        const f = document.createElement('figure');
+        const sc = makeCanvas(S.W / 2.2, S.H / 2.2);
+        f.appendChild(sc);
+        f.insertAdjacentHTML('beforeend', `<figcaption>${lbl}</figcaption>`);
+        strip.appendChild(f);
+        render(sc, cp, { t, time: 1.3, pulse: 0, still: true });
+    });
+    card.appendChild(strip);
+    card.insertAdjacentHTML('beforeend', `<h3>${cp.title}</h3><p>${cp.pitch}</p><div class="m"><b>Собрал фишки →</b> ${cp.match}</div>` + (cp.lose ? `<div class="lose"><b>Проигрыш:</b> ${cp.lose}</div>` : '') + `<div class="sn"><b>Звук:</b> ${cp.soundText}</div>`);
+    row.appendChild(card);
+
+    const st = { cv, cp, t: 0, pulse: 0, next: 2.2 + idx * 0.37, hold: 0, play: true, visible: true, hover: false, range: ctl.querySelector('input'), lbl: ctl.querySelector('span') };
+    const [ pauseBtn, goBtn ] = ctl.querySelectorAll('button');
+    pauseBtn.onclick = () => { st.play = !st.play; pauseBtn.textContent = st.play ? '⏸' : '▶'; };
+    goBtn.onclick = () => { SND.unlock(); trigger(st, true); };
+    st.range.oninput = () => { st.play = false; pauseBtn.textContent = '▶'; st.t = st.range.value / 100; };
+    card.onmouseenter = () => { st.hover = true; };
+    card.onmouseleave = () => { st.hover = false; };
+    new IntersectionObserver((en) => { st.visible = en[0].isIntersecting; }).observe(cv);
+    live.push(st);
+});
+
+function trigger (st, manual)
+{
+    st.t = Math.max(0, st.t - 0.06);
+    st.pulse = 1;
+    st.next = 2.4;
+    if (soundOn && (manual || st.hover)) SND[st.cp.sound]();
+}
+
+let last = performance.now();
+function frame (now)
+{
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const time = now / 1000;
+
+    live.forEach((st) =>
+    {
+        if (st.play)
+        {
+            if (st.hold > 0)
+            {
+                st.hold -= dt;
+                if (st.hold <= 0) st.t = 0;
+            }
+            else
+            {
+                st.t = Math.min(1, st.t + dt * 0.085);
+                st.next -= dt;
+                if (st.next <= 0) trigger(st, false);
+                if (st.t >= 1) st.hold = 2.4;
+            }
+            st.range.value = Math.round(st.t * 100);
+        }
+
+        st.pulse = Math.max(0, st.pulse - dt * 1.3);
+        st.lbl.textContent = Math.round(st.t * 100) + '%';
+        if (st.visible) render(st.cv, st.cp, { t: st.t, time, pulse: st.pulse });
+    });
+
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body></html>

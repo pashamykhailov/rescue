@@ -158,7 +158,11 @@ export class Sfx
         });
     }
 
-    /** Угроза отступила: вода — бульканье, лава — шипение с треском, песок — шуршание, снег — хруст, лианы — шелест, космос — вдох. */
+    /**
+     * Ответ мишки на сбор фишек — свой звук у каждой сцены выживания (синхронно с анимацией, ACTION_MS 900):
+     * вода — насос «пшшш-пшшш», лава — плеск ведра и пар, космос — скотч «тррр-шлёп», пустыня — лопата
+     * «шурх», джунгли — свист раскачки, мороз — полено в костёр.
+     */
     relief (threat: ThreatType): void
     {
         if (!this.ok())
@@ -166,66 +170,75 @@ export class Sfx
             return;
         }
 
-        if (threat === 'lava' || threat === 'fire')
+        const e = this.e;
+
+        switch (threat)
         {
-            this.e.noise({ dur: 0.45, gain: 0.11, attack: 0.02, filter: { type: 'highpass', freq: 2600, freqEnd: 5200, q: 0.5 } });
-            this.e.noise({ dur: 0.3, gain: 0.07, filter: { type: 'bandpass', freq: 900, freqEnd: 500, q: 2 } });
+            case 'lava':
+            case 'fire':
+                // Плеск ведра (≈0.27 с — вода долетает) и долгое шипение пара.
+                e.noise({ at: 0.27, dur: 0.16, gain: 0.16, attack: 0.01, filter: { type: 'lowpass', freq: 1800, freqEnd: 300, q: 0.8 } });
+                e.tone({ type: 'sine', freq: 300, freqEnd: 110, at: 0.27, dur: 0.12, gain: 0.12 });
+                e.noise({ at: 0.35, dur: 0.9, gain: 0.1, attack: 0.06, filter: { type: 'highpass', freq: 3000, freqEnd: 5200, q: 0.7 } });
 
-            for (let i = 0; i < 4; i++)
-            {
-                this.e.noise({ at: 0.04 + this.rng() * 0.3, dur: 0.015, gain: 0.12, filter: { type: 'highpass', freq: 1800 } });
-            }
+                return;
 
-            return;
+            case 'air':
+                // Скотч: треск отрываемой ленты, затем «шлёп» лапкой (≈0.45 с).
+                for (let i = 0; i < 12; i++)
+                {
+                    e.noise({ at: i * 0.024, dur: 0.012, gain: 0.12, filter: { type: 'bandpass', freq: 2200 + i * 100, q: 2.5 } });
+                }
+
+                e.noise({ at: 0.45, dur: 0.09, gain: 0.2, attack: 0.004, filter: { type: 'lowpass', freq: 900, freqEnd: 200, q: 0.7 } });
+                e.tone({ type: 'sine', freq: 160, freqEnd: 70, at: 0.45, dur: 0.1, gain: 0.2 });
+
+                return;
+
+            case 'sand':
+                // Лопата: «шурх» штыка в песке, «шшух» — ком летит (≈0.54 с), шорох песчинок.
+                e.noise({ dur: 0.16, gain: 0.14, attack: 0.03, filter: { type: 'bandpass', freq: 700, freqEnd: 1300, q: 1.4 } });
+                e.tone({ type: 'triangle', freq: 900, freqEnd: 600, at: 0.02, dur: 0.06, gain: 0.04 });
+                e.noise({ at: 0.5, dur: 0.34, gain: 0.11, attack: 0.1, filter: { type: 'bandpass', freq: 1600, freqEnd: 700, q: 0.9 } });
+
+                for (let i = 0; i < 5; i++)
+                {
+                    e.noise({ at: 0.8 + i * 0.04 + this.rng() * 0.02, dur: 0.05, gain: 0.04, filter: { type: 'highpass', freq: 4000, freqEnd: 6000 } });
+                }
+
+                return;
+
+            case 'vines':
+                // Раскачка: свист воздуха «ууух» и скрип лианы.
+                e.noise({ dur: 0.55, gain: 0.13, attack: 0.25, filter: { type: 'bandpass', freq: 350, freqEnd: 1400, q: 1.6 } });
+                e.tone({ type: 'sawtooth', freq: 240, freqEnd: 170, dur: 0.18, gain: 0.03, filter: { type: 'lowpass', freq: 1800 } });
+                e.tone({ type: 'triangle', freq: 330, freqEnd: 520, at: 0.05, dur: 0.22, gain: 0.07 });
+
+                return;
+
+            case 'snow':
+            case 'freeze':
+                // Полено падает в костёр (≈0.31 с): глухой «бум», «вуух» пламени и треск угольков.
+                e.tone({ type: 'sine', freq: 120, freqEnd: 55, at: 0.31, dur: 0.16, gain: 0.22 });
+                e.noise({ at: 0.34, dur: 0.6, gain: 0.11, attack: 0.2, filter: { type: 'lowpass', freq: 300, freqEnd: 2400, q: 0.8 } });
+
+                for (let i = 0; i < 8; i++)
+                {
+                    e.noise({ at: 0.45 + this.rng() * 0.7, dur: 0.025, gain: 0.09, filter: { type: 'highpass', freq: 2500, freqEnd: 3500 } });
+                }
+
+                return;
+
+            default:
+                // Вода (и «crush»): два качка насосом «пшшш-пшшш» — щелчок поршня и шипение, круг скрипнул.
+                for (let i = 0; i < 2; i++)
+                {
+                    e.tone({ type: 'square', freq: 180, freqEnd: 90, at: i * 0.3, dur: 0.05, gain: 0.05, filter: { type: 'lowpass', freq: 1500 } });
+                    e.noise({ at: i * 0.3 + 0.02, dur: 0.24, gain: 0.12, attack: 0.04, filter: { type: 'bandpass', freq: 900 + i * 300, freqEnd: 2600 + i * 500, q: 1.2 } });
+                }
+
+                e.tone({ type: 'triangle', freq: 520, freqEnd: 760, at: 0.6, dur: 0.12, gain: 0.08 });
         }
-
-        if (threat === 'sand')
-        {
-            // Песок осыпается: мягкий шорох сверху вниз.
-            this.e.noise({ dur: 0.4, gain: 0.1, attack: 0.03, filter: { type: 'bandpass', freq: 4200, freqEnd: 1800, q: 0.8 } });
-
-            return;
-        }
-
-        if (threat === 'snow' || threat === 'freeze')
-        {
-            // Снег: несколько коротких «хрустов».
-            for (let i = 0; i < 4; i++)
-            {
-                this.e.noise({ at: i * 0.06 + this.rng() * 0.02, dur: 0.05, gain: 0.12, filter: { type: 'bandpass', freq: 2400 + this.rng() * 1600, q: 1.5 } });
-            }
-
-            return;
-        }
-
-        if (threat === 'vines')
-        {
-            // Лианы: шелест листьев и упругий «тынь» отпущенного стебля.
-            this.e.noise({ dur: 0.35, gain: 0.08, attack: 0.04, filter: { type: 'highpass', freq: 3000, freqEnd: 5000 } });
-            this.e.tone({ type: 'triangle', freq: 220, freqEnd: 330, dur: 0.18, gain: 0.08 });
-
-            return;
-        }
-
-        if (threat === 'air')
-        {
-            // Космос: глубокий «вдох» — шум с поднимающимся фильтром и мягкий звон.
-            this.e.noise({ dur: 0.5, gain: 0.09, attack: 0.12, filter: { type: 'bandpass', freq: 500, freqEnd: 2200, q: 1 } });
-            this.e.tone({ type: 'sine', freq: midiToHz(88), dur: 0.35, gain: 0.05, at: 0.1 });
-
-            return;
-        }
-
-        // Вода: 3–4 пузырька (тон резко вверх) и мягкий плеск.
-        const n = 3 + Math.floor(this.rng() * 2);
-
-        for (let i = 0; i < n; i++)
-        {
-            const f = 280 + this.rng() * 260;
-            this.e.tone({ type: 'sine', freq: f, freqEnd: f * 2.6, at: i * 0.07 + this.rng() * 0.03, dur: 0.07, gain: 0.13 });
-        }
-
-        this.e.noise({ dur: 0.25, gain: 0.07, attack: 0.02, filter: { type: 'lowpass', freq: 1400, freqEnd: 400 } });
     }
 
     /** Вход в панику: короткая смешная «сирена» (два тона попеременно). */

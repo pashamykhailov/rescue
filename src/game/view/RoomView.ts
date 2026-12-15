@@ -109,6 +109,72 @@ export function buildRoom (scene: Phaser.Scene, vis: Phaser.Geom.Rectangle, them
 
     wall.fillStyle(theme.wall, 1);
     wall.fillRoundedRect(wl, wt, wr - wl, wh, 24);
+
+    // Сцена выживания: полосы, рисунок стены и гирлянду заменяет рисунок мира от рендерера угрозы.
+    if (!theme.scene)
+    {
+        decorateWall(scene, theme, wall, innerLeft, innerRight, innerTop, floorY, wt, wh, grow);
+    }
+
+    // ---------- виньетка паники (над жидкостью и мишкой, под рамкой) ----------
+    const vignette = scene.add.image(innerLeft - 4, innerTop - 4, TEX.fxVignette)
+        .setOrigin(0)
+        .setDisplaySize(innerRight - innerLeft + 8, floorY - innerTop + 8)
+        .setTint(theme.hud.alarmFill)
+        .setAlpha(0)
+        .setVisible(false)
+        .setDepth(DEPTH.rescue + 3.6);
+
+    // ---------- рамка коробки (поверх жидкости) ----------
+    const frameArgs = [ right - left, ROOM.frameBottom - frameTop + ROOM_FRAME.thickness,
+        ROOM_FRAME.slice, ROOM_FRAME.slice, ROOM_FRAME.slice, ROOM_FRAME.sliceBottom ] as const;
+    scene.add.nineslice(left, frameTop, roomFrameTextureKey(theme.id), undefined, ...frameArgs)
+        .setOrigin(0).setDepth(DEPTH.rescue + 4);
+    // Тревожная рамка той же формы: при панике пульсирует поверх обычной.
+    const alarmFrame = scene.add.nineslice(left, frameTop, roomAlarmFrameTextureKey(theme.id), undefined, ...frameArgs)
+        .setOrigin(0).setDepth(DEPTH.rescue + 4.01).setAlpha(0).setVisible(false);
+
+    // ---------- свет угрозы на верхней кромке лотка (вечер) ----------
+    if (theme.trayGlow > 0)
+    {
+        const tl = LAYOUT.board.x - LAYOUT.trayPad;
+        const tw = LAYOUT.board.width + LAYOUT.trayPad * 2;
+        const glow = (depth: number) => scene.add.image(tl, trayTop - 4, TEX.wallTopShade)
+            .setOrigin(0)
+            .setDisplaySize(tw, 30)
+            .setTint(0xff8232)
+            .setAlpha(theme.trayGlow)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(depth);
+        // Под фишками (они на DEPTH.tiles), над лотком.
+        const under = glow(DEPTH.boardBack + 0.5);
+        // Верх лотка над первым рядом закрыт полосой поверх досыпающихся фишек (BoardView, DEPTH.spawnCover):
+        // та же подсветка ещё раз над ней, обрезанная по этой полосе, — шов не виден.
+        const coverH = LAYOUT.board.y - (trayTop - 4);
+        glow(DEPTH.spawnCover + 0.01).setCrop(0, 0, under.frame.width, under.frame.height * coverH / 30);
+    }
+
+    return {
+        innerLeft,
+        innerRight,
+        innerTop,
+        floorY,
+        frameTop,
+        heroFeetY: floorY - ROOM.heroFloorLift * grow,
+        tall,
+        hudY,
+        grow,
+        heroScale: tall ? Math.min(grow, ROOM.tallHeroGrowMax) : ROOM.compactHeroScale,
+        alarmFrame,
+        vignette
+    };
+}
+
+
+/** Обычная комната: полосы обоев, тень под кромкой, рисунок стены мира и гирлянда. */
+function decorateWall (scene: Phaser.Scene, theme: RoomTheme, wall: Phaser.GameObjects.Graphics, innerLeft: number, innerRight: number,
+    innerTop: number, floorY: number, wt: number, wh: number, grow: number): void
+{
     wall.fillStyle(theme.wallStripe, 1);
 
     for (let x = innerLeft + 18; x < innerRight - 4; x += 70)
@@ -202,58 +268,6 @@ export function buildRoom (scene: Phaser.Scene, vis: Phaser.Geom.Rectangle, them
         }
     }
 
-    // ---------- виньетка паники (над жидкостью и мишкой, под рамкой) ----------
-    const vignette = scene.add.image(innerLeft - 4, innerTop - 4, TEX.fxVignette)
-        .setOrigin(0)
-        .setDisplaySize(innerRight - innerLeft + 8, floorY - innerTop + 8)
-        .setTint(theme.hud.alarmFill)
-        .setAlpha(0)
-        .setVisible(false)
-        .setDepth(DEPTH.rescue + 3.6);
-
-    // ---------- рамка коробки (поверх жидкости) ----------
-    const frameArgs = [ right - left, ROOM.frameBottom - frameTop + ROOM_FRAME.thickness,
-        ROOM_FRAME.slice, ROOM_FRAME.slice, ROOM_FRAME.slice, ROOM_FRAME.sliceBottom ] as const;
-    scene.add.nineslice(left, frameTop, roomFrameTextureKey(theme.id), undefined, ...frameArgs)
-        .setOrigin(0).setDepth(DEPTH.rescue + 4);
-    // Тревожная рамка той же формы: при панике пульсирует поверх обычной.
-    const alarmFrame = scene.add.nineslice(left, frameTop, roomAlarmFrameTextureKey(theme.id), undefined, ...frameArgs)
-        .setOrigin(0).setDepth(DEPTH.rescue + 4.01).setAlpha(0).setVisible(false);
-
-    // ---------- свет угрозы на верхней кромке лотка (вечер) ----------
-    if (theme.trayGlow > 0)
-    {
-        const tl = LAYOUT.board.x - LAYOUT.trayPad;
-        const tw = LAYOUT.board.width + LAYOUT.trayPad * 2;
-        const glow = (depth: number) => scene.add.image(tl, trayTop - 4, TEX.wallTopShade)
-            .setOrigin(0)
-            .setDisplaySize(tw, 30)
-            .setTint(0xff8232)
-            .setAlpha(theme.trayGlow)
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setDepth(depth);
-        // Под фишками (они на DEPTH.tiles), над лотком.
-        const under = glow(DEPTH.boardBack + 0.5);
-        // Верх лотка над первым рядом закрыт полосой поверх досыпающихся фишек (BoardView, DEPTH.spawnCover):
-        // та же подсветка ещё раз над ней, обрезанная по этой полосе, — шов не виден.
-        const coverH = LAYOUT.board.y - (trayTop - 4);
-        glow(DEPTH.spawnCover + 0.01).setCrop(0, 0, under.frame.width, under.frame.height * coverH / 30);
-    }
-
-    return {
-        innerLeft,
-        innerRight,
-        innerTop,
-        floorY,
-        frameTop,
-        heroFeetY: floorY - ROOM.heroFloorLift * grow,
-        tall,
-        hudY,
-        grow,
-        heroScale: tall ? Math.min(grow, ROOM.tallHeroGrowMax) : ROOM.compactHeroScale,
-        alarmFrame,
-        vignette
-    };
 }
 
 /**

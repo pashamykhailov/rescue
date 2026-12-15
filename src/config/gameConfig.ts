@@ -464,6 +464,11 @@ export interface RoomTheme
     readonly id: WorldId;
     /** Тёмный мир (вечер): подписи на фоне — кремовые, иначе — тёмные. */
     readonly dark: boolean;
+    /**
+     * Сцена выживания: рисунок мира целиком рисует рендерер угрозы (море, вулкан, ракета…) —
+     * без обоев, гирлянды, рисунка стены, огромной цифры и пунктира паники на стене.
+     */
+    readonly scene: boolean;
     /** Музыка мира (генеративная, audio/Music.ts). */
     readonly music: WorldId;
     /** Фон мира вокруг коробки (те же полосы, что у поля). */
@@ -515,6 +520,7 @@ export const ROOM_THEMES = {
     water: {
         id: 'water',
         dark: false,
+        scene: true,
         music: 'water',
         board: BOARD_THEMES.water,
         frame: 0x0f4a50,
@@ -535,6 +541,7 @@ export const ROOM_THEMES = {
     lava: {
         id: 'lava',
         dark: true,
+        scene: true,
         music: 'lava',
         board: BOARD_THEMES.lava,
         frame: 0x5a2140,
@@ -555,6 +562,7 @@ export const ROOM_THEMES = {
     sand: {
         id: 'sand',
         dark: false,
+        scene: true,
         music: 'sand',
         board: BOARD_THEMES.sand,
         frame: 0x9a5a24,
@@ -575,6 +583,7 @@ export const ROOM_THEMES = {
     snow: {
         id: 'snow',
         dark: false,
+        scene: true,
         music: 'snow',
         board: BOARD_THEMES.snow,
         frame: 0x1f4e8c,
@@ -595,6 +604,7 @@ export const ROOM_THEMES = {
     vines: {
         id: 'vines',
         dark: false,
+        scene: true,
         music: 'vines',
         board: BOARD_THEMES.vines,
         frame: 0x1f6b3a,
@@ -615,6 +625,7 @@ export const ROOM_THEMES = {
     air: {
         id: 'air',
         dark: false,
+        scene: true,
         music: 'air',
         board: BOARD_THEMES.air,
         frame: 0x3b2f8a,

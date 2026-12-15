@@ -94,7 +94,7 @@ export class RescueView
     private readonly targetScale: number;
     private targetHit = -1;
     /** Пунктир порога паники на стене. */
-    private readonly wallMark: Phaser.GameObjects.Graphics;
+    private readonly wallMark: Phaser.GameObjects.Graphics | null;
     /** Тревога комнаты: рамка и виньетка. */
     private readonly alarmFrame: Phaser.GameObjects.NineSlice;
     private readonly vignette: Phaser.GameObjects.Image;
@@ -132,7 +132,8 @@ export class RescueView
     /** Где угроза в комнате: для плашки «−N%» (держим её ниже лица мишки). */
     private readonly threatArea: ThreatArea;
     private threatLevel = 0;
-    private readonly numeral: ThreatNumeral;
+    /** Огромная цифра на стене — только в обычной комнате (в сцене выживания её нет). */
+    private readonly numeral: ThreatNumeral | null;
     /** Поверхность жидкости для цифры (null — у угрозы нет поверхности). Создаётся один раз. */
     private readonly surfaceAt: ((x: number) => number) | null;
     private shownSeconds = -1;
@@ -172,12 +173,13 @@ export class RescueView
             depthFront: DEPTH.rescue + 3
         };
         this.threatArea = area;
-        this.threat = createThreatRenderer(level.threatType, scene, area);
+        this.threat = createThreatRenderer(level.threatType, scene, area, this.hero);
         const threat = this.threat;
         this.surfaceAt = threat.surfaceAt ? (px: number) => threat.surfaceAt!(px) : null;
 
         // Огромная цифра угрозы на левой стене: за жидкостью, подводная часть — светлой копией поверх волны.
-        this.numeral = new ThreatNumeral(scene, {
+        // В сцене выживания (море, вулкан, ракета…) её нет: место занимает рисунок мира, процент — в колбе.
+        this.numeral = roomTheme.scene ? null : new ThreatNumeral(scene, {
             x: ROOM.numeralX,
             // Чем выше комната, тем выше и крупнее цифра (на 9:16 — у самого пола).
             baseline: room.floorY - ROOM.numeralLift - (room.grow - 1) * 200,
@@ -311,18 +313,26 @@ export class RescueView
 
         // Пунктир порога паники на стене (за цифрой и жидкостью): докуда можно пускать воду/лаву.
         // Тёмная тень под штрихами + яркий цвет темы — читается и на светлых обоях, и на тёмной стене лавы.
-        const wallMark = scene.add.graphics().setDepth(DEPTH.rescue + 0.4);
-
-        for (let x = room.innerLeft + 12; x < gx - HUD_FLASK.width / 2 - 16; x += 36)
+        // В сцене выживания стены нет — пунктира тоже.
+        if (roomTheme.scene)
         {
-            wallMark.fillStyle(hud.pillDark, 0.4);
-            wallMark.fillRoundedRect(x + 1, area.panicY - 2, 24, 8, 4);
-            wallMark.fillStyle(hud.panicLine, 1);
-            wallMark.fillRoundedRect(x, area.panicY - 4, 24, 7, 3.5);
+            this.wallMark = null;
         }
+        else
+        {
+            const wallMark = scene.add.graphics().setDepth(DEPTH.rescue + 0.4);
 
-        wallMark.setAlpha(hud.panicLineAlpha);
-        this.wallMark = wallMark;
+            for (let x = room.innerLeft + 12; x < gx - HUD_FLASK.width / 2 - 16; x += 36)
+            {
+                wallMark.fillStyle(hud.pillDark, 0.4);
+                wallMark.fillRoundedRect(x + 1, area.panicY - 2, 24, 8, 4);
+                wallMark.fillStyle(hud.panicLine, 1);
+                wallMark.fillRoundedRect(x, area.panicY - 4, 24, 7, 3.5);
+            }
+
+            wallMark.setAlpha(hud.panicLineAlpha);
+            this.wallMark = wallMark;
+        }
 
         const markY = this.gaugeY(RESCUE.panicThreshold);
         const mark = scene.add.graphics().setPosition(-gx, -flaskBottom);
@@ -385,7 +395,7 @@ export class RescueView
         this.threat.setLevel(level);
         this.threatLevel = level;
         const panic = level > RESCUE.panicThreshold;
-        this.numeral.setValue(level, panic);
+        this.numeral?.setValue(level, panic);
         this.drawGauge(level, panic);
         this.updateTimerAlarm();
 
@@ -636,7 +646,7 @@ export class RescueView
     {
         this.clock += delta;
         this.threat.update(time, delta);
-        this.numeral.update(time, this.surfaceAt);
+        this.numeral?.update(time, this.surfaceAt);
         this.hero.update(delta);
 
         if (this.pendingPhew)
@@ -669,7 +679,7 @@ export class RescueView
 
         this.alarmFrame.setVisible(on).setAlpha(pulse * REACTIONS.frameAlarm);
         this.vignette.setVisible(on).setAlpha(pulse * REACTIONS.vignette);
-        this.wallMark.setAlpha(pa > 0.5 ? 0.6 + 0.4 * pulse : this.hud.panicLineAlpha);
+        this.wallMark?.setAlpha(pa > 0.5 ? 0.6 + 0.4 * pulse : this.hud.panicLineAlpha);
         this.gaugeAlarm.setAlpha(0.55 + 0.4 * pulse);
 
         // Удар раз в секунду: короткий «тук» масштабом.
