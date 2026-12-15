@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import posthog from 'posthog-js';
 import { STRINGS } from '../../../config/strings';
 import type { HouseItemId } from '../../../core/goods';
 import { COSY_STEPS, cosyBonus, HOUSE_ITEMS } from '../../../core/goods';
@@ -271,6 +272,7 @@ export class HeroScreen extends TabScreen
         else if (player.buyWear(slot, it.id))
         {
             player.wear(slot, it.id);
+            posthog.capture('outfit_purchased', { slot, item_id: it.id, price: it.price });
             this.bought(S.boughtWear(S.item[it.id]));
         }
         else
@@ -326,6 +328,7 @@ export class HeroScreen extends TabScreen
             a?.pop();
             this.cosy.redraw();
             this.bear.pop();
+            posthog.capture('house_item_purchased', { item_id: id, price: housePrice(id) });
             this.bought(S.placed(S.furniture[id]));
         }
         else

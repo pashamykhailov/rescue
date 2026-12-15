@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import posthog from 'posthog-js';
 import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, SUPER, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, ColorIndex, LevelData, Pos } from '../../core';
@@ -545,6 +546,16 @@ export class Level extends Phaser.Scene
         }
 
         this.state = state;
+        posthog.capture(state === 'won' ? 'level_completed' : 'level_failed', {
+            level_id: this.level.id,
+            stars: this.run.stars,
+            is_challenge: this.challenge !== undefined
+        });
+        posthog.logger[state === 'won' ? 'info' : 'warn'](state === 'won' ? 'level completed' : 'level failed', {
+            level_id: this.level.id,
+            stars: this.run.stars,
+            is_challenge: this.challenge !== undefined
+        });
         this.rescue.bonus.stop();
         this.rescue.setTimeFrozen(false);
         this.surpriseTiles.clear();

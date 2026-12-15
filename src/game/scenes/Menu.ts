@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import posthog from 'posthog-js';
 import { STYLE_COLORS } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import { TEX } from '../assets/textureKeys';
@@ -359,6 +360,8 @@ export class Menu extends Phaser.Scene
     private startLevel (levelId: number, challenge?: Challenge): void
     {
         this.input.enabled = false;
+        posthog.capture('level_started', { level_id: levelId, is_challenge: challenge !== undefined });
+        posthog.logger.info('level started', { level_id: levelId, is_challenge: challenge !== undefined });
         const data: LevelSceneData = { levelId, challenge };
         fadeTo(this, () => this.scene.start(SceneKeys.Level, data));
     }

@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import posthog from 'posthog-js';
 import { STRINGS } from '../../../config/strings';
 import { SECOND_CHANCE_LEVEL } from '../../../core/perks';
 import type { TalentId } from '../../../core/talents';
@@ -112,6 +113,7 @@ export class TalentsScreen extends TabScreen
         {
             a.redraw();
             a.pop();
+            posthog.capture('talent_upgraded', { talent_id: id, new_level: player.talents[id], price: next });
             this.bought(`${T.name[id]}: ${T.value[id](talentValue(id, player.talents[id]))}`);
         }
         else

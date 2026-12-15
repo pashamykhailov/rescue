@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import posthog from 'posthog-js';
 import { STRINGS } from '../../../config/strings';
 import type { Challenge } from '../../../core/challenge';
 import { challengeUrl } from '../../../core/challenge';
@@ -62,6 +63,7 @@ export class SocialScreen extends TabScreen
             if (invite)
             {
                 clearInvite();
+                posthog.capture('challenge_accepted', { level_id: invite.level, friend_stars: invite.stars });
                 onAccept(invite);
             }
             else if (mine !== 0)
@@ -120,7 +122,9 @@ export class SocialScreen extends TabScreen
     private async send (challenge: Challenge): Promise<void>
     {
         const base = window.location.origin + window.location.pathname;
-        this.report(await shareLink(S.message(challenge.level, challenge.stars), challengeUrl(base, challenge)));
+        const result = await shareLink(S.message(challenge.level, challenge.stars), challengeUrl(base, challenge));
+        posthog.capture('challenge_sent', { level_id: challenge.level, stars: challenge.stars, share_result: result });
+        this.report(result);
     }
 
     private async sendPostcard (id: keyof typeof S.postcard, draw: (c: Ctx, w: number, h: number) => void): Promise<void>
@@ -133,7 +137,9 @@ export class SocialScreen extends TabScreen
         if (c)
         {
             draw(c, canvas.width, canvas.height);
-            this.report(await sharePicture(canvas, `lapkins-${id}.png`));
+            const result = await sharePicture(canvas, `lapkins-${id}.png`);
+            posthog.capture('postcard_sent', { postcard_id: id, share_result: result });
+            this.report(result);
         }
     }
 

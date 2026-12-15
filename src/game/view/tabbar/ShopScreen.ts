@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import posthog from 'posthog-js';
 import { STRINGS } from '../../../config/strings';
 import type { MapToyId, SealId, TileSkinId } from '../../../core/goods';
 import { MAP_TOYS, SEALS, SHOP_PRICE, TILE_SKINS } from '../../../core/goods';
@@ -109,6 +110,7 @@ export class ShopScreen extends TabScreen
                 return;
             }
 
+            posthog.capture('shop_item_purchased', { item_id: g, price: SHOP_PRICE[g], is_toy: isToy(g) });
             this.bought(S.bought(S.name[g]));
         }
         else if (player.inUse(g) && !isToy(g))
