@@ -38,6 +38,9 @@ const INTRO_GRACE_MS = 1200;
 /** Панель паузы (лицевая часть, без толщины рамки). */
 const PAUSE_PANEL = { width: 560, height: 750 } as const;
 
+/** Ниже этого угроза не падает, пока идёт урок первого уровня. */
+const LESSON_MIN_THREAT = 0.1;
+
 /** Сцена уровня: сверху спасение мишки, снизу поле match-3. */
 export class Level extends Phaser.Scene
 {
@@ -538,7 +541,9 @@ export class Level extends Phaser.Scene
         }
 
         const before = this.threat.level;
-        this.run.relieve(collected);
+        // Урок первого уровня: удачный каскад не должен выиграть уровень раньше, чем Лапкинс всё объяснит.
+        const spare = this.tour?.id === 'level' ? Math.max(0, (before - LESSON_MIN_THREAT) / this.level.reliefPerTile) : collected;
+        this.run.relieve(Math.min(collected, spare));
         audio.sfx.relief(this.level.threatType);
         this.rescue.setThreat(this.threat.level);
         // Плашка «−N%» вылетает из центра собранных фишек.
@@ -1052,6 +1057,14 @@ export class Level extends Phaser.Scene
     }
 
     // ---------- пауза ----------
+
+    /** «Назад» на телефоне: пауза, ещё раз — продолжить. */
+    onBack (): boolean
+    {
+        this.setPaused(!this.paused);
+
+        return true;
+    }
 
     private setPaused (paused: boolean): void
     {

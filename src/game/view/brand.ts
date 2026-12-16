@@ -19,7 +19,7 @@ export function makePawStamp (scene: Phaser.Scene, x: number, y: number, radius:
 }
 
 /**
- * Логотип в строку (макет paw-logo.html, вариант А): печать-лапка слева, справа «Лапкинс» и «Minty Rescue».
+ * Логотип в строку (макет paw-logo.html, вариант А): печать-лапка слева, справа «Лапкинс» и «Pawkins».
  * unit — пикселей на единицу макета логотипа (макет 440 × 190); центр контейнера — середина логотипа.
  */
 export function makeLogoRow (scene: Phaser.Scene, x: number, y: number, unit: number): Phaser.GameObjects.Container

@@ -307,6 +307,14 @@ export class Result extends Phaser.Scene
         }).setDepth(D.front + 0.5);
     }
 
+    /** «Назад» на телефоне — на карту. */
+    onBack (): boolean
+    {
+        this.go(SceneKeys.Menu, {});
+
+        return true;
+    }
+
     private go (key: string, data: object): void
     {
         fadeTo(this, () => this.scene.start(key, data));

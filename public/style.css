@@ -30,11 +30,11 @@ canvas {
 
 /*
  * Вырезы экрана («чёлка», полоса «домой»). Игра читает их через скрытый #safe-probe
- * (src/game/view/safeArea.ts). Переменные можно переопределить для проверки на десктопе.
+ * (src/game/view/safeArea.ts). В Android-приложении --safe-area-inset-* ставит Capacitor. Переменные можно переопределить для проверки на десктопе.
  */
 :root {
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 #safe-probe {
@@ -47,4 +47,50 @@ canvas {
     pointer-events: none;
     padding-top: var(--safe-top);
     padding-bottom: var(--safe-bottom);
+}
+
+/* Плашка «Перезапустить» (src/game/crashGuard.ts). */
+#crash-plate {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(8, 41, 45, 0.75);
+    font-family: system-ui, -apple-system, Roboto, "Noto Sans", Arial, sans-serif;
+    text-align: center;
+}
+
+#crash-plate > div {
+    max-width: 300px;
+    padding: 26px 24px;
+    border-radius: 28px;
+    background: #fff3da;
+    color: #4a1d45;
+    box-shadow: 0 8px 0 #d9bf92;
+}
+
+#crash-plate h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    font-weight: 900;
+}
+
+#crash-plate p {
+    margin: 0 0 20px;
+    font-size: 17px;
+    line-height: 1.35;
+}
+
+#crash-plate button {
+    padding: 14px 26px;
+    border: 0;
+    border-radius: 22px;
+    background: #3bddb0;
+    color: #4a1d45;
+    box-shadow: 0 6px 0 #14876b;
+    font: inherit;
+    font-size: 20px;
+    font-weight: 900;
 }

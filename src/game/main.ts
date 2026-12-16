@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { UI_COLORS } from '../config/gameConfig';
+import { bindBackButton, goBack } from './backButton';
+import { installCrashGuard } from './crashGuard';
 import { Boot } from './scenes/Boot';
 import { Level } from './scenes/Level';
 import { Menu } from './scenes/Menu';
@@ -40,12 +42,14 @@ export default function startGame (parent: string): Phaser.Game
     installHiResText();
     const game = new Phaser.Game({ ...config(initRenderScale()), parent });
     installRenderGovernor(game);
+    installCrashGuard(game);
+    bindBackButton(game);
 
     // Только в dev-сборке: доступ к игре из консоли браузера и автотестов.
     if (import.meta.env.DEV)
     {
         const render = { zoom: renderZoom, textures: textureResolution, setZoom: (z: number) => setRenderZoom(game, z) };
-        Object.assign(window as unknown as Record<string, unknown>, { __game: game, __audio: audio, __settings: settings, __render: render });
+        Object.assign(window as unknown as Record<string, unknown>, { __game: game, __audio: audio, __settings: settings, __render: render, __back: () => goBack(game) });
     }
 
     return game;

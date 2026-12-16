@@ -27,3 +27,6 @@ dist-ssr
 .claude/skills/
 
 .vercel
+
+# Исходники картинок для магазина: видео и снимки игры, 60 МБ
+design-demos/store-src/a/

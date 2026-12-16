@@ -1,4 +1,6 @@
+import { Capacitor } from '@capacitor/core';
 import type Phaser from 'phaser';
+import { SITE_URL } from '../../../config/app';
 import { STRINGS } from '../../../config/strings';
 import type { Challenge } from '../../../core/challenge';
 import { challengeUrl } from '../../../core/challenge';
@@ -120,7 +122,7 @@ export class SocialScreen extends TabScreen
 
     private async send (challenge: Challenge): Promise<void>
     {
-        const base = window.location.origin + window.location.pathname;
+        const base = Capacitor.isNativePlatform() ? SITE_URL : window.location.origin + window.location.pathname;
         const how = await shareLink(S.message(challenge.level, challenge.stars), challengeUrl(base, challenge));
 
         if (how !== 'cancelled' && how !== 'failed')

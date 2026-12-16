@@ -1,0 +1,83 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Лапкинс — картинки для магазина</title>
+<style>
+:root{--ink:#0b2a2e;--cream:#fff3da;--mint:#3bddb0}
+*{box-sizing:border-box}
+body{margin:0;background:#e9f4ef;color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:36px 28px 80px}
+h1{font:900 38px "Segoe UI Black",system-ui;margin:0 0 6px}h2{font:900 27px "Segoe UI Black",system-ui;margin:56px 0 4px}
+main>p{font-size:17px;line-height:1.5;margin:0 0 20px;max-width:800px}
+.row{display:flex;gap:20px;overflow-x:auto;padding-bottom:10px}.row.strip{gap:6px}
+.p{position:relative;flex:none;width:360px;height:640px;overflow:hidden;border-radius:18px;background:var(--bg)}
+.p *{position:absolute}.p span{position:static;display:inline-block}
+.shot .p{border-radius:0}
+/* буквы-игрушки, как заголовки в игре */
+.toy{left:0;right:0;text-align:center;font:900 46px/1.02 "Segoe UI Black","Arial Black",sans-serif;letter-spacing:.5px;z-index:6}
+.toy span{-webkit-text-stroke:11px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink);margin:0 -.5px}
+.toy br{position:static}
+.sub{left:18px;right:18px;text-align:center;font:900 17.5px/1.2 "Segoe UI Black","Arial Black",sans-serif;z-index:6}
+.crop{overflow:hidden}.crop img{max-width:none}
+.bear{filter:drop-shadow(0 7px 0 rgba(11,42,46,.25));z-index:5}
+/* А */
+.a{background:repeating-linear-gradient(135deg,var(--s1) 0 22px,var(--s2) 22px 44px)}
+.a .scr{width:352px;left:4px;top:150px;z-index:1}
+.a .sub{color:var(--t,#fff)}
+/* Б */
+.b{background:#ffdcb4}.b .mat{width:1080px;height:640px;top:0}
+.phone{width:226px;height:489px;border-radius:34px;background:var(--ink);box-shadow:0 12px 0 rgba(11,42,46,.28);z-index:3}
+.phone .crop{inset:8px;border-radius:27px}.phone img{width:210px;left:0;top:0}
+.pill{background:var(--ink);color:var(--cream);font:900 19px/1.15 "Segoe UI Black",sans-serif;padding:11px 18px 13px;border-radius:20px;box-shadow:0 5px 0 rgba(11,42,46,.35);text-align:center;z-index:7}
+/* В */
+.c{background:var(--ink)}
+.fr{overflow:hidden;background:#ccc;border-radius:12px}.fr img{max-width:none}
+.say{background:#fff;color:var(--ink);font:900 23px/1.05 "Segoe UI Black",sans-serif;padding:9px 15px 12px;border-radius:18px;border:4px solid var(--ink);z-index:7}
+.cap{background:#ffd23a;color:var(--ink);font:900 19px/1.1 "Segoe UI Black",sans-serif;padding:8px 13px 10px;border:4px solid var(--ink);border-radius:8px;z-index:7}
+.vids{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}.vids figure{margin:0}.vids video{width:100%;display:block;border-radius:18px;border:5px solid var(--ink);background:var(--ink)}
+.vids figcaption{font:900 16px/1.2 "Segoe UI Black",sans-serif;text-align:center;margin-top:9px}
+@media(max-width:900px){.vids{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><main>
+<h1>Картинки «Лапкинса» для магазина</h1>
+<p>Три варианта. В каждом — первые три картинки: именно их человек видит, пока листает магазин. Все экраны сняты с настоящей игры.</p>
+
+<h2>А. Вся игра крупно</h2>
+<p>Без телефона: экран игры сразу на всю картинку, фон — из того же уровня. Каждая картинка — свой мир и свой цвет. Понятнее всего, как выглядит игра.</p>
+<div class="row" data-v="a">
+<div class="p a" style="--s1:#3bddb0;--s2:#36d3a7;--t:#0b2a2e"><div class="toy" style="top:20px">Спаси|Лапкинса!</div><div class="sub" style="top:124px;white-space:nowrap">Собирай капли — прогони акулу</div><img class="scr" src="store-src/a/water-act.png"></div>
+<div class="p a" style="--s1:#4a1a37;--s2:#431631;--t:#ffe9c9"><div class="toy" style="top:20px">Лава уже|близко!</div><div class="sub" style="top:124px;white-space:nowrap">Собирай сердечки — туши лаву</div><img class="scr" src="store-src/a/lava-act.png"></div>
+<div class="p a" style="--s1:#a9dcff;--s2:#9bd3fb;--t:#0b2a2e"><div class="toy" style="top:20px">Бррр!|Мороз!</div><div class="sub" style="top:124px;white-space:nowrap">Собирай звёзды — грей костёр</div><img class="scr" src="store-src/a/snow-act.png"></div>
+</div>
+
+<h2>Б. Лапкинс вылезает из телефона</h2>
+<p>Одна длинная дорожка с карты уровней проходит через все картинки. Большой мишка — лицо игры, настоящий экран рядом в телефоне. Самый «фирменный».</p>
+<div class="row strip" data-v="b">
+<div class="p b"><svg class="mat" style="left:0" viewBox="0 0 1080 640"><use href="#mat"/></svg><div class="toy" style="top:24px">Он вечно|в беде!</div><div class="phone" style="left:112px;top:150px;transform:rotate(5deg)"><div class="crop"><img src="store-src/a/water-panic.png"></div></div><img class="bear" style="width:228px;left:-22px;top:392px;transform:rotate(-6deg)" src="store-src/a/bear-diver-panic.png"></div>
+<div class="p b"><svg class="mat" style="left:-360px" viewBox="0 0 1080 640"><use href="#mat"/></svg><div class="toy" style="top:24px">Три в ряд —|и спасён!</div><div class="phone" style="left:22px;top:150px;transform:rotate(-5deg)"><div class="crop"><img src="store-src/a/lava-act.png"></div></div><img class="bear" style="width:226px;left:156px;top:398px;transform:rotate(5deg)" src="store-src/a/bear-firefighter-saved.png"></div>
+<div class="p b"><svg class="mat" style="left:-720px" viewBox="0 0 1080 640"><use href="#mat"/></svg><div class="toy" style="top:24px">6 миров.|30 нарядов!</div><img class="bear" style="width:150px;left:8px;top:152px" src="store-src/a/bear-wizard-saved.png"><img class="bear" style="width:142px;left:192px;top:172px" src="store-src/a/bear-robot-calm.png"><img class="bear" style="width:146px;left:12px;top:338px" src="store-src/a/bear-pirate-saved.png"><img class="bear" style="width:146px;left:196px;top:348px" src="store-src/a/bear-ninja-calm.png"><img class="bear" style="width:150px;left:104px;top:470px" src="store-src/a/bear-superhero-saved.png"></div>
+</div>
+
+<h2>В. Комикс</h2>
+<p>Каждая картинка — маленькая история из настоящих кадров: беда → ход → спасение. Сразу понятно, что делать в игре, и смешно.</p>
+<div class="row" data-v="c">
+<div class="p c"><div class="fr" style="left:10px;top:10px;width:340px;height:236px"><img style="width:420px;left:-60px;top:-118px" src="store-src/a/water-panic.png"></div><div class="say" style="left:22px;top:22px">Ой-ой!<br>Акула!</div>
+<div class="fr" style="left:10px;top:256px;width:340px;height:158px"><img style="width:378px;left:-19px;top:-398px" src="store-src/a/water-act.png"></div><div class="cap" style="right:20px;top:374px">Собери капли…</div>
+<div class="fr" style="left:10px;top:424px;width:340px;height:206px"><img style="width:400px;left:-30px;top:-210px" src="store-src/a/water-won.png"></div><div class="toy" style="top:570px;font-size:42px">Спасён!</div></div>
+<div class="p c"><div class="fr" style="left:10px;top:10px;width:340px;height:236px"><img style="width:430px;left:-74px;top:-122px" src="store-src/a/lava-panic.png"></div><div class="say" style="left:22px;top:22px">Горячо!</div>
+<div class="fr" style="left:10px;top:256px;width:340px;height:158px"><img style="width:378px;left:-5px;top:-396px" src="store-src/a/lava-act.png"></div><div class="cap" style="right:20px;top:374px">Собери сердечки…</div>
+<div class="fr" style="left:10px;top:424px;width:340px;height:206px"><img style="width:400px;left:-30px;top:-262px" src="store-src/a/lava-won.png"></div><div class="toy" style="top:570px;font-size:42px">Потушил!</div></div>
+<div class="p c" id="six"><div class="toy" style="top:22px;font-size:42px">6 миров —|6 бед!</div></div>
+</div>
+
+<h2>Живые ролики</h2>
+<p>Настоящие ходы, записанные прямо из игры. Из них соберу рекламный ролик в том же стиле, который ты выберешь.</p>
+<div class="vids" id="vids"></div>
+</main>
+<svg width="0" height="0" style="position:absolute"><defs>
+<pattern id="pz" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#ffdcb4"/><rect width="60" height="60" fill="#ffd0a0"/><rect x="60" y="60" width="60" height="60" fill="#ffd0a0"/><circle cx="60" cy="30" r="9" fill="#ffd0a0"/><circle cx="60" cy="90" r="9" fill="#ffdcb4"/><circle cx="30" cy="60" r="9" fill="#ffdcb4"/><circle cx="90" cy="60" r="9" fill="#ffd0a0"/></pattern>
+<g id="mat"><rect width="1080" height="640" fill="url(#pz)"/><g fill="none" stroke-linecap="round"><path id="rd" d="M-40 560C120 640 250 420 360 400S560 600 720 560 900 250 1120 330" stroke="#14876b" stroke-width="84"/><path d="M-40 553C120 633 250 413 360 393S560 593 720 553 900 243 1120 323" stroke="#3bddb0" stroke-width="80"/><path d="M-40 553C120 633 250 413 360 393S560 593 720 553 900 243 1120 323" stroke="#d9fff2" stroke-width="5" stroke-dasharray="16 20"/></g></g></defs></svg>
+<script>
+const C=['#ff5a6e','#3f9bff','#5fd13a','#ffc83a','#a66bff'];let k=0;
+document.querySelectorAll('.toy').forEach(t=>{k=0;t.innerHTML=t.textContent.split('|').map(l=>[...l].map(ch=>ch===' '?'&nbsp;':`<span style="color:${C[k++%5]};transform:rotate(${[-3,2,-1,3][k%4]}deg)">${ch}</span>`).join('')).join('<br>')});
+const W=[['water','Акула'],['lava','Вулкан'],['sand','Песок'],['snow','Мороз'],['vines','Ущелье'],['air','Космос']];
+W.forEach(([w,n],i)=>{const x=10+(i%2)*173,y=128+(i/2|0)*169;six.insertAdjacentHTML('beforeend',`<div class="fr" style="left:${x}px;top:${y}px;width:167px;height:161px"><img style="width:265px;left:${{water:-60,lava:-76,sand:-52,snow:-24,vines:-50,air:-56}[w]}px;top:${{water:-96,lava:-96,sand:-120,snow:-104,vines:-84,air:-84}[w]}px" src="store-src/a/${w}-act.png"></div><div class="cap" style="left:${x+6}px;top:${y+6}px;font-size:16px;padding:4px 10px 6px">${n}</div>`)});
+const T={water:'Качай круг — акула отступит',lava:'Туши лаву ведром',sand:'Откапывай Лапкинса',snow:'Подбрасывай поленья',vines:'Раскачивай лиану',air:'Заклеивай трещину скотчем'};
+W.forEach(([w])=>vids.insertAdjacentHTML('beforeend',`<figure><video src="store-src/a/${w}.webm" autoplay muted loop playsinline></video><figcaption>${T[w]}</figcaption></figure>`));
+</script></body></html>

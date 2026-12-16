@@ -2,7 +2,7 @@
   "name": "minty-game",
   "private": true,
   "version": "0.1.0",
-  "description": "Match-3 rescue prototype: save the king before the room floods.",
+  "description": "Match-3 rescue prototype: save Lapkins (Pawkins) the bear from a rising threat.",
   "type": "module",
   "scripts": {
     "dev": "vite --config vite/config.dev.mjs",
@@ -11,10 +11,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
+    "android:sync": "npm run build && cap sync android",
     "smoke": "node scripts/smoke.mjs",
     "balance": "vite-node scripts/balance-bot.ts"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "playwright-core": "^1.66.0",
     "terser": "^5.51.4",
     "typescript": "~5.9.3",
@@ -22,6 +24,12 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/share": "^8.0.3",
     "phaser": "4.3.0",
     "posthog-js": "^1.461.1"
   }

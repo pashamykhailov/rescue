@@ -643,6 +643,42 @@ async function run ()
         return kept && hat === 'tricorn' && !await badge('hero');
     });
 
+    await step('«Назад» на телефоне: вкладка → карта, уровень → пауза → дальше, результат → карта', async () =>
+    {
+        await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+        await page.reload();
+        await activeIs('Menu', 30000);
+        await page.waitForTimeout(600);
+        const back = () => page.evaluate(() => window.__back());
+        const tab = () => page.evaluate(() => window.__game.scene.getScene('Menu').tab);
+
+        await page.evaluate(() => window.__game.scene.getScene('Menu').tabBar.select('shop'));
+        const fromTab = await tab() === 'shop' && await back() && await tab() === 'world' && !await back();
+
+        await startLevel(2);
+        const paused = () => page.evaluate(() => window.__level.paused);
+        const inLevel = await back() && await paused() && await back() && !await paused();
+
+        await page.evaluate(() => window.__level.finish('won'));
+        await activeIs('Result', 15000);
+        await page.waitForTimeout(600);
+
+        return fromTab && inLevel && await back() && await activeIs('Menu');
+    });
+
+    await step('игра застыла после ошибки → плашка «Перезапустить» → снова карта', async () =>
+    {
+        const before = errors.length;
+        await page.evaluate(() => { window.__game.scene.getScene('Menu').sys.sceneUpdate = () => { throw new Error('smoke crash'); }; });
+        await page.waitForSelector('#crash-plate button', { timeout: 5000 });
+        // Эту ошибку устроили мы сами.
+        errors.length = before;
+        await page.click('#crash-plate button');
+        await page.waitForFunction(() => !document.getElementById('crash-plate'), null, { timeout: 10000 });
+
+        return activeIs('Menu', 30000);
+    });
+
     await browser.close();
 }
 

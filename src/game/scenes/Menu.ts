@@ -270,6 +270,19 @@ export class Menu extends Phaser.Scene
 
     // ---------- нижнее меню ----------
 
+    /** «Назад» на телефоне: с вкладки — на карту; с карты идти некуда. */
+    onBack (): boolean
+    {
+        if (this.tab === 'world')
+        {
+            return false;
+        }
+
+        this.tabBar?.select('world');
+
+        return true;
+    }
+
     /** Переключение вкладки: карта («Мир») или экран вкладки поверх неё. */
     private onTab (id: TabId, reopened = false): void
     {
@@ -490,7 +503,7 @@ export class Menu extends Phaser.Scene
     {
         const cx = MAP_WIDTH / 2;
         const y1 = levelY(1);
-        // Логотип: печать-лапка + «Лапкинс» + «Minty Rescue» (макет paw-logo.html, вариант А).
+        // Логотип: печать-лапка + «Лапкинс» + «Pawkins» (макет paw-logo.html, вариант А).
         const logo = makeLogoRow(this, cx, y1 + HUD.logoY, HUD.logoUnit);
         const tag = makeJellyPill(this, cx, y1 + HUD.tagY, STRINGS.title, {
             kind: 'water', faceHeight: 46, fontSize: 24

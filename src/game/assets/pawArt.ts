@@ -40,7 +40,7 @@ export const PAW_STAMP_TEX = {
     ring: { scale: 1.7, width: 230, height: 270, cx: 115, cy: 150 }
 } as const;
 
-/** Надпись «Лапкинс» + «Minty Rescue»: px на единицу макета и размер текстуры (центр — середина). */
+/** Надпись «Лапкинс» + «Pawkins»: px на единицу макета и размер текстуры (центр — середина). */
 export const BRAND_WORD_TEX = { scale: 1.8, width: 560, height: 260 } as const;
 
 function grad (c: Ctx, J: Jelly, y0: number, y1: number): CanvasGradient
@@ -296,7 +296,7 @@ export function drawNodeStamp (c: Ctx, x: number, y: number, s: number, rotDeg: 
     c.restore();
 }
 
-// ---------- надпись «Лапкинс» + «Minty Rescue» ----------
+// ---------- надпись «Лапкинс» + «Pawkins» ----------
 
 interface WordOpts
 {
@@ -360,27 +360,27 @@ function jellyWord (c: Ctx, text: string, x: number, y: number, size: number, o:
     c.restore();
 }
 
-/** «Minty Rescue»: точка над «i» — крошечная лапка. Центр строки — x, базовая линия — y. */
-function mintyRescue (c: Ctx, x: number, y: number, size: number, color: string): void
+/** «Pawkins»: точка над «i» — крошечная лапка. Центр строки — x, базовая линия — y. */
+function latinName (c: Ctx, x: number, y: number, size: number, color: string): void
 {
     // «ı» без точки — точку заменяет лапка.
-    const text = 'Mınty Rescue';
+    const text = 'Pawkıns';
     c.save();
     c.font = `900 ${size}px ${FONT}`;
     c.textAlign = 'left';
     c.textBaseline = 'alphabetic';
     const w = c.measureText(text).width;
     const left = x - w / 2;
-    const wM = c.measureText('M').width;
-    const wI = c.measureText('Mı').width - wM;
+    const before = c.measureText('Pawk').width;
+    const wI = c.measureText('Pawkı').width - before;
     c.fillStyle = color;
     c.fillText(text, left, y);
     c.restore();
-    drawPaw(c, left + wM + wI / 2 + size * 0.03, y - size * 0.86, size / 150, { toe: 'mint', depth: 3, gloss: false });
+    drawPaw(c, left + before + wI / 2 + size * 0.03, y - size * 0.86, size / 150, { toe: 'mint', depth: 3, gloss: false });
 }
 
 /**
- * Надпись логотипа в текстуру BRAND_WORD_TEX: «Лапкинс» крупно и «Minty Rescue» под ним, по центру.
+ * Надпись логотипа в текстуру BRAND_WORD_TEX: «Лапкинс» крупно и «Pawkins» под ним, по центру.
  * dark — для тёмного фона: мятное свечение и кремовая подпись.
  */
 export function drawBrandWord (c: Ctx, name: string, dark: boolean): void
@@ -392,7 +392,7 @@ export function drawBrandWord (c: Ctx, name: string, dark: boolean): void
     // Блок макета: слово с базовой линией 108, подпись — 160; центр блока ≈ 106.
     c.translate(0, -106);
     jellyWord(c, name, 0, 108, 74, { len: 252, sw: 11, depth: 7, glow: dark ? '#3BDDB0' : undefined });
-    mintyRescue(c, 0, 160, 25, dark ? CREAM : INK);
+    latinName(c, 0, 160, 25, dark ? CREAM : INK);
     c.restore();
 }
 

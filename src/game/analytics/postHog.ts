@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { ANALYTICS } from '../../config/analytics';
 import type { Send } from './QueuedAnalytics';
 
@@ -23,6 +24,9 @@ export async function loadPostHog (): Promise<Send>
         disable_external_dependency_loading: true,
         advanced_disable_flags: true
     });
+
+    // Откуда играют: web, android или ios.
+    posthog.register({ platform: Capacitor.getPlatform() });
 
     return (event, props, at) => void posthog.capture(event, props, { timestamp: at });
 }

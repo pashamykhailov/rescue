@@ -1,0 +1,15 @@
+{
+  "appId": "com.pawkins.game",
+  "appName": "Лапкинс",
+  "webDir": "dist",
+  "backgroundColor": "#0F4A50",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    }
+  }
+}
