@@ -6,7 +6,7 @@
  *   npm run balance -- --cap=60 --rise=1.1           — «а что если»: ёмкость лапки, скорость угрозы
  *   npm run balance -- --rise=1.3 --ramp=11-30     — ускорять угрозу плавно: до 11-го ×1, к 30-му ×1.3, дальше ×1.3
  *   npm run balance -- --mode=brave                 — сложность calm | normal | brave (по умолчанию normal)
- *   npm run balance -- --start=0.05 --soft=120,0.5 --wait=3.5,0.2 — вместо RUN_RULES: прибавка к старту; с какой секунды и на сколько
+ *   npm run balance -- --start=0.05 --soft=120,0.5 --wait=3.5,0.2 — вместо RUN_RULES: стартовая угроза (0.25 = 25%); с какой секунды и на сколько
  *                                                     за минуту крепнут фишки; через сколько секунд раздумий и во сколько замедляется угроза
  *   npm run balance -- --relief=0.9                 — сила фишки цели
  *   npm run balance -- --stars=20,5                 — свои пороги звёзд: секунд выше 60 % и секунд выше 85 %
@@ -86,7 +86,7 @@ if (LATE.length !== 3 || !LATE.every((n) => n > 0))
 const RULES: RunRules = {
     ...RUN_RULES,
     late: { from: LATE[0], to: LATE[1], rise: LATE[2] },
-    startBonus: args.has('start') ? num('start', 0) : RUN_RULES.startBonus,
+    start: args.has('start') ? num('start', 0) : RUN_RULES.start,
     softFromSec: SOFT[0], softPerMin: SOFT[1],
     waitSec: WAIT[0], waitRate: WAIT[1],
     hotSec: STAR_LIMITS[0], criticalSec: STAR_LIMITS[1]

@@ -6,21 +6,21 @@ const level = { id: 1, startThreat: 0.4, risePerSec: 0.01, reliefPerTile: 0.03, 
 
 describe('applyDifficulty', () =>
 {
-    it('сложность меняет только скорость угрозы, старт поднят одинаково', () =>
+    it('сложность меняет только скорость угрозы, старт у всех один', () =>
     {
         const calm = applyDifficulty(level, 'calm');
         const brave = applyDifficulty(level, 'brave');
-        expect(calm.startThreat).toBeCloseTo(0.5);
-        expect(brave.startThreat).toBeCloseTo(0.5);
+        expect(calm.startThreat).toBe(RUN_RULES.start);
+        expect(brave.startThreat).toBe(RUN_RULES.start);
         expect(calm.risePerSec).toBeCloseTo(0.014);
         expect(brave.risePerSec).toBeCloseTo(0.017);
         expect(level.startThreat).toBe(0.4);
     });
 
-    it('старт не поднимается до линии паники, но и не опускается', () =>
+    it('старт не зависит от числа в уровне и ниже линии паники', () =>
     {
-        expect(applyDifficulty({ ...level, startThreat: 0.5 }, 'normal').startThreat).toBe(RUN_RULES.startMax);
-        expect(applyDifficulty({ ...level, startThreat: 0.7 }, 'normal').startThreat).toBe(0.7);
+        expect(applyDifficulty({ ...level, startThreat: 0.7 }, 'normal').startThreat).toBe(RUN_RULES.start);
+        expect(RUN_RULES.start).toBeLessThan(RUN_RULES.hotLine);
     });
 });
 

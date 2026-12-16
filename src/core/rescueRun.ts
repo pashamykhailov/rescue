@@ -14,9 +14,8 @@ export interface RunRules
     readonly rise: Readonly<Record<Difficulty, number>>;
     /** Плавное ускорение к поздним уровням: до from — ×1, к уровню to набирает ×rise, дальше ×rise. */
     readonly late: { readonly from: number; readonly to: number; readonly rise: number };
-    /** Прибавка к стартовой угрозе и потолок — чтобы уровень не начинался выше линии паники. */
-    readonly startBonus: number;
-    readonly startMax: number;
+    /** Стартовая угроза — одна для всех уровней и сложностей (решение пользователя 2026-12-16; число из уровня не используется). */
+    readonly start: number;
     /** Угроза ждёт раздумий: через waitSec после прошлого хода растёт лишь в долю waitRate обычной скорости. */
     readonly waitSec: number;
     readonly waitRate: number;
@@ -40,8 +39,7 @@ export interface RunRules
 export const RUN_RULES: RunRules = {
     rise: { calm: 1, normal: 1.2, brave: 1.4 },
     late: { from: 10, to: 35, rise: 1.4 },
-    startBonus: 0.1,
-    startMax: 0.55,
+    start: 0.25,
     waitSec: 3.5,
     waitRate: 0.2,
     softFromSec: 120,
@@ -59,12 +57,12 @@ export function lateRise (id: number, { from, to, rise }: RunRules['late'] = RUN
     return 1 + (rise - 1) * Math.min(1, Math.max(0, (id - from) / (to - from)));
 }
 
-/** Уровень с поправкой на выбранную сложность: старт и скорость роста угрозы. */
+/** Уровень с поправкой на выбранную сложность: общий старт для всех, сложность меняет только скорость роста угрозы. */
 export function applyDifficulty (level: LevelData, difficulty: Difficulty, rules: RunRules = RUN_RULES): LevelData
 {
     return {
         ...level,
-        startThreat: Math.max(level.startThreat, Math.min(rules.startMax, level.startThreat + rules.startBonus)),
+        startThreat: rules.start,
         risePerSec: level.risePerSec * rules.rise[difficulty] * lateRise(level.id, rules.late)
     };
 }
