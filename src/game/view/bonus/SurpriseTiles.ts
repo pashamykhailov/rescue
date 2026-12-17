@@ -40,6 +40,11 @@ const RED = 0xc42446;
 const WHITE = 0xffffff;
 const MINT = 0x3bddb0;
 const TWINKLES = [ 0xff4d6d, 0xffe14a, 0x3b9bff ] as const;
+/** Подсветка сюрприза: подпись при появлении (мс) и сколько идут волны вокруг плитки (с). */
+const NAME_MS = 2000;
+const TIP_MS = 3200;
+const WAVES_SEC = 2;
+const HOT = 0xff4d6d;
 
 /**
  * Плитки-сюрпризы на поле: вид капсулы поверх обычной фишки, фитиль протечки, покачивания шалостей,
@@ -57,6 +62,8 @@ export class SurpriseTiles
     private readonly tags: Tag[] = [];
     private drops: Drop[] = [];
     private clock = 0;
+    /** Когда появился каждый сюрприз (по this.clock): первые секунды подсветка ярче. */
+    private readonly born = new Map<number, number>();
     /** Попытка сдвинуть липучку: сколько мс идёт рывок (−1 — нет) и куда тянули. */
     private tug = -1;
     private tugId = -1;
@@ -98,11 +105,11 @@ export class SurpriseTiles
     appear (s: ActiveSurprise, tip: boolean): void
     {
         this.view.popIn(s.id);
-
-        if (tip)
-        {
-            this.tagAt(s.id, STRINGS.surprise.tip[s.kind], WHITE, 3600);
-        }
+        this.born.set(s.id, this.clock);
+        const good = s.kind === 'helper' || s.kind === 'rainbow';
+        const name = s.kind === 'helper' ? STRINGS.surprise.name.helper[this.world] : STRINGS.surprise.name[s.kind];
+        // Каждый раз — короткое имя на 2 с; при первой встрече — подсказка подольше.
+        this.tagAt(s.id, tip ? STRINGS.surprise.tip[s.kind] : name, good ? MINT : RED, tip ? TIP_MS : NAME_MS);
     }
 
     /** Шалость собрали: короткая похвала на её месте. */
@@ -209,6 +216,7 @@ export class SurpriseTiles
         const t = this.clock;
         const k = p.scale;
         const cy = p.y + (CAPSULE.y - TILE_TEXTURE_SIZE / 2) * k;
+        this.drawHalo(s, p.x, p.y, k);
 
         if (s.kind === 'leak')
         {
@@ -242,6 +250,37 @@ export class SurpriseTiles
                 g.fillTriangle(x, y - r * 0.3, x, y + r * 0.3, x - r, y);
                 g.fillTriangle(x, y - r * 0.3, x, y + r * 0.3, x + r, y);
             }
+        }
+    }
+
+    /** Кольцо своего цвета вокруг плитки (мята — бонус, красный — шалость); первые секунды — волны. */
+    private drawHalo (s: ActiveSurprise, x: number, y: number, k: number): void
+    {
+        const g = this.fuse;
+        const color = s.kind === 'helper' || s.kind === 'rainbow' ? MINT : HOT;
+        const age = this.clock - (this.born.get(s.id) ?? -WAVES_SEC);
+        // Размер фишки на экране (текстура крупнее клетки, k — её масштаб) — кольцо чуть шире фишки.
+        const half = TILE_TEXTURE_SIZE * k * 0.53;
+        const fresh = age < WAVES_SEC;
+        const pulse = 0.5 + 0.5 * Math.sin(this.clock * (fresh ? 9 : 4));
+        const grow = fresh ? 4 * pulse : 2 * pulse;
+        g.lineStyle(18, color, fresh ? 0.35 : 0.2);
+        g.strokeRoundedRect(x - half - grow, y - half - grow, (half + grow) * 2, (half + grow) * 2, 22);
+        g.lineStyle(7, color, fresh ? 1 : 0.75);
+        g.strokeRoundedRect(x - half - grow, y - half - grow, (half + grow) * 2, (half + grow) * 2, 22);
+
+        if (!fresh)
+        {
+            return;
+        }
+
+        // Две волны расходятся от плитки.
+        for (const shift of [ 0, 0.5 ])
+        {
+            const u = ((age / 0.9) + shift) % 1;
+            const r = half * (1 + u * 1.3);
+            g.lineStyle(6 * (1 - u) + 1, color, 1 - u);
+            g.strokeRoundedRect(x - r, y - r, r * 2, r * 2, 22 + u * 30);
         }
     }
 

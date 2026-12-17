@@ -150,6 +150,12 @@ export class Level extends Phaser.Scene
         {
             audio.sfx.superReady();
             haptics.superReady();
+
+            // Первый раз про лапку рассказывает урок — вспышку не показываем, чтобы не накладывались.
+            if (settings.hasTip(seenTip('paw')))
+            {
+                this.rescue.showPawReady();
+            }
         };
 
         if (this.meter.charge > 0)
@@ -625,6 +631,7 @@ export class Level extends Phaser.Scene
         this.rescue.bonus.stop();
         this.rescue.setTimeFrozen(false);
         this.surpriseTiles.clear();
+        this.rescue.hidePawReady();
         this.boardInput.enabled = false;
         this.boardInput.clearSelection();
         this.view.clearHint();
@@ -898,6 +905,7 @@ export class Level extends Phaser.Scene
     private enterTargeting (): void
     {
         this.superMode = 'targeting';
+        this.rescue.hidePawReady();
         this.resetIdle();
         this.boardInput.clearSelection();
         this.boardInput.picker = {
@@ -1165,7 +1173,7 @@ export class Level extends Phaser.Scene
         }
 
         this.surpriseTiles.sync();
-        this.surpriseTiles.appear(s, true);
+        this.surpriseTiles.appear(s, settings.takeTip(kind));
 
         return this.board.find(s.id);
     }

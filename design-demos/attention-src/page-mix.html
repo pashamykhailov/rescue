@@ -1,0 +1,327 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Заметнее: лапка, бонусы, шалости, помощники — три варианта</title>
+<style>
+:root{--ink:#0b2a2e;--cream:#fff3da;--creamD:#e3cda0;--mint:#3cdcb0;--mintD:#1c9f84;--sun:#ffc23a;--sunD:#d07f10;--hot:#ff4f68;--hotD:#b92a44;--sea:#38b6ff;--seaD:#1576b8;--deep:#0f4a50}
+*{box-sizing:border-box}
+body{margin:0;background:#8fd9ee;color:var(--ink);font:600 16px/1.45 "Segoe UI",system-ui,sans-serif;padding:34px 20px 70px}
+h1,h2,button,.tag,.stk,.rib b,.big,.cnt,.name{font-family:"Segoe UI Black","Arial Black",system-ui,sans-serif;font-weight:900}
+h1{font-size:32px;line-height:1.15;margin:0 0 8px;text-align:center}
+.lead{text-align:center;max-width:720px;margin:0 auto 22px;font-size:17px}
+button{font-size:16px;color:var(--ink);border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.pick{position:sticky;top:10px;z-index:30;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:fit-content;max-width:100%;margin:0 auto 30px;padding:7px;background:var(--deep);border:3px solid var(--ink);border-radius:26px}
+.pick button{padding:9px 16px;border-radius:18px;color:var(--cream);font-size:15px}
+.pick button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:40px 34px;justify-content:center}
+.col{width:390px}.col h2{font-size:22px;margin:0 0 4px}.col>p{margin:0 0 14px;min-height:96px}
+.col.now{width:300px}.col.now .phone{transform:scale(.77);transform-origin:0 0;margin-bottom:-194px}
+.col.now h2{color:#24525a}
+.phone{position:relative;width:390px;height:844px;border-radius:40px;overflow:hidden;background:#123;box-shadow:0 0 0 4px var(--ink),0 14px 0 4px var(--ink);user-select:none;cursor:pointer}
+.phone>*{position:absolute}
+.bg{inset:0;width:390px;height:844px;display:block;pointer-events:none}
+.replay{position:absolute;right:14px;bottom:14px;background:#0b2a2ecc;color:var(--cream);font:800 13px "Segoe UI",sans-serif;padding:6px 11px;border-radius:14px;pointer-events:none}
+.foot{max-width:1000px;margin:44px auto 0;font-size:16px}
+.foot h2{font-size:22px;margin:0 0 8px}
+.foot li{margin:0 0 6px}
+
+/* ===== общие кусочки ===== */
+.paw{display:block}
+@keyframes popIn{0%{transform:scale(.2);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
+@keyframes bob{50%{transform:translateY(-6px)}}
+@keyframes wob{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%{transform:scale(1);opacity:.95}100%{transform:scale(2.2);opacity:0}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes tapPaw{0%,100%{transform:translate(0,0) rotate(-18deg)}45%{transform:translate(-4px,-6px) rotate(-18deg)}55%{transform:translate(0,2px) rotate(-18deg) scale(.92)}}
+
+/* ===== А · Стоп-кадр с наклейкой ===== */
+.A .dim{inset:0;pointer-events:none;opacity:0}
+.A .hole{border-radius:18px;box-shadow:0 0 0 4px #fff,0 0 26px 10px #fffa,0 0 0 1400px #071f24c4;pointer-events:none;opacity:0}
+.play.A .hole{animation:aHole 3.6s both}
+@keyframes aHole{0%{opacity:0;transform:scale(1.6)}10%{opacity:1;transform:scale(1)}72%{opacity:1;transform:scale(1)}86%,100%{opacity:0;transform:scale(1)}}
+.A .stk{background:var(--sun);color:var(--ink);border:4px solid var(--ink);border-radius:20px;padding:10px 18px 9px;font-size:30px;line-height:1;letter-spacing:.5px;box-shadow:0 6px 0 var(--sunD),0 10px 0 var(--ink);text-align:center;white-space:nowrap;opacity:0;transform-origin:50% 50%}
+.A .stk small{display:block;font:800 16px/1.25 "Segoe UI",system-ui,sans-serif;letter-spacing:0;margin-top:6px}
+.A .stk.hot{background:var(--hot);color:#fff;box-shadow:0 6px 0 var(--hotD),0 10px 0 var(--ink)}
+.A .stk.mint{background:var(--mint);box-shadow:0 6px 0 var(--mintD),0 10px 0 var(--ink)}
+.play.A .stk{animation:aStk 3.6s both .12s}
+@keyframes aStk{0%{opacity:0;transform:rotate(var(--r,-4deg)) scale(.2)}9%{opacity:1;transform:rotate(var(--r,-4deg)) scale(1.18)}14%{transform:rotate(var(--r,-4deg)) scale(1)}72%{opacity:1;transform:rotate(var(--r,-4deg)) scale(1)}84%,100%{opacity:0;transform:rotate(var(--r,-4deg)) scale(.6) translateY(-30px)}}
+.A .rays{border-radius:50%;background:repeating-conic-gradient(#fff6 0 10deg,#fff0 10deg 30deg);opacity:0;pointer-events:none;-webkit-mask:radial-gradient(circle,#000 30%,#0000 70%);mask:radial-gradient(circle,#000 30%,#0000 70%)}
+.play.A .rays{animation:aRays 3.6s both}
+@keyframes aRays{0%{opacity:0;transform:rotate(0) scale(.4)}12%{opacity:1;transform:rotate(20deg) scale(1)}72%{opacity:1;transform:rotate(90deg)}86%,100%{opacity:0;transform:rotate(110deg)}}
+.A .zoom{opacity:0;pointer-events:none}
+.play.A .zoom{animation:aZoom 3.6s both}
+@keyframes aZoom{0%{opacity:0;transform:scale(1)}10%{opacity:1;transform:scale(1.35)}16%{transform:scale(1.22)}72%{opacity:1;transform:scale(1.22)}86%,100%{opacity:0;transform:scale(1)}}
+.A .finger{opacity:0;width:58px;height:58px}
+.play.A .finger{animation:aFinger 3.6s both}
+@keyframes aFinger{0%,18%{opacity:0}24%,72%{opacity:1}84%,100%{opacity:0}}
+.A .finger svg{animation:tapPaw .9s infinite}
+.A .after{opacity:0}
+.play.A .after{animation:aAfter 3.6s both}
+@keyframes aAfter{0%,82%{opacity:0}90%,100%{opacity:1}}
+.A .cnt{width:62px;height:62px;border-radius:50%;background:var(--cream);border:4px solid var(--ink);display:grid;place-items:center;font-size:30px;box-shadow:0 5px 0 var(--ink)}
+
+/* ===== Б · Само светится ===== */
+.B .ring{border-radius:16px;border:4px solid var(--sun);box-shadow:0 0 0 3px var(--ink),0 0 18px 6px #ffd76acc;pointer-events:none;animation:bRing 1s infinite alternate ease-in-out}
+.B .ring.hot{border-color:var(--hot);box-shadow:0 0 0 3px var(--ink),0 0 18px 6px #ff4f68aa}
+@keyframes bRing{to{transform:scale(1.1)}}
+.B .wave{border-radius:50%;border:4px solid var(--sun);pointer-events:none;animation:pulse 1.3s infinite ease-out}
+.B .wave.d2{animation-delay:.65s}
+.B .wave.hot{border-color:var(--hot)}
+.B .beam{filter:drop-shadow(0 0 10px #fff3a0);pointer-events:none;transform-origin:50% 100%;background:linear-gradient(to top,#fffbe0,#ffe27acc 50%,#ffe27a00);-webkit-mask:linear-gradient(90deg,#0000,#000 30%,#000 70%,#0000);mask:linear-gradient(90deg,#0000,#000 30%,#000 70%,#0000);animation:bBeam 1.6s infinite ease-in-out}
+@keyframes bBeam{50%{opacity:.55;transform:scaleX(.8)}}
+.B .bigpaw{width:98px;height:98px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff7c8,#ffc23a 55%,#e08a10);border:5px solid var(--ink);box-shadow:0 7px 0 var(--ink),0 0 0 8px #ffe48a88,0 0 40px 14px #ffd24a;display:grid;place-items:center;animation:bBig .9s infinite cubic-bezier(.3,1.4,.6,1)}
+@keyframes bBig{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(-10px) scale(1.06,.96)}60%{transform:translateY(0) scale(.96,1.05)}}
+.play.B .fly{animation:bFly .7s both cubic-bezier(.3,1.3,.6,1)}
+@keyframes bFly{0%{transform:translate(-240px,-700px) scale(.35)}100%{transform:none}}
+.B .tagj{background:var(--ink);color:var(--sun);font:900 17px/1 "Segoe UI Black","Arial Black",sans-serif;padding:7px 12px;border-radius:12px;white-space:nowrap}
+.B .trail{width:14px;height:14px;border-radius:50%;background:#ffd24a;box-shadow:0 0 10px #ffd24a;opacity:0}
+.play.B .trail{animation:bTrail .7s both}
+@keyframes bTrail{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.B .ghost{width:78px;height:70px;border-radius:20px;background:#fff;border:4px solid var(--ink);display:grid;place-items:center;box-shadow:0 5px 0 var(--ink);animation:bob 1.4s infinite ease-in-out}
+.B .ghost:after{content:"";position:absolute;bottom:-13px;left:50%;margin-left:-9px;width:18px;height:18px;background:#fff;border:solid var(--ink);border-width:0 4px 4px 0;transform:rotate(45deg)}
+.B .goo{border-radius:50%;background:radial-gradient(circle,#ff5ccaee 20%,#ff7ad188 45%,#ff7ad100 70%);pointer-events:none;animation:bGoo 2.6s infinite ease-in-out}
+@keyframes bGoo{50%{transform:scale(1.12)}}
+.B .drip{width:12px;border-radius:0 0 8px 8px;background:#ff66c4;border:3px solid var(--ink);border-top:0;animation:bDrip 1.8s infinite ease-in}
+@keyframes bDrip{0%{height:6px}70%{height:26px}100%{height:6px}}
+.B .boom{display:grid;place-items:center}
+.B .boom .burst{width:250px;height:120px;background:var(--sun);border:4px solid var(--ink);clip-path:polygon(50% 0,58% 22%,78% 6%,74% 30%,98% 26%,82% 46%,100% 62%,76% 66%,84% 92%,60% 76%,50% 100%,40% 76%,16% 92%,24% 66%,0 62%,18% 46%,2% 26%,26% 30%,22% 6%,42% 22%);position:absolute;inset:0}
+.B .boom .burst.in{inset:6px;background:#fff3a8;border:0}
+.B .boom b{position:relative;font-size:24px;line-height:1.05;text-align:center;transform:rotate(-5deg)}
+.play.B .boom{animation:popIn .5s both,bBoomOut .5s both 2.4s}
+@keyframes bBoomOut{to{opacity:0;transform:scale(.7) rotate(8deg)}}
+.B .lock{width:54px;height:54px;border-radius:50%;background:#e9fbff;border:4px solid var(--ink);display:grid;place-items:center;box-shadow:0 0 0 6px #8fe6ff99,0 0 24px 8px #8fe6ff}
+.B .lock svg{width:30px;height:30px}
+.B .flaskice{border-radius:20px;background:linear-gradient(#e9fbffcc,#b9f0ffaa);border:3px solid #fff;box-shadow:0 0 18px 6px #8fe6ffcc;pointer-events:none}
+.B .arc{border-radius:50%;pointer-events:none}
+
+/* ===== В · Лента-диктор ===== */
+.C .rib{left:12px;right:56px;white-space:nowrap;height:64px;border-radius:22px;border:4px solid var(--ink);display:flex;align-items:center;gap:9px;padding:0 10px 0 7px;box-shadow:0 6px 0 var(--ink);overflow:hidden}
+.C .rib.gold{background:linear-gradient(#ffe07a,#ffc23a)}
+.C .rib.mint{background:linear-gradient(#8ff0cf,#3cdcb0)}
+.C .rib.hot{background:linear-gradient(#ff8a9a,#ff4f68);color:#fff}
+.C .rib.sea{background:linear-gradient(#9fe0ff,#38b6ff)}
+.C .rib .ava{flex:none;width:52px;height:52px;border-radius:50%;background:#fff3da;border:3px solid var(--ink);overflow:hidden;display:grid;place-items:center}
+.C .rib .ava img{width:66px;margin-top:10px}
+.C .rib .tx{flex:1;line-height:1.12}
+.C .rib b{display:block;font-size:18px}
+.C .rib span{font:800 13px "Segoe UI",system-ui,sans-serif}
+.C .rib .ic{flex:none;width:44px;height:44px;border-radius:14px;background:#fff;border:3px solid var(--ink);display:grid;place-items:center}
+.C .rib .bar{position:absolute;left:0;bottom:0;height:7px;background:var(--ink);opacity:.55}
+.play.C .rib{animation:cRib .55s both cubic-bezier(.3,1.35,.5,1)}
+@keyframes cRib{0%{transform:translateX(-110%) rotate(-3deg)}100%{transform:none}}
+.play.C .bar{animation:cBar 4s linear both .5s}
+@keyframes cBar{from{width:100%}to{width:0}}
+.C .thread{pointer-events:none;overflow:visible}
+.C .thread path{fill:none;stroke:var(--ink);stroke-width:4;stroke-dasharray:2 10;stroke-linecap:round;animation:cDash .6s linear infinite}
+.C .thread path.w{stroke:#fff;stroke-width:9;stroke-dasharray:none;opacity:.9;animation:none}
+@keyframes cDash{to{stroke-dashoffset:-12}}
+.play.C .thread{animation:cFade .3s both .45s}
+@keyframes cFade{from{opacity:0}}
+.C .tick{border-radius:14px;border:4px solid var(--ink);box-shadow:0 0 0 4px #fff;pointer-events:none;animation:bRing .8s infinite alternate}
+.C .arrow{width:0;height:0;border:13px solid transparent}
+</style>
+<style>
+.B .ring.mint{border-color:var(--mint);box-shadow:0 0 0 3px var(--ink),0 0 18px 6px #3cdcb0cc}
+.B .wave.mint{border-color:var(--mint)}
+.B .beam.mint{background:linear-gradient(to top,#eafff7,#8ff0cfcc 50%,#8ff0cf00);filter:drop-shadow(0 0 10px #bff7e6)}
+.B .calm{animation:bRing 1.6s infinite alternate ease-in-out!important;opacity:.85}
+.row{max-width:1200px;margin:0 auto}
+.pair{display:flex;gap:34px;flex-wrap:wrap;justify-content:center}
+.pair .col>p{min-height:72px}
+.col.now{align-self:flex-start}
+.C .rib{animation-fill-mode:both}
+.play .rib.out{animation:cRib .55s both cubic-bezier(.3,1.35,.5,1),ribOut .4s both 3.6s}
+@keyframes ribOut{to{transform:translateY(-130%);opacity:0}}
+</style>
+<h1>Смесь: «Само светится» + лента-объяснение</h1>
+<p class="lead">Сигналы из варианта Б — прямо на предмете, цвета из В: <b>золото</b> — лапка, <b>мята</b> — бонус, <b>красный</b> — шалость, <b>голубой</b> — помощник. Лента сверху объясняет событие только первые 2 раза для каждого вида и уезжает через 4 с. Коснитесь экрана — момент проиграется ещё раз.</p>
+<nav class="pick" aria-label="Момент">
+  <button data-m="paw" aria-pressed="true">Лапка заряжена</button>
+  <button data-m="bonus" aria-pressed="false">Выпал бонус</button>
+  <button data-m="prank" aria-pressed="false">Выпала липучка</button>
+  <button data-m="leak" aria-pressed="false">Протечка</button>
+  <button data-m="helper" aria-pressed="false">Пришёл помощник</button>
+  <button data-m="all" aria-pressed="false">Всё сразу</button>
+</nav>
+<div class="row">
+  <section class="col now"><h2>Сейчас</h2><p id="t0">Как в игре сегодня.</p><div class="phone" id="p0"></div></section>
+  <section class="col"><h2>Первые 2 раза</h2><p id="t1">Свечение на предмете + лента: что это и что делать.</p><div class="phone B C" id="p1"></div></section>
+  <section class="col"><h2>Потом</h2><p id="t2">Только свечение на предмете и короткая метка — игрок уже знает, что это.</p><div class="phone B C" id="p2"></div></section>
+</div>
+<div class="foot">
+<h2>Как это устроено</h2>
+<ul>
+<li><b>Лапка</b> готова — золотая кнопка спрыгивает в правый нижний угол, под большой палец; шкала наверху тоже светится. Нажать можно любую. Каждые 6 с без нажатия кнопка подпрыгивает снова.</li>
+<li><b>Бонус</b> — мятный луч-маяк вверх, кольцо и облачко с помощником этого мира. Луч гаснет через 3 с, кольцо остаётся до сбора.</li>
+<li><b>Шалость</b> — красная. Липучка растекается кляксой, у протечки — пунктир к колбе и метка «+5% через 8 с».</li>
+<li><b>Помощник</b> — комиксная вспышка с его делом, колба «замерзает» под замочком, метка «лава стоит · 4» отсчитывает секунды.</li>
+<li><b>Всё сразу</b> — ярко светится одно, самое срочное (порядок: протечка → лапка → липучка → бонус), остальные мягко, без лучей и волн.</li>
+<li>Звук и короткая вибрация своего вида; при выключенных «Тряска и вспышки» — без волн и вспышек, только ровное свечение.</li>
+</ul>
+</div>
+<script>
+const IMG = __IMG__;
+const P = __POS__;
+const BG = { paw: 'water-paw', bonus: 'water-bonusc', prank: 'snow-stickyc', leak: 'sand-leakc', helper: 'lava-helper' };
+const NOW = { paw: 'water-paw', bonus: 'water-bonus', prank: 'snow-sticky', leak: 'sand-leak', helper: 'lava-helper' };
+const T = 50; // размер плитки на экране 390
+
+const pawSvg = (s = 44, c = '#0b2a2e') => `<svg class="paw" width="${s}" height="${s}" viewBox="0 0 40 40"><g fill="${c}"><ellipse cx="20" cy="27" rx="10" ry="8.5"/><ellipse cx="8.5" cy="17" rx="4.2" ry="5.2" transform="rotate(-20 8.5 17)"/><ellipse cx="16" cy="10" rx="4.4" ry="5.6" transform="rotate(-6 16 10)"/><ellipse cx="24.5" cy="10" rx="4.4" ry="5.6" transform="rotate(6 24.5 10)"/><ellipse cx="31.5" cy="17" rx="4.2" ry="5.2" transform="rotate(20 31.5 17)"/></g></svg>`;
+const fingerSvg = `<svg width="58" height="58" viewBox="0 0 40 40"><g stroke="#0b2a2e" stroke-width="2.4" fill="#fff3da"><ellipse cx="20" cy="26" rx="11" ry="9.5"/><ellipse cx="9" cy="15" rx="4.4" ry="5.4" transform="rotate(-20 9 15)"/><ellipse cx="16.5" cy="8" rx="4.6" ry="5.8"/><ellipse cx="25" cy="8.5" rx="4.6" ry="5.8"/><ellipse cx="32" cy="15.5" rx="4.4" ry="5.4" transform="rotate(20 32 15.5)"/></g><ellipse cx="20" cy="27" rx="6" ry="5" fill="#ff9fb0"/></svg>`;
+const subSvg = `<svg width="36" height="30" viewBox="0 0 36 30"><rect x="14" y="3" width="8" height="8" rx="2" fill="#ffc23a" stroke="#0b2a2e" stroke-width="2.4"/><ellipse cx="18" cy="17" rx="15" ry="9" fill="#ffc23a" stroke="#0b2a2e" stroke-width="2.4"/><circle cx="12" cy="17" r="3.3" fill="#8fe6ff" stroke="#0b2a2e" stroke-width="2"/><circle cx="21" cy="17" r="3.3" fill="#8fe6ff" stroke="#0b2a2e" stroke-width="2"/><path d="M33 13l3-4v16l-3-4" fill="#0b2a2e"/></svg>`;
+const dogSvg = `<svg width="38" height="34" viewBox="0 0 38 34"><ellipse cx="19" cy="20" rx="13" ry="11" fill="#f1d6b0" stroke="#0b2a2e" stroke-width="2.4"/><ellipse cx="7" cy="17" rx="5" ry="8" fill="#9a6a44" stroke="#0b2a2e" stroke-width="2.2"/><ellipse cx="31" cy="17" rx="5" ry="8" fill="#9a6a44" stroke="#0b2a2e" stroke-width="2.2"/><path d="M8 10Q19 0 30 10Z" fill="#ff4f68" stroke="#0b2a2e" stroke-width="2.2"/><circle cx="14.5" cy="19" r="2" fill="#0b2a2e"/><circle cx="23.5" cy="19" r="2" fill="#0b2a2e"/><ellipse cx="19" cy="24" rx="3" ry="2.2" fill="#0b2a2e"/></svg>`;
+const blobSvg = `<svg width="34" height="30" viewBox="0 0 34 30"><path d="M5 18C2 8 12 1 19 4c8-3 15 6 10 14 3 6-4 11-8 8-4 4-11 3-12-2-5 1-7-3-4-6z" fill="#ff66c4" stroke="#0b2a2e" stroke-width="2.4"/><circle cx="13" cy="14" r="2.2" fill="#0b2a2e"/><circle cx="21" cy="14" r="2.2" fill="#0b2a2e"/><path d="M13 20q4-3 8 0" stroke="#0b2a2e" stroke-width="2.2" fill="none"/></svg>`;
+const dropSvg = `<svg width="28" height="32" viewBox="0 0 28 32"><path d="M14 2C10 10 4 15 4 21a10 10 0 0 0 20 0c0-6-6-11-10-19z" fill="#5ab8ff" stroke="#0b2a2e" stroke-width="2.4"/><circle cx="10" cy="21" r="1.8" fill="#0b2a2e"/><circle cx="18" cy="21" r="1.8" fill="#0b2a2e"/></svg>`;
+const lockSvg = `<svg viewBox="0 0 30 30"><rect x="6" y="13" width="18" height="14" rx="4" fill="#38b6ff" stroke="#0b2a2e" stroke-width="2.6"/><path d="M10 13V9a5 5 0 0 1 10 0v4" fill="none" stroke="#0b2a2e" stroke-width="2.6"/></svg>`;
+
+// где что лежит (координаты экрана 390×844)
+const PAW = { x: 33, y: 35 };
+const METER = { x: 12, y: 16, w: 158, h: 40 };
+const ROOM = { x: 10, y: 80, w: 370, h: 292 };
+const FLASK = { x: 334, y: 148, w: 34, h: 210 };
+const tile = (p) => ({ x: p.x - T / 2, y: p.y - T / 2 });
+const box = (x, y, w, h, extra = '') => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;${extra}`;
+
+const MOM = {
+  paw:   { at: PAW, name: 'лапка' },
+  bonus: { at: P.bonus, icon: subSvg, who: 'Подлодка' },
+  prank: { at: P.sticky, icon: blobSvg },
+  leak:  { at: P.leak, icon: dropSvg },
+  helper:{ at: { x: 140, y: 272 }, icon: dogSvg }
+};
+
+function A (m)
+{
+  const o = MOM[m];
+  if (m === 'paw') return `
+    <div class="hole" style="${box(METER.x - 6, METER.y - 6, METER.w + 12, METER.h + 12)}"></div>
+    <div class="rays" style="${box(PAW.x - 90, PAW.y - 90, 180, 180)}"></div>
+    <div class="zoom" style="${box(METER.x, METER.y, METER.w, METER.h, `background:url(${IMG['water-paw']}) -${METER.x}px -${METER.y}px/390px 844px;border-radius:14px;transform-origin:${PAW.x - METER.x}px 50%`)}"></div>
+    <div class="stk" style="left:64px;top:112px;--r:-4deg">ЛАПКА ГОТОВА!<small>Нажми — и выбери цвет,<br>все плитки этого цвета исчезнут</small></div>
+    <div class="finger" style="left:${PAW.x + 2}px;top:${PAW.y + 14}px">${fingerSvg}</div>`;
+  if (m === 'helper') return `
+    <div class="hole" style="${box(ROOM.x, ROOM.y, ROOM.w, ROOM.h, 'border-radius:22px')}"></div>
+    <div class="stk mint" style="left:50%;margin-left:-160px;width:330px;font-size:23px;top:396px;--r:3deg">ПЁСИК ТУШИТ ЛАВУ!<small>4 секунды лава не поднимается —<br>собирай спокойно</small></div>
+    <div class="rays" style="${box(o.at.x - 110, o.at.y - 110, 220, 220)}"></div>
+    <div class="after cnt" style="left:20px;top:92px">4</div>`;
+  const t = tile(o.at);
+  const txt = { bonus: ['БОНУС!', 'Собери — приплывёт подлодка<br>и задержит воду', ''], prank: ['ЛИПУЧКА!', 'Её не сдвинуть.<br>Собери ряд рядом — отклеится', 'hot'], leak: ['ПРОТЕЧКА!', 'Собери за 8 секунд,<br>иначе песка станет больше', 'hot'] }[m];
+  const top = o.at.y - 200;
+  return `
+    <div class="rays" style="${box(o.at.x - 85, o.at.y - 85, 170, 170)}"></div>
+    <div class="hole" style="${box(t.x - 4, t.y - 4, T + 8, T + 8)}"></div>
+    <div class="zoom" style="${box(t.x, t.y, T, T, `background:url(${IMG[BG[m]]}) -${t.x}px -${t.y}px/390px 844px;border-radius:12px`)}"></div>
+    <div class="stk ${txt[2]}" style="left:50%;top:${top}px;margin-left:-150px;width:300px;--r:${m === 'bonus' ? '-3deg' : '3deg'}">${txt[0]}<small>${txt[1]}</small></div>
+    <div class="finger" style="left:${o.at.x + 4}px;top:${o.at.y + 12}px">${fingerSvg}</div>`;
+}
+
+function B (m)
+{
+  const o = MOM[m];
+  if (m === 'paw')
+  {
+    const trail = [0, 1, 2, 3, 4].map((i) => `<div class="trail" style="left:${70 + i * 52}px;top:${90 + i * 132}px;animation-delay:${i * .08}s"></div>`).join('');
+    return `
+      <div class="ring" style="${box(METER.x - 3, METER.y - 3, METER.w + 6, METER.h + 6, 'border-radius:22px')}"></div>
+      ${trail}
+      <div class="wave" style="${box(280, 690, 98, 98)}"></div><div class="wave d2" style="${box(280, 690, 98, 98)}"></div>
+      <div class="fly" style="left:280px;top:690px"><div class="bigpaw">${pawSvg(54)}</div></div>
+      <div class="tagj" style="left:262px;top:650px;animation:bob 1.2s infinite">ЖМИ ЛАПКУ!</div>`;
+  }
+  if (m === 'helper') return `
+    <div class="flaskice" style="${box(FLASK.x - 4, FLASK.y - 8, FLASK.w + 8, FLASK.h + 16)}"></div>
+    <div class="arc" style="${box(FLASK.x - 14, FLASK.y - 40, 62, 62, 'background:conic-gradient(#38b6ff 0 280deg,#fff 280deg);border:4px solid #0b2a2e;box-shadow:0 0 16px 4px #8fe6ff')}"></div>
+    <div class="lock" style="left:${FLASK.x - 10}px;top:${FLASK.y - 36}px">${lockSvg}</div>
+    <div class="boom" style="${box(10, 96, 250, 120)}"><div class="burst"></div><div class="burst in"></div><b>ПЁСИК<br>ТУШИТ ЛАВУ!</b></div>
+    <div class="tagj" style="left:${FLASK.x - 150}px;top:${FLASK.y + 176}px;background:#e9fbff;color:#0b2a2e;border:3px solid #0b2a2e">лава стоит · 4</div>`;
+  const t = tile(o.at);
+  if (m === 'bonus') return `
+    <div class="beam" style="${box(o.at.x - 44, ROOM.y + 40, 88, o.at.y - ROOM.y - 40)}"></div>
+    <div class="wave" style="${box(o.at.x - 34, o.at.y - 34, 68, 68)}"></div><div class="wave d2" style="${box(o.at.x - 34, o.at.y - 34, 68, 68)}"></div>
+    <div class="ring" style="${box(t.x - 3, t.y - 3, T + 6, T + 6)}"></div>
+    <div class="ghost" style="left:${Math.max(8, o.at.x - 39)}px;top:${o.at.y - 124}px"><div style="transform:scale(1.6)">${subSvg}</div></div>`;
+  if (m === 'prank') return `
+    <div class="goo" style="${box(o.at.x - 80, o.at.y - 80, 160, 160)}"></div>
+    <div class="drip" style="left:${o.at.x - 22}px;top:${o.at.y + 22}px"></div><div class="drip" style="left:${o.at.x + 10}px;top:${o.at.y + 23}px;animation-delay:.6s"></div>
+    <div class="ring hot" style="${box(t.x - 3, t.y - 3, T + 6, T + 6, 'animation:bRing .5s infinite alternate,wob .5s infinite')}"></div>
+    <div class="wave hot" style="${box(o.at.x - 34, o.at.y - 34, 68, 68)}"></div>
+    <div class="tagj" style="left:${o.at.x - 62}px;top:${o.at.y - 64}px;background:#ff4f68;color:#fff;animation:wob .8s infinite">ПРИЛИПЛА!</div>`;
+  // протечка: струйка тянется от плитки к колбе, колба подсвечена красным
+  return `
+    <svg class="thread" style="left:0;top:0;width:390px;height:844px"><path d="M${o.at.x} ${o.at.y - 26} C ${o.at.x + 10} ${o.at.y - 80}, ${FLASK.x + 30} ${FLASK.y + 260}, ${FLASK.x + 17} ${FLASK.y + 190}" stroke="#ffb64a" stroke-width="8" fill="none" stroke-dasharray="3 12" stroke-linecap="round" style="animation:cDash .5s linear infinite"/></svg>
+    <div class="ring hot" style="${box(t.x - 3, t.y - 3, T + 6, T + 6)}"></div>
+    <div class="arc" style="${box(o.at.x - 36, o.at.y - 36, 72, 72, 'background:conic-gradient(#ff4f68 0 250deg,#0000 250deg);-webkit-mask:radial-gradient(circle,#0000 28px,#000 29px);mask:radial-gradient(circle,#0000 28px,#000 29px);animation:spin 8s linear infinite reverse')}"></div>
+    <div class="flaskice" style="${box(FLASK.x - 4, FLASK.y - 8, FLASK.w + 8, FLASK.h + 16, 'background:#ff4f6833;border-color:#ff4f68;box-shadow:0 0 18px 6px #ff4f68aa')}"></div>
+    <div class="tagj" style="left:${FLASK.x - 96}px;top:${FLASK.y + 120}px;background:#ff4f68;color:#fff;animation:wob .8s infinite">+5% через 8 с</div>`;
+}
+
+function C (m)
+{
+  const o = MOM[m];
+  const ava = `<div class="ava">${pawSvg(30, '#3cdcb0')}</div>`;
+  const rib = (cls, title, sub, icon, bar) => `<div class="rib ${cls}" style="top:88px">${icon ? `<div class="ic">${icon}</div>` : ''}<div class="tx"><b>${title}</b><span>${sub}</span></div>${bar ? '<div class="bar"></div>' : ''}</div>`;
+  const thread = (x1, y1, x2, y2) => `<svg class="thread" style="left:0;top:0;width:390px;height:844px"><path class="w" d="M${x1} ${y1} Q ${(x1 + x2) / 2 + 30} ${(y1 + y2) / 2} ${x2} ${y2}"/><path d="M${x1} ${y1} Q ${(x1 + x2) / 2 + 30} ${(y1 + y2) / 2} ${x2} ${y2}"/></svg>`;
+  if (m === 'paw') return `
+    ${thread(150, 92, PAW.x + 30, PAW.y + 22)}
+    <div class="tick" style="${box(METER.x - 4, METER.y - 4, METER.w + 8, METER.h + 8, 'border-color:#ffc23a;border-radius:22px')}"></div>
+    ${rib('gold', 'Лапка заряжена!', 'Жми наверху ↑ и выбери цвет', pawSvg(30), false)}`;
+  if (m === 'helper') return `
+    ${thread(200, 152, 168, 236)}
+    ${rib('sea', 'Пёсик тушит лаву!', 'Лава стоит — собирай спокойно', dogSvg, true)}`;
+  const t = tile(o.at);
+  const d = { bonus: ['mint', 'Бонус на поле!', 'Собери — приплывёт подлодка', subSvg, false], prank: ['hot', 'Липучка прилипла!', 'Собери ряд рядом — отклеится', blobSvg, false], leak: ['hot', 'Протечка!', 'Собери за 8 с, иначе +5% песка', dropSvg, true] }[m];
+  return `
+    ${thread(300, 152, o.at.x, o.at.y - 28)}
+    <div class="tick" style="${box(t.x - 3, t.y - 3, T + 6, T + 6, m === 'bonus' ? 'border-color:#3cdcb0' : 'border-color:#ff4f68')}"></div>
+    ${rib(d[0], d[1], d[2], d[3], d[4])}`;
+}
+
+function now (m) { return `<img class="bg" src="${IMG[NOW[m]]}" alt="">`; }
+
+
+const BG2 = { ...BG, all: 'water-pawbonusc' };
+const NOW2 = { ...NOW, all: 'water-paw' };
+const RIB = {
+  paw: ['gold', 'Лапка заряжена!', 'Жми золотую лапку внизу ↓', pawSvg(30)],
+  bonus: ['mint', 'Бонус на поле!', 'Собери — приплывёт подлодка', subSvg],
+  prank: ['hot', 'Липучка прилипла!', 'Собери ряд рядом — отклеится', blobSvg],
+  leak: ['hot', 'Протечка!', 'Собери за 8 с, иначе +5% песка', dropSvg],
+  helper: ['sea', 'Пёсик тушит лаву!', 'Лава стоит — собирай спокойно', dogSvg]
+};
+const ribbon = (m) => { const [c, t, s, i] = RIB[m]; return `<div class="rib out ${c}" style="top:88px"><div class="ic">${i}</div><div class="tx"><b>${t}</b><span>${s}</span></div></div>`; };
+function mixB (m)
+{
+  let h = B(m);
+  if (m === 'paw') h = h.replaceAll('280, 690', '296, 742').replace('left:280px;top:690px', 'left:296px;top:742px').replace('left:262px;top:650px', 'left:240px;top:704px')
+    .replace(/top:\$\{90 \+ i \* 132\}px/, 'top:${90 + i * 140}px');
+  if (m === 'bonus') h = h.replaceAll('class="ring"', 'class="ring mint"').replaceAll('class="wave', 'class="wave mint').replace('class="beam"', 'class="beam mint"');
+  return h;
+}
+function mix (m, first)
+{
+  if (m === 'all')
+  {
+    // лапка — ярко; бонус — мягко: только мятное кольцо
+    const t = tile(P.bonus);
+    return mixB('paw') + `<div class="ring mint calm" style="${box(t.x - 3, t.y - 3, T + 6, T + 6)}"></div>` + (first ? ribbon('paw') : '');
+  }
+  if (first) return (m === 'helper' ? mixB(m).replace(/<div class="boom"[\s\S]*?<\/b><\/div>/, '') : mixB(m)) + ribbon(m);
+  return mixB(m).replace(/<div class="ghost"[\s\S]*?<\/div><\/div>/, '');
+}
+let cur = 'paw';
+function show (m)
+{
+  cur = m;
+  document.querySelectorAll('.pick button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
+  document.getElementById('p0').innerHTML = `<img class="bg" src="${IMG[NOW2[m]]}" alt="">`;
+  [['p1', true], ['p2', false]].forEach(([id, first]) =>
+  {
+    const el = document.getElementById(id);
+    el.classList.remove('play');
+    el.innerHTML = `<img class="bg" src="${IMG[BG2[m]]}" alt="">${mix(m, first)}<div class="replay">коснись — ещё раз</div>`;
+    void el.offsetWidth; el.classList.add('play');
+  });
+}
+document.querySelectorAll('.pick button').forEach((b) => b.onclick = () => show(b.dataset.m));
+document.querySelectorAll('#p1,#p2').forEach((p) => p.onclick = () => { p.classList.remove('play'); void p.offsetWidth; p.classList.add('play'); });
+const q = new URLSearchParams(location.search).get('m'); show(q && (RIB[q] || q === 'all') ? q : 'paw');
+</script>

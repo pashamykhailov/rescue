@@ -19,6 +19,7 @@ import { GoalIntroView } from './GoalIntroView';
 import { buildRoom } from './RoomView';
 import { visibleRect } from './safeArea';
 import { SuperMeterView } from './SuperMeterView';
+import { BURST_GOLD, ComicBurst } from './ComicBurst';
 import { ThreatNumeral } from './ThreatNumeral';
 import { FONT_HEAVY, hudPill, makeText } from './ui';
 import type { Stars } from '../../core/rescueRun';
@@ -78,6 +79,9 @@ export class RescueView
     readonly hero: HeroView;
     /** Шкала супер-приёма в строке HUD. */
     readonly superMeter: SuperMeterView;
+    /** Комикс-вспышка «ЛАПКА ГОТОВА!» под шкалой лапки. */
+    private readonly pawBurst: ComicBurst;
+    private readonly hudY: number;
     /** Сценки бонусов: помощник мира и радужный бриллиант. */
     readonly bonus: BonusScene;
     private readonly scene: Phaser.Scene;
@@ -217,6 +221,8 @@ export class RescueView
         // Шкала супер-приёма «Лапка-батарейка» — на месте бывшей плашки «Уровень N» (номер уровня — в паузе и заставке).
         // Выше затемнения режима выбора цвета: она и есть кнопка «отмена».
         this.superMeter = new SuperMeterView(scene, 24, hudY, hudKeys.pill, hud, DEPTH.hud + 2, onSuper);
+        this.pawBurst = new ComicBurst(scene, DEPTH.hud + 3);
+        this.hudY = hudY;
 
         // Цель и звёзды: кремовая плашка; при панике — тревожная (красная / красно-оранжевая).
         const goalX = 24 + this.superMeter.width + 14;
@@ -718,6 +724,18 @@ export class RescueView
             duration: 300,
             onComplete: () => this.banner.setVisible(false)
         });
+    }
+
+    /** Лапка зарядилась: вспышка «ЛАПКА ГОТОВА!» под шкалой, хвостиком на кнопку-лапку. */
+    showPawReady (): void
+    {
+        const paw = this.superMeter.pawPos;
+        this.pawBurst.show(250, this.hudY + 190, 440, 220, STRINGS.super.burst, STRINGS.super.burstSub, BURST_GOLD, 2200, { x: paw.x + 30, y: paw.y + 34 });
+    }
+
+    hidePawReady (): void
+    {
+        this.pawBurst.hide();
     }
 
     update (time: number, delta: number): void
