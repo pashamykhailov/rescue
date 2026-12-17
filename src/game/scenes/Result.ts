@@ -29,6 +29,7 @@ const R = {
     sheetLost: 480,
     titleY: 84,
     titleSize: 58,
+    titleMaxWidth: 680,
     subY: 140,
     starsY: 206,
     starGap: 78,
@@ -144,7 +145,9 @@ export class Result extends Phaser.Scene
         const textColor = look.dark ? CREAM_CSS : STYLE_COLORS.inkCss;
         const words = STRINGS.resultWorld[world];
 
-        makeToyText(this, cx, sheetTop + R.titleY, won ? words.win : words.lose, { size: R.titleSize }).setDepth(D.fx);
+        const title = makeToyText(this, cx, sheetTop + R.titleY, won ? words.win : words.lose, { size: R.titleSize }).setDepth(D.fx);
+        // Длинный заголовок (бывает на других языках) ужимается до ширины экрана.
+        title.setScale(title.scaleX * Math.min(1, R.titleMaxWidth / title.displayWidth));
         makeHeavyText(this, cx, sheetTop + R.subY, won ? words.winSub : words.loseSub, 28, textColor).setDepth(D.fx);
 
         if (won)

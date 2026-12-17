@@ -1,3 +1,4 @@
+import { STRINGS } from '../../../../config/strings';
 import type Phaser from 'phaser';
 import type { ThreatType } from '../../../../core/level';
 import type { HeroView } from '../../HeroView';
@@ -165,7 +166,7 @@ export class GorgeThreatRenderer extends SceneThreatRenderer
 
         if (act >= 0.1 && act < 0.8)
         {
-            this.say('swing', 'ух!', ex + 70, ey - 150 * u, act < 0.7 ? 1 : (0.8 - act) / 0.1);
+            this.say('swing', STRINGS.scene.swing, ex + 70, ey - 150 * u, act < 0.7 ? 1 : (0.8 - act) / 0.1);
         }
     }
 
@@ -306,11 +307,11 @@ export class GorgeThreatRenderer extends SceneThreatRenderer
                 f.fillCircle(x + Math.cos(a) * 40, this.riverY - 4 + Math.sin(a) * 22 * Math.min(1, s), 6);
             }
 
-            this.say('fall', 'плюх!', x + 90, this.riverY - 80);
+            this.say('fall', STRINGS.scene.splash, x + 90, this.riverY - 80);
         }
         else
         {
-            this.say('fall', 'аааа!', x + 90, y - 100 * u);
+            this.say('fall', STRINGS.scene.scream, x + 90, y - 100 * u);
         }
     }
 

@@ -1,5 +1,7 @@
 import type { Difficulty } from '../core/rescueRun';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES } from '../core/rescueRun';
+import type { Lang } from '../config/strings';
+import { LANGUAGES } from '../config/strings';
 import type { KeyValueStorage } from './KeyValueStorage';
 
 /** Настройки игрока: звуки, музыка, вибрация, тряска и вспышки. */
@@ -20,6 +22,10 @@ interface SettingsData extends Settings
     difficulty: Difficulty;
     /** Подсказки, которые игрок уже видел (плитки-сюрпризы, обучение). */
     tips: readonly string[];
+    /** Согласие на статистику: null — ещё не спрашивали. */
+    stats: boolean | null;
+    /** Язык, выбранный игроком; null — как в телефоне. */
+    lang: Lang | null;
 }
 
 /** По умолчанию всё включено. */
@@ -36,6 +42,8 @@ export class SettingsStore
     private data: Settings = { ...DEFAULT_SETTINGS };
     private mode: Difficulty = DEFAULT_DIFFICULTY;
     private tips = new Set<string>();
+    private stats: boolean | null = null;
+    private lang: Lang | null = null;
     private readonly listeners = new Set<(s: Settings) => void>();
 
     constructor (storage: KeyValueStorage, key = 'minty.settings')
@@ -58,6 +66,29 @@ export class SettingsStore
     async setDifficulty (mode: Difficulty): Promise<void>
     {
         this.mode = mode;
+        await this.save();
+    }
+
+    /** Разрешил ли игрок статистику; null — ещё не отвечал (это не согласие). */
+    get statsConsent (): boolean | null
+    {
+        return this.stats;
+    }
+
+    async setStatsConsent (allowed: boolean): Promise<void>
+    {
+        this.stats = allowed;
+        await this.save();
+    }
+
+    get language (): Lang | null
+    {
+        return this.lang;
+    }
+
+    async setLanguage (lang: Lang): Promise<void>
+    {
+        this.lang = lang;
         await this.save();
     }
 
@@ -86,6 +117,9 @@ export class SettingsStore
         this.data = parseSettings(raw);
         this.mode = parseDifficulty(raw);
         this.tips = new Set(parseTips(raw));
+        const saved = parseObject(raw);
+        this.stats = typeof saved.stats === 'boolean' ? saved.stats : null;
+        this.lang = (Object.keys(LANGUAGES) as Lang[]).find((l) => l === saved.lang) ?? null;
         this.emit();
     }
 
@@ -104,7 +138,7 @@ export class SettingsStore
 
     private async save (): Promise<void>
     {
-        const out: SettingsData = { version: 1, ...this.data, difficulty: this.mode, tips: [ ...this.tips ] };
+        const out: SettingsData = { version: 1, ...this.data, difficulty: this.mode, tips: [ ...this.tips ], stats: this.stats, lang: this.lang };
         await this.storage.set(this.key, JSON.stringify(out));
     }
 
@@ -130,6 +164,18 @@ export class SettingsStore
         {
             fn(this.data);
         }
+    }
+}
+
+function parseObject (raw: string | null): Partial<SettingsData>
+{
+    try
+    {
+        return (JSON.parse(raw ?? '{}') as Partial<SettingsData> | null) ?? {};
+    }
+    catch
+    {
+        return {};
     }
 }
 

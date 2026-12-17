@@ -4,7 +4,7 @@ import { FADE_RGB, JELLY_BUTTON, JELLY_KINDS, ROOM, STYLE_COLORS, TILE_PALETTE }
 import { HUD_PILL, JELLY, ROOM_FRAME } from '../assets/placeholders';
 import { jellyTextureKeys, roomFrameTextureKey, TEX } from '../assets/textureKeys';
 import type { SettingKey } from '../../storage/SettingsStore';
-import { analytics, audio, haptics, settings } from '../services';
+import { analytics, audio, haptics, hapticsAvailable, settings } from '../services';
 import { addHiResCanvas } from './renderScale';
 import { sceneShaker } from './TraumaShake';
 
@@ -545,12 +545,20 @@ export function makeSettingToggle (
     return box;
 }
 
-/** Ряд (или столбик) из четырёх выключателей: звуки, музыка, вибрация, тряска и вспышки. Центр — в (x, y). */
+/** Выключатели, которые на этом устройстве что-то делают (вибрации нет на iPad и в Safari). */
+export function settingKeys (): SettingKey[]
+{
+    const keys: SettingKey[] = [ 'sfx', 'music', 'vibration', 'effects' ];
+
+    return keys.filter((k) => k !== 'vibration' || hapticsAvailable);
+}
+
+/** Ряд (или столбик) из выключателей: звуки, музыка, вибрация, тряска и вспышки. Центр — в (x, y). */
 export function makeSettingsToggles (scene: Phaser.Scene, x: number, y: number, options: SettingToggleOptions = {}): Phaser.GameObjects.Container
 {
     const size = options.size ?? 84;
     const gap = options.gap ?? size + 24;
-    const keys: SettingKey[] = [ 'sfx', 'music', 'vibration', 'effects' ];
+    const keys = settingKeys();
     const items = keys.map((k, i) =>
     {
         // Ряд по центру x: (i − середина) · шаг.

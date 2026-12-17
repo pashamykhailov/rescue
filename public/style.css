@@ -94,3 +94,172 @@ canvas {
     font-size: 20px;
     font-weight: 900;
 }
+
+/* Окна поверх игры: вопрос о статистике и «Об игре» (src/game/view/dialogs.ts). */
+.dialog {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+    background: rgba(8, 41, 45, 0.72);
+    font: 17px/1.4 system-ui, -apple-system, Roboto, "Noto Sans", Arial, sans-serif;
+    overflow-y: auto;
+}
+
+.dialog > div {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 380px;
+    margin: auto;
+    padding: 22px 20px 26px;
+    border-radius: 28px;
+    background: #fff3da;
+    color: #4a1d45;
+    box-shadow: 0 8px 0 #d9bf92;
+}
+
+.dialog h1 {
+    margin: 0 0 12px;
+    font-size: 25px;
+    line-height: 1.15;
+    font-weight: 900;
+    text-align: center;
+}
+
+.dialog h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 900;
+}
+
+.dialog p {
+    margin: 0 0 12px;
+}
+
+.dialog .small {
+    font-size: 15px;
+    margin: 4px 0 8px;
+}
+
+.dialog .small:empty {
+    display: none;
+}
+
+.dialog a {
+    display: inline-block;
+    padding: 11px 0;
+    color: #0c6b57;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.dialog code {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.dialog-row {
+    display: flex;
+    gap: 8px;
+    margin: 8px 0 22px;
+}
+
+.dialog-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.dialog-links {
+    display: flex;
+    flex-direction: column;
+    margin: 12px 0 4px;
+    border-top: 2px solid #ecd8ae;
+}
+
+.dialog button {
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 18px;
+    color: #4a1d45;
+    font: inherit;
+    font-weight: 800;
+}
+
+.dialog-row button {
+    flex: 1 1 0;
+    font-size: 15px;
+}
+
+.dialog button.mint {
+    background: #3bddb0;
+    box-shadow: 0 5px 0 #14876b;
+}
+
+.dialog button.cream {
+    background: #ffffff;
+    box-shadow: 0 5px 0 #d9bf92;
+}
+
+.dialog button.link {
+    min-height: 44px;
+    padding: 0 4px;
+    background: none;
+    color: #0c6b57;
+    text-decoration: underline;
+}
+
+.dialog button.switch {
+    position: relative;
+    width: 68px;
+    min-height: 40px;
+    border-radius: 20px;
+    background: #b9a583;
+}
+
+.dialog button.switch::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform 0.15s;
+}
+
+.dialog button.switch.on {
+    background: #14876b;
+}
+
+.dialog button.switch.on::after {
+    transform: translateX(28px);
+}
+
+.dialog button:focus-visible,
+.dialog a:focus-visible {
+    outline: 3px solid #0c6b57;
+    outline-offset: 2px;
+}
+
+.dialog #consent-policy {
+    display: block;
+    text-align: center;
+    margin-top: -8px;
+}
+
+.dialog #about-close {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    font-size: 19px;
+}
+
+/* Долгое нажатие на iPhone не открывает меню картинки. */
+body {
+    -webkit-touch-callout: none;
+}

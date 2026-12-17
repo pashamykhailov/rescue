@@ -57,6 +57,39 @@ export const AUDIO_LEVELS = {
 
 type Ctor = new () => AudioContext;
 
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Будит звук после возвращения в игру. true — часы звука идут. */
+export async function reviveAudio (ctx: Pick<AudioContext, 'state' | 'currentTime' | 'suspend' | 'resume'>, pauseMs = 250): Promise<boolean>
+{
+    const ticking = async (): Promise<boolean> =>
+    {
+        const before = ctx.currentTime;
+        await wait(pauseMs);
+
+        return ctx.state === 'running' && ctx.currentTime > before;
+    };
+    // resume() без касания может не ответить никогда — не ждём его.
+    const quietly = (p: Promise<void>): void => void p.catch(() => undefined);
+
+    if (ctx.state !== 'running')
+    {
+        quietly(ctx.resume());
+    }
+
+    if (await ticking())
+    {
+        return true;
+    }
+
+    quietly(ctx.suspend());
+    await wait(pauseMs);
+    quietly(ctx.resume());
+    await wait(pauseMs);
+
+    return ticking();
+}
+
 /**
  * Небольшой движок поверх WebAudio: шины master / sfx / music (+ приглушение музыки), общий шумовой буфер,
  * голоса с огибающими, которые сами отключаются по окончании (утечек узлов нет).
@@ -366,6 +399,52 @@ export class AudioEngine
         }
 
         this.applyMusicLevel(0.01);
+        this.watchInterruptions(ctx);
+    }
+
+    /**
+     * iPhone после звонка, блокировки или сворачивания может оставить звук немым, хотя пишет «running» (ошибка WebKit 263627).
+     * Вернулись в игру — проверяем, идут ли часы звука; стоят — выключаем и включаем. Не вышло — ещё раз по касанию.
+     */
+    private watchInterruptions (ctx: AudioContext): void
+    {
+        let suspect = false;
+        let busy = false;
+        // До первого касания браузер и сам держит звук выключенным — будить нечего.
+        let started = ctx.state === 'running';
+        const check = async (): Promise<void> =>
+        {
+            if (!suspect || busy || document.hidden)
+            {
+                return;
+            }
+
+            busy = true;
+
+            try
+            {
+                suspect = !(await reviveAudio(ctx));
+            }
+            finally
+            {
+                busy = false;
+            }
+        };
+        const returned = (): void =>
+        {
+            suspect = suspect || started;
+            void check();
+        };
+
+        ctx.addEventListener('statechange', () =>
+        {
+            // Звук остановился не по нашей воле (звонок, будильник) — проверим при ближайшем касании.
+            suspect = suspect || (started && ctx.state !== 'running');
+            started = started || ctx.state === 'running';
+        });
+        document.addEventListener('visibilitychange', returned);
+        window.addEventListener('focus', returned);
+        window.addEventListener('pointerdown', () => void check(), true);
     }
 
     private applyMusicLevel (time: number): void

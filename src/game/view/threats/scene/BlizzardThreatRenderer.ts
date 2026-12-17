@@ -1,3 +1,4 @@
+import { STRINGS } from '../../../../config/strings';
 import type Phaser from 'phaser';
 import type { ThreatType } from '../../../../core/level';
 import type { HeroView } from '../../HeroView';
@@ -112,11 +113,11 @@ export class BlizzardThreatRenderer extends SceneThreatRenderer
 
         if (act >= 0.3 && act < 0.85)
         {
-            this.say('fire', 'вжух!', this.fx + 60, fireY - 110 * u, act < 0.75 ? 1 : (0.85 - act) / 0.1);
+            this.say('fire', STRINGS.scene.fire, this.fx + 60, fireY - 110 * u, act < 0.75 ? 1 : (0.85 - act) / 0.1);
         }
         else if (t > 0.5)
         {
-            this.say('brr', 'бррр…', this.bx - 90 * u, this.floorY - 170 * u, clamp01((t - 0.5) * 8), 22);
+            this.say('brr', STRINGS.scene.cold, this.bx - 90 * u, this.floorY - 170 * u, clamp01((t - 0.5) * 8), 22);
         }
     }
 

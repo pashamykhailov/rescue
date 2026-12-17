@@ -69,7 +69,7 @@ async function run ()
     // и победная анимация не успевает доиграть. Без видеокарты (Linux/CI) — программный WebGL.
     const gpu = process.platform === 'win32' ? [ '--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist' ] : [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ];
     const browser = await chromium.launch({ executablePath: CHROME, args: gpu });
-    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })).newPage();
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, locale: 'ru-RU' })).newPage();
 
     page.on('pageerror', (e) => errors.push(`ошибка: ${e.message}`));
     page.on('console', (m) =>
@@ -161,7 +161,7 @@ async function run ()
         if (!sessionStorage.getItem('lesson') && !localStorage.getItem('minty.settings'))
         {
             const tips = [ 'start', 'mode', 'hero', 'talents', 'shop', 'social', 'level', 'paw' ].map((id) => `tour:${id}`);
-            localStorage.setItem('minty.settings', JSON.stringify({ version: 1, tips }));
+            localStorage.setItem('minty.settings', JSON.stringify({ version: 1, tips, stats: false }));
         }
     });
 
@@ -457,6 +457,8 @@ async function run ()
         }, completed);
         await page.goto(URL);
         await activeIs('Menu', 60000);
+        // Сначала вопрос о статистике, обучение — после ответа.
+        await page.click('#consent-no', { timeout: 10000 });
     };
     const tourStep = (key, n) => page.waitForFunction(({ key, n }) =>
     {
@@ -536,6 +538,50 @@ async function run ()
         await startLevel(31);
 
         return page.evaluate(() => window.__level.usage.paw_used === 0 && window.__level.usage.second_chance === false);
+    });
+
+    const savedSettings = () => page.evaluate(() => JSON.parse(localStorage.getItem('minty.settings') ?? '{}'));
+
+    await step('согласие: вопрос до обучения, «Назад» — не ответ, «Не сейчас» запоминается и больше не спрашиваем', async () =>
+    {
+        await page.evaluate(() => { sessionStorage.setItem('lesson', '1'); localStorage.clear(); });
+        await page.goto(URL);
+        await activeIs('Menu', 60000);
+        await page.waitForSelector('#consent');
+        await page.waitForTimeout(800);
+        const held = await page.evaluate(() => window.__back() && !!document.getElementById('consent') && !window.__game.scene.getScene('Menu').tour);
+        const unanswered = typeof (await savedSettings()).stats !== 'boolean';
+        await page.click('#consent-no');
+        const tour = await tourStep('Menu', 0);
+        const no = (await savedSettings()).stats === false;
+        await page.reload();
+        await activeIs('Menu', 60000);
+        await page.waitForTimeout(1200);
+
+        return held && unanswered && tour && no && await page.locator('#consent').count() === 0;
+    });
+
+    await step('«Об игре»: шестерёнка → статистика вкл/выкл → украинский язык → «Назад» закрывает', async () =>
+    {
+        await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+        await page.goto(URL);
+        await activeIs('Menu', 60000);
+        await page.waitForTimeout(600);
+        await tap('Menu', 'btn-about');
+        await page.click('#stats-toggle');
+        const on = (await savedSettings()).stats === true;
+        await page.click('#stats-toggle');
+        const off = (await savedSettings()).stats === false;
+        await page.click('#lang-uk');
+        await page.waitForFunction(() => document.documentElement.lang === 'uk' && window.__game?.scene.isActive('Menu'), null, { timeout: 60000 });
+        await page.waitForTimeout(600);
+        const kept = (await savedSettings()).lang === 'uk' && (await savedSettings()).stats === false;
+        await tap('Menu', 'btn-about');
+        const links = await page.evaluate(async () => Promise.all([ 'about-policy', 'about-terms' ].map(async (id) =>
+            (await (await fetch(document.getElementById(id).href)).text()).includes('lang="uk"'))));
+        const closed = await page.evaluate(() => window.__back() && !document.getElementById('about'));
+
+        return on && off && kept && links.every(Boolean) && closed;
     });
 
     await step('первый запуск: «Играть» → урок на уровне → угроза стоит, потом пошла', async () =>

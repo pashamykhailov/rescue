@@ -57,6 +57,15 @@ describe('FrameGovernor', () =>
         return slow;
     };
 
+    it('энергосбережение iPhone: ровные 30 кадров — чёткость не снижаем, рваные — снижаем', () =>
+    {
+        const even = Array.from({ length: 300 }, (_, i) => 1000 / 30 + (i % 3) - 1);
+        expect(feed(new FrameGovernor(120, 21, 0, true), 0, even)).toBe(false);
+        const ragged = Array.from({ length: 300 }, (_, i) => [ 25, 33, 50 ][i % 3]);
+        expect(feed(new FrameGovernor(120, 21, 0, true), 0, ragged)).toBe(true);
+        expect(feed(new FrameGovernor(120, 21, 0), 0, even)).toBe(true);
+    });
+
     it('быстрые кадры с редкими всплесками — качество не снижаем', () =>
     {
         const g = new FrameGovernor(10, 21, 0);

@@ -39,6 +39,17 @@ export function computeRenderScale (cssW: number, cssH: number, dpr: number, bas
 }
 
 /**
+ * Режим энергосбережения iPhone: система сама держит ровно 30 кадров в секунду. Телефон при этом не перегружен —
+ * снижать чёткость незачем. Перегруженный телефон даёт рваные кадры. На вход — отсортированные времена кадров.
+ */
+export function isSteady30 (sorted: readonly number[]): boolean
+{
+    const even = sorted.filter((ms) => Math.abs(ms - 1000 / 30) <= 3).length;
+
+    return even >= sorted.length * 0.9;
+}
+
+/**
  * Следит за временем кадров и говорит, когда телефон не тянет текущее качество.
  * Смотрит медиану окна (а не среднее), чтобы единичные всплески — запекание главы карты,
  * сборка мусора — не снижали качество зря.
@@ -48,7 +59,9 @@ export class FrameGovernor
     private readonly samples: number[] = [];
     private quietUntil = 0;
 
-    constructor (private readonly windowSize: number, private readonly slowMs: number, private readonly settleMs: number)
+    constructor (private readonly windowSize: number, private readonly slowMs: number, private readonly settleMs: number,
+        /** Ровные 30 кадров — не слабый телефон, а энергосбережение (так бывает на iPhone; на Android это перегрузка). */
+        private readonly steady30IsFine = false)
     {
     }
 
@@ -79,6 +92,6 @@ export class FrameGovernor
         const median = sorted[Math.floor(sorted.length / 2)];
         this.samples.length = 0;
 
-        return median > this.slowMs;
+        return median > this.slowMs && !(this.steady30IsFine && isSteady30(sorted));
     }
 }

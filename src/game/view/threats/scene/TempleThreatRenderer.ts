@@ -1,3 +1,4 @@
+import { STRINGS } from '../../../../config/strings';
 import type Phaser from 'phaser';
 import type { ThreatType } from '../../../../core/level';
 import type { HeroView } from '../../HeroView';
@@ -134,7 +135,7 @@ export class TempleThreatRenderer extends SceneThreatRenderer
 
         if (act >= 0.3 && act < 0.85)
         {
-            this.say('dig', 'шурх!', this.bx - 120 * u, Math.min(level, this.floorY) - 150 * u, act < 0.75 ? 1 : (0.85 - act) / 0.1);
+            this.say('dig', STRINGS.scene.dig, this.bx - 120 * u, Math.min(level, this.floorY) - 150 * u, act < 0.75 ? 1 : (0.85 - act) / 0.1);
         }
     }
 
