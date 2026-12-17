@@ -144,13 +144,18 @@ describe('HazardDirector', () =>
         expect(d.cover.cells.length).toBe(0);
     });
 
-    it('водопад уносит нижнюю фишку столбца, но не во время хода и без рядов', () =>
+    it('водопад уносит нижнюю фишку столбца, но раз в 8 секунд и не во время хода', () =>
     {
         const board = makeBoard();
         const d = make('vines');
         hold(d, board, 0.45, 0.1);
         expect(d.cover.cols.length).toBe(1);
         const col = d.cover.cols[0];
+
+        for (let t = 0; t < 7.5; t += 0.1)
+        {
+            expect(d.tick(0.1, 0.45, board, false)).toBeNull();
+        }
 
         for (let t = 0; t < 3; t += 0.1)
         {
@@ -159,7 +164,7 @@ describe('HazardDirector', () =>
 
         let falls = 0;
 
-        for (let t = 0; t < 30; t += 0.1)
+        for (let t = 0; t < 40; t += 0.1)
         {
             const bottom = board.grid.get({ row: 7, col })?.id;
             const act = d.tick(0.1, 0.45, board, false);
@@ -169,13 +174,34 @@ describe('HazardDirector', () =>
                 falls++;
                 expect(act.lost[0].tile.id).toBe(bottom);
                 expect(board.grid.get({ row: 7, col })?.id).not.toBe(bottom);
-                expect(act.steps).toHaveLength(1);
                 expect(act.steps[0].cleared).toHaveLength(0);
             }
         }
 
         expect(falls).toBeGreaterThan(3);
+        expect(falls).toBeLessThan(7);
         expect(findMatches(board.grid)).toHaveLength(0);
+    });
+
+    it('ряд, сложившийся от водопада, собирается, а фишки не перекрашиваются', () =>
+    {
+        let rows = 0;
+
+        for (let seed = 1; seed < 60; seed++)
+        {
+            const board = makeBoard(seed);
+            const colors = new Map<number, number>();
+            board.grid.forEach((tile) => tile && colors.set(tile.id, tile.color));
+            const result = board.dropOut([ { row: 7, col: 3 } ], true);
+
+            expect(result.lost).toHaveLength(1);
+            expect(result.recolored).toHaveLength(0);
+            rows += result.steps.slice(1).filter((s) => s.cleared.length >= 3).length;
+            board.grid.forEach((tile) => tile && colors.has(tile.id) && expect(tile.color).toBe(colors.get(tile.id)));
+            expect(findMatches(board.grid)).toHaveLength(0);
+        }
+
+        expect(rows).toBeGreaterThan(0);
     });
 
     it('унесённая фишка цвета цели поднимает угрозу, чужая — нет', () =>
@@ -209,7 +235,7 @@ describe('HazardDirector', () =>
         const keepId = board.grid.get({ row: 7, col: d.cover.cols[0] })?.id;
         let lost = false;
 
-        for (let t = 0; t < 5; t += 0.1)
+        for (let t = 0; t < 20; t += 0.1)
         {
             const act = d.tick(0.1, 0.45, board, false, (id) => id === keepId);
             lost ||= act?.type === 'take' && act.lost.some((l) => l.tile.id === keepId);

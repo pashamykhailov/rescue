@@ -9,9 +9,9 @@ export interface FallRules
     readonly steps: readonly (readonly [number, number, number])[];
 }
 
-export const FALL_RULES: FallRules = { steps: [ [ 0.4, 1, 2 ], [ 0.8, 2, 1.4 ] ] };
+export const FALL_RULES: FallRules = { steps: [ [ 0.4, 1, 8 ], [ 0.8, 2, 8 ] ] };
 
-/** Джунгли: водопад — столбец течёт вниз, нижнюю фишку уносит, сверху падает новая. Трогать можно. */
+/** Джунгли: водопад — столбец течёт вниз, нижнюю фишку уносит, сверху падает новая. Трогать можно. Сложился ряд — собирается сам. */
 export class WaterfallHazard extends HazardBase
 {
     readonly kind: HazardKind = 'fall';
@@ -60,11 +60,11 @@ export class WaterfallHazard extends HazardBase
         this.timer = 0;
         // Нижнюю фишку со сюрпризом не уносим — столбец пропускает очередь.
         const bottom = this.cols.map((col) => ({ row: board.rows - 1, col })).filter((p) => !keep(board.grid.get(p)?.id ?? -1));
-        const result = board.dropOut(bottom);
+        const result = board.dropOut(bottom, true);
 
         if (result.lost.length === 0)
         {
-            // Сдвиг собрал бы ряд сам — водопад чуть ждёт и пробует снова.
+            // Внизу сюрприз, уносить нечего — водопад чуть ждёт и пробует снова.
             this.timer = period * 0.75;
 
             return null;

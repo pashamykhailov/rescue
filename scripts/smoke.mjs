@@ -381,6 +381,61 @@ async function run ()
         });
     }
 
+    // Водопад: столбец течёт, сложившийся ряд собирается сам, картинка совпадает с полем.
+    await step('водопад: столбец течёт, сложившиеся ряды собираются сами', async () =>
+    {
+        await startLevel(21);
+        const rows = await page.evaluate(async () =>
+        {
+            const level = window.__level;
+            const hook = level.onClearStep.bind(level);
+            let rows = 0;
+            level.onClearStep = (step, index) => { rows++; hook(step, index); };
+
+            for (let i = 0; i < 900 && rows < 1; i++)
+            {
+                // Угроза держится на ступени водопада, ждать по 8 секунд не нужно.
+                level.threat.value = 0.5;
+                level.hazards.hazard.timer = 8;
+                await new Promise((r) => setTimeout(r, 100));
+            }
+
+            level.hazards.hazard.timer = 0;
+
+            return rows;
+        });
+        await page.waitForFunction(() => !window.__level.debugInfo().busy, null, { timeout: 10000 });
+        // Фишки ещё пружинят после падения.
+        await page.waitForTimeout(700);
+        const wrong = await page.evaluate(() =>
+        {
+            const { board, view } = window.__level;
+            const wrong = [];
+            board.grid.forEach((tile, pos) =>
+            {
+                const s = view.sprites.get(tile.id);
+
+                if (!s || Math.abs(s.x - view.cellX(pos.col)) > 2 || Math.abs(s.y - view.cellY(pos.row)) > 2 || s.texture.key !== view.textureOf(tile))
+                {
+                    wrong.push(`${pos.row}:${pos.col} ${s ? `${Math.round(s.x - view.cellX(pos.col))},${Math.round(s.y - view.cellY(pos.row))} ${s.texture.key} / ${view.textureOf(tile)}` : 'нет фишки'}`);
+                }
+            });
+
+            return wrong;
+        });
+
+        if (rows < 1 || wrong.length > 0)
+        {
+            throw new Error(`рядов собрано ${rows}, не совпало с полем: ${wrong.join('; ') || '—'}`);
+        }
+
+        await page.evaluate(() => window.__level.setPaused(true));
+        await page.waitForTimeout(400);
+        await tap('Level', 'btn-menu');
+
+        return activeIs('Menu');
+    });
+
     // Плитки-сюрпризы: помощник каждого мира выходит без ошибок, из его сценки можно уйти в меню.
     for (const [ id, world ] of [ [ 3, 'вода' ], [ 8, 'лава' ], [ 13, 'пустыня' ], [ 18, 'мороз' ], [ 23, 'джунгли' ], [ 28, 'космос' ] ])
     {

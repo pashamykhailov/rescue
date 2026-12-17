@@ -237,11 +237,12 @@ export class Board
 
     /**
      * Беда на поле забирает фишки (водопад уносит нижнюю, дыра втягивает соседа): они пропадают без срабатывания
-     * и без счёта, фишки сверху падают на их место, сверху досыпаются новые. Сама беда рядов не собирает:
-     * фишки сдвинутых столбцов, из-за которых сложился бы ряд, перекрашиваются (recolored); не вышло — поле не меняется (lost пуст).
-     * Единственный шаг — падение и досыпание (cleared пуст).
+     * и без счёта, фишки сверху падают на их место, сверху досыпаются новые. Первый шаг — это падение и досыпание (cleared пуст).
+     * cascade = true (водопад): сложившиеся от сдвига ряды собираются обычным каскадом — это следующие шаги.
+     * cascade = false (дыра): сама беда рядов не собирает — фишки сдвинутых столбцов, из-за которых сложился бы ряд,
+     * перекрашиваются (recolored); не вышло — поле не меняется (lost пуст).
      */
-    dropOut (cells: readonly Pos[]): DropOutResult
+    dropOut (cells: readonly Pos[], cascade = false): DropOutResult
     {
         const backup = this.grid.clone();
         const lost: PlacedTile[] = [];
@@ -263,6 +264,15 @@ export class Board
         }
 
         const { falls, spawns } = applyGravity(this.grid, this.factory, this.colors, this.rng);
+
+        if (cascade)
+        {
+            const fall: CascadeStep = { cleared: [], activated: [], created: [], falls, spawns };
+            const steps = [ fall, ...this.resolve(null, []) ];
+
+            return { lost, steps, shuffle: this.ensurePlayable(), recolored: [] };
+        }
+
         // Ряд сложился бы из-за сдвига: фишки сдвинутых столбцов, которые в него попали, перекрашиваются.
         const cols = new Set(lost.map((l) => l.pos.col));
         const recolored = new Map<string, Pos>();

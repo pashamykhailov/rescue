@@ -328,7 +328,6 @@ export class Level extends Phaser.Scene
         }
 
         this.syncFrozen();
-        this.tickHazards(live);
 
         if (event?.type === 'spill')
         {
@@ -338,6 +337,9 @@ export class Level extends Phaser.Scene
         {
             void this.onBully(event.id);
         }
+
+        // После хулигана: если он уже двигает фишки, беда ждёт — иначе оба сдвинут поле в одном кадре.
+        this.tickHazards(live);
 
         this.rescue.setThreat(this.threat.level);
         this.rescue.setStars(this.run.stars);
@@ -399,6 +401,7 @@ export class Level extends Phaser.Scene
         this.boardInput.clearSelection();
         this.usage.hazard_taken += action.lost.length;
         audio.sfx.hazard('take', kind);
+        this.threatAtMoveStart = this.threat.level;
         // Забрало фишку цвета цели — угроза чуть подскакивает (сама не добивает).
         const percent = this.raiseThreat(this.hazards.lossFor(action, this.targetColor));
         const said = STRINGS.hazard.take[kind];
@@ -409,7 +412,15 @@ export class Level extends Phaser.Scene
         }
 
         await this.view.playDropOut(action, action.into, {
-            onStep: (step, index) => this.onCascadeStep(step, index, false),
+            onStep: (step, index) => this.onCascadeStep(step, index, true),
+            // Первый шаг — просто падение; дальше — ряды, которые сложил водопад.
+            onClear: (step, index) =>
+            {
+                if (step.cleared.length > 0)
+                {
+                    this.onClearStep(step, index - 1);
+                }
+            },
             onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
         });
         this.view.recolor(action.recolored, this.board.grid);
