@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "android:sync": "npm run build && cap sync android",
+    "ios:sync": "npm run build && cap sync ios",
     "smoke": "node scripts/smoke.mjs",
     "balance": "vite-node scripts/balance-bot.ts"
   },
@@ -28,6 +29,8 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.7.1",
     "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.7.1",
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/share": "^8.0.3",
     "phaser": "4.3.0",

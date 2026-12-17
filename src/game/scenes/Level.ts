@@ -17,6 +17,7 @@ import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
 import { SurpriseTiles } from '../view/bonus/SurpriseTiles';
+import { BURST } from '../view/ComicBurst';
 import { HazardView } from '../view/hazards/HazardView';
 import { RescueView } from '../view/RescueView';
 import { SuperTargetView } from '../view/SuperTargetView';
@@ -24,7 +25,7 @@ import type { TourStep } from '../view/tour/TourView';
 import { TourView } from '../view/tour/TourView';
 import { renderZoom } from '../view/renderScale';
 import { fitCameraToSafeArea } from '../view/safeArea';
-import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
+import { CREAM_CSS, fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
 import type { LevelSceneData, ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
@@ -37,7 +38,7 @@ type SuperMode = 'idle' | 'targeting' | 'striking';
 const INTRO_GRACE_MS = 1200;
 
 /** Панель паузы (лицевая часть, без толщины рамки). */
-const PAUSE_PANEL = { width: 560, height: 750 } as const;
+const PAUSE_PANEL = { width: 560, height: 782 } as const;
 
 /** Ниже этого угроза не падает, пока идёт урок первого уровня. */
 const LESSON_MIN_THREAT = 0.1;
@@ -160,6 +161,12 @@ export class Level extends Phaser.Scene
             if (settings.hasTip(seenTip('paw')))
             {
                 this.rescue.showPawReady();
+
+                // Пока вспышка посреди экрана, угроза ждёт (помощник её и так держит).
+                if (this.surprises.frozen <= 0)
+                {
+                    this.graceMs = Math.max(this.graceMs, BURST.centerMs);
+                }
             }
         };
 
@@ -328,7 +335,6 @@ export class Level extends Phaser.Scene
         }
 
         this.syncFrozen();
-        this.tickHazards(live);
 
         if (event?.type === 'spill')
         {
@@ -338,6 +344,9 @@ export class Level extends Phaser.Scene
         {
             void this.onBully(event.id);
         }
+
+        // После хулигана: если он уже двигает фишки, беда ждёт — иначе оба сдвинут поле в одном кадре.
+        this.tickHazards(live);
 
         this.rescue.setThreat(this.threat.level);
         this.rescue.setStars(this.run.stars);
@@ -399,6 +408,7 @@ export class Level extends Phaser.Scene
         this.boardInput.clearSelection();
         this.usage.hazard_taken += action.lost.length;
         audio.sfx.hazard('take', kind);
+        this.threatAtMoveStart = this.threat.level;
         // Забрало фишку цвета цели — угроза чуть подскакивает (сама не добивает).
         const percent = this.raiseThreat(this.hazards.lossFor(action, this.targetColor));
         const said = STRINGS.hazard.take[kind];
@@ -409,7 +419,15 @@ export class Level extends Phaser.Scene
         }
 
         await this.view.playDropOut(action, action.into, {
-            onStep: (step, index) => this.onCascadeStep(step, index, false),
+            onStep: (step, index) => this.onCascadeStep(step, index, true),
+            // Первый шаг — просто падение; дальше — ряды, которые сложил водопад.
+            onClear: (step, index) =>
+            {
+                if (step.cleared.length > 0)
+                {
+                    this.onClearStep(step, index - 1);
+                }
+            },
             onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
         });
         this.view.recolor(action.recolored, this.board.grid);
@@ -494,10 +512,14 @@ export class Level extends Phaser.Scene
             if (s.kind === 'helper')
             {
                 this.usage.helper_used++;
-                this.rescue.bonus.startHelper();
+                // Звук помощника — когда он выходит, а не когда появилась вспышка.
+                this.rescue.showHelper(() =>
+                {
+                    audio.sfx.helper(worldOfThreat(this.level.threatType));
+                    haptics.superReady();
+                });
                 this.syncFrozen();
-                audio.sfx.helper(worldOfThreat(this.level.threatType));
-                haptics.superReady();
+                audio.sfx.surprise('helper');
             }
             else if (s.kind === 'rainbow')
             {
@@ -765,7 +787,7 @@ export class Level extends Phaser.Scene
         this.rescue.setTimeFrozen(false);
         this.surpriseTiles.clear();
         this.hazardView.clear();
-        this.rescue.hidePawReady();
+        this.rescue.hideBursts();
         this.boardInput.enabled = false;
         this.boardInput.clearSelection();
         this.view.clearHint();
@@ -1073,7 +1095,7 @@ export class Level extends Phaser.Scene
     private enterTargeting (): void
     {
         this.superMode = 'targeting';
-        this.rescue.hidePawReady();
+        this.rescue.hideBursts();
         this.resetIdle();
         this.boardInput.clearSelection();
         this.boardInput.picker = {
@@ -1303,7 +1325,7 @@ export class Level extends Phaser.Scene
             this.scene.start(SceneKeys.Menu, {});
         }, { kind: theme.id, width: 400, name: 'btn-menu' });
         // Выключатели звуков, музыки, вибрации, тряски и вспышек — срабатывают сразу.
-        const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 112 });
+        const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 124, captions: theme.dark ? CREAM_CSS : STYLE_COLORS.inkCss });
         const box = this.add.container(cx, cy, [ panel.container, title, tag, resume, restart, menu, toggles ]);
 
         // Коробка «выпрыгивает» (новый твин идёт, хотя остальные твины сцены на паузе).

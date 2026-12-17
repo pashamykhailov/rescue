@@ -11,8 +11,9 @@ import { levelY, MAP_K, MAP_WIDTH, worldOfChapter } from '../view/map/layout';
 import { chapterLabel, MAT } from '../view/map/mapArt';
 import { MapView } from '../view/map/MapView';
 import { makeLogoRow } from '../view/brand';
+import { askStatsConsent, backFromDialog, openSettings } from '../view/dialogs';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
-import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, makeSettingsToggles, uiPressFeedback } from '../view/ui';
+import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, uiPressFeedback } from '../view/ui';
 import type { TabId } from '../assets/tabArt';
 import { DifficultySwitch, SWITCH } from '../view/DifficultySwitch';
 import { TabBar } from '../view/tabbar/TabBar';
@@ -38,19 +39,20 @@ const HUD = {
     /** Отступ от краёв карты и от «чёлки». */
     side: 26,
     top: 26,
-    /** Плашка звёзд и выключатели: высота лица, шаг выключателей. */
+    /** Плашка звёзд: высота лица. */
     barH: 80,
-    toggleGap: 94,
     /** Плашка главы под верхней строкой. */
     chapterGap: 24,
     chapterH: 60,
+    /** Шестерёнка «Настройки»: сторона. */
+    aboutSize: 80,
     /** «Играть»: размер и отступ от нижнего меню. */
     playW: 484,
     playH: 128,
     playBottom: 84,
     /** Просвет между переключателем сложности и «Играть». */
     modeGap: 34,
-    /** Верхняя строка (звёзды, выключатели) — поверх экранов вкладок. */
+    /** Верхняя строка (звёзды, шестерёнка) — поверх экранов вкладок. */
     topDepth: 25,
     /** Карта видна чуть ниже верха нижнего меню (под его скруглёнными углами). */
     underBar: 40,
@@ -134,7 +136,10 @@ export class Menu extends Phaser.Scene
     private screen: TabScreen | null = null;
     /** Плашка звёзд: сколько можно потратить. */
     private wallet!: JellyPill;
-    private toggles!: Phaser.GameObjects.Container;
+    /** Шестерёнка: «Об игре» (язык, статистика, документы). */
+    private about!: JellyPill;
+    /** Номер запуска экрана: ответ на вопрос о статистике может прийти уже другому запуску. */
+    private visit = 0;
     /** Каким был вид карты (наряд, печать, игрушки), когда её рисовали. */
     private mapLook = '';
     private vis!: Phaser.Geom.Rectangle;
@@ -212,7 +217,23 @@ export class Menu extends Phaser.Scene
             this.onTab(this.tab, data.resized === true);
         }
 
-        this.planTour(data);
+        const visit = ++this.visit;
+
+        if (settings.statsConsent === null)
+        {
+            // Сначала вопрос о статистике, потом рассказ о новинках.
+            void askStatsConsent().then(() =>
+            {
+                if (visit === this.visit && this.scene.isActive())
+                {
+                    this.planTour(data);
+                }
+            });
+        }
+        else
+        {
+            this.planTour(data);
+        }
 
         // Музыка мира текущего уровня (зазвучит после первого касания — так требует браузер).
         audio.music.play(map.worldOfLevel(this.current), 0);
@@ -273,6 +294,11 @@ export class Menu extends Phaser.Scene
     /** «Назад» на телефоне: с вкладки — на карту; с карты идти некуда. */
     onBack (): boolean
     {
+        if (backFromDialog())
+        {
+            return true;
+        }
+
         if (this.tab === 'world')
         {
             return false;
@@ -312,7 +338,7 @@ export class Menu extends Phaser.Scene
         }
 
         const onMap = id === 'world';
-        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.modeSwitch, this.toggles ].forEach((o) => o.setVisible(onMap));
+        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.modeSwitch, this.about ].forEach((o) => o.setVisible(onMap));
         this.toastTween?.stop();
         this.toast.setAlpha(0);
         this.toCur.setVisible(onMap && this.toCurShown);
@@ -536,11 +562,6 @@ export class Menu extends Phaser.Scene
         pill.add(star);
         this.wallet = pill;
 
-        // Четыре выключателя (звук, музыка, вибрация, тряска и вспышки), правый — у края.
-        this.toggles = makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap * 1.5, barY, {
-            size: HUD.barH, gap: HUD.toggleGap, onKind: 'cream', offKind: 'muted'
-        }).setDepth(HUD.topDepth);
-
         // Плашка главы (меняется при прокрутке).
         this.chipY = barY + HUD.barH / 2 + 14 + HUD.chapterGap + HUD.chapterH / 2;
         this.chip = this.add.graphics().setDepth(10);
@@ -550,6 +571,19 @@ export class Menu extends Phaser.Scene
         this.chipWorld = this.add.text(0, this.chipY + 1, '', {
             fontFamily: FONT_FAMILY, fontSize: '25px', fontStyle: 'bold', color: CREAM_CSS
         }).setOrigin(0, 0.5).setAlpha(0.8).setDepth(10);
+
+        // Шестерёнка: все настройки — в одном окне, в цвет главы на экране.
+        this.about = new JellyPill(this, right - HUD.aboutSize / 2, barY, '', {
+            kind: 'cream', width: HUD.aboutSize, faceHeight: HUD.aboutSize, name: 'btn-about'
+        }).setDepth(HUD.topDepth);
+        const gear = this.drawGear();
+        this.about.add(gear);
+        this.bindPress(this.about, [ gear ], () =>
+        {
+            uiPressFeedback();
+            const c = WORLD_HUD[worldOfChapter(this.shownChapter)];
+            openSettings({ face: c.chip, dark: c.chipDark });
+        });
 
         // «Играть»: номер уровня и образ Лапкинса.
         const playY = barTop - HUD.playBottom - HUD.playH / 2 - 14;
@@ -577,6 +611,23 @@ export class Menu extends Phaser.Scene
         this.toastBg = this.add.graphics();
         this.toastText = this.add.text(0, 0, '', { fontFamily: FONT_FAMILY, fontSize: '28px', fontStyle: 'bold', color: CREAM_CSS }).setOrigin(0.5);
         this.toast = this.add.container(MAP_WIDTH / 2, this.chipY + 110, [ this.toastBg, this.toastText ]).setDepth(HUD.topDepth + 1).setAlpha(0);
+    }
+
+    private drawGear (): Phaser.GameObjects.Graphics
+    {
+        const g = this.add.graphics();
+        g.fillStyle(STYLE_COLORS.ink, 1);
+
+        for (let i = 0; i < 8; i++)
+        {
+            const a = i * Math.PI / 4;
+            g.fillCircle(Math.cos(a) * 19, Math.sin(a) * 19, 6);
+        }
+
+        g.lineStyle(10, STYLE_COLORS.ink, 1);
+        g.strokeCircle(0, 0, 13);
+
+        return g;
     }
 
     private createPlayButton (x: number, y: number, sub: string): void

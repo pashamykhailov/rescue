@@ -60,6 +60,10 @@ export interface Analytics
     track<K extends keyof AnalyticsEvents> (event: K, props: AnalyticsEvents[K]): void;
     /** Необработанная ошибка игры. */
     error (error: unknown): void;
+    /** Решение игрока. Пока не разрешил — ничего не копится и не отправляется; запретил — номер стирается. */
+    setAllowed (allowed: boolean): void;
+    /** Случайный номер игрока в сервисе (чтобы он мог попросить удалить свои данные); нет — null. */
+    playerId (): string | null;
 }
 
 /** Ничего не отправляет: разработка, автопроверки, тесты. */
@@ -68,6 +72,13 @@ export class NoopAnalytics implements Analytics
     track (): void { /* выключено */ }
 
     error (): void { /* выключено */ }
+
+    setAllowed (): void { /* выключено */ }
+
+    playerId (): null
+    {
+        return null;
+    }
 }
 
 /** Общие итоги забега для level_won / level_lost / level_left. */

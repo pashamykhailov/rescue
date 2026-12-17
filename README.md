@@ -111,7 +111,8 @@ src/
   levels/               один JSON-файл на уровень
   config/
     gameConfig.ts       настраиваемые числа: раскладка, тайминги, эффекты, пулы
-    strings.ts          тексты интерфейса
+    strings.ts          тексты интерфейса: язык и объект STRINGS
+    lang/               сами тексты: ru.ts (образец), uk.ts, en.ts
   storage/              KeyValueStorage (+ localStorage-адаптер), ProgressStore, SettingsStore и PlayerStore (кошелёк и покупки)
 tests/                  юнит-тесты Vitest
 ```
@@ -174,7 +175,7 @@ tests/                  юнит-тесты Vitest
 
 | Сюрприз | С уровня | Что делает |
 |---|---|---|
-| Помощник мира | 3 | угроза стоит около 5 секунд, в сцене — помощник (подлодка, пёсик, пылесос, иглу, вертолёт, пришелец) |
+| Помощник мира | 3 | посреди экрана — вспышка с его портретом, угроза стоит около 8,5 секунды (6 с работает сам помощник), в сцене — помощник (подлодка, пёсик, пылесос, иглу, вертолёт, пришелец) |
 | Радужная | 6 | подходит к любому цвету |
 | Протечка | 11 | не собрал за 8 с — угроза +5 % (но не выше 97 %) |
 | Липучка | 16 | не двигается, пока рядом не соберут ряд |
@@ -204,7 +205,7 @@ tests/                  юнит-тесты Vitest
 1. Если тип новый, добавьте его в `THREAT_TYPES` в `src/core/level.ts`.
 2. Создайте класс в `src/game/view/threats/`, реализующий интерфейс `ThreatRenderer` (`setLevel`, `update`, `pulse`, `destroy`). Для жидкостей достаточно унаследоваться от `LiquidThreatRenderer` и задать стиль: цвета, волну, частицы (см. `WaterThreatRenderer.ts`, `LavaThreatRenderer.ts`).
 3. Зарегистрируйте фабрику в `src/game/view/threats/index.ts`. Реестр объявлен как `Record<ThreatType, …>`, поэтому TypeScript не соберёт проект, пока для нового типа нет записи.
-4. Добавьте подписи в `src/config/strings.ts` (`threat`, `threatName`) и цвет шкалы в `GAUGE_COLORS` в `RescueView.ts`.
+4. Добавьте подписи на трёх языках в `src/config/lang/` (`threat`, `threatName`) и цвет шкалы в `GAUGE_COLORS` в `RescueView.ts`.
 
 Сейчас `fire`, `freeze` и `crush` — заглушки на `PlaceholderThreatRenderer`: полупрозрачный прямоугольник с подписью. Уровни с ними уже играбельны.
 
@@ -246,12 +247,12 @@ tests/                  юнит-тесты Vitest
 - **Эффекты** — `Sfx.ts`: каждый метод — «рецепт» (осцилляторы, шум, фильтры). Чтобы поменять звук, правьте частоты (`freq`/`freqEnd`), длительность (`dur`, секунды), громкость (`gain`) и фильтр в нужном методе: `select`, `swap`, `invalid`, `match` (тон растёт по мажорной пентатонике с каждым шагом каскада, 4 тембра наугад, расстройка ±3.5%), `lineZap`, `bomb`, `relief` (вода — бульканье, лава — шипение), `panicAlarm`, `hero` (голос Лапкинса: тарабарщина «ой-ой» / «фух» / радость — гласные через форманты), `winJingle`, `loseWah`, `click`, `timerTick`, `countTick`.
 - **Музыка** — `Music.ts`: генеративная петля (пэд-аккорд на такт, бас, щипковая мелодия по пентатонике), вода — мажор, лава — минор. С ростом угрозы растут темп (`MUSIC_TEMPO` в `tuning.ts`) и плотность нот, добавляются хэт и бочка. На паузе музыка затихает и не планируется.
 - **Чистая логика** (тон по шагу каскада, выбор вариации, темп от угрозы) — `tuning.ts`, тесты — `tests/audio.test.ts`.
-- **Вибрация** — `src/game/haptics/`: интерфейс `Haptics` (`tick/select/match(step)/special/invalid/win/lose`), рисунки — `hapticPattern()`, ограничитель частоты — `HAPTIC_MIN_GAP` (всё в `Haptics.ts`, тесты — `tests/haptics.test.ts`). Реализация для веба — `WebHaptics` (`navigator.vibrate`, работает в Android Chrome; в iOS Safari API нет — подставляется `NoopHaptics`).
+- **Вибрация** — `src/game/haptics/`: интерфейс `Haptics` (`tick/select/match(step)/special/invalid/win/lose`), рисунки — `hapticPattern()`, ограничитель частоты — `HAPTIC_MIN_GAP` (всё в `Haptics.ts`, тесты — `tests/haptics.test.ts`). Реализация для веба — `WebHaptics` (`navigator.vibrate`, работает в Android Chrome; в iOS Safari API нет — подставляется `NoopHaptics`, кнопка вибрации скрыта); в приложении для iPhone — `CapacitorHaptics`.
 - **Переход на Capacitor**: написать `CapacitorHaptics extends PatternHaptics` с драйвером из `@capacitor/haptics` (`Haptics.impact` для коротких, `Haptics.vibrate` для рисунков) и подставить его вместо `createWebHaptics(...)` в `src/game/services.ts` — больше ничего менять не нужно.
 - **Покупки за звёзды** — `PlayerStore` (`src/storage/PlayerStore.ts`, ключ `minty.player`): кошелёк, таланты, одежда, домик, магазин. Цены и числа — `src/core/talents.ts`, `wear.ts`, `goods.ts`; что они меняют на уровне — `src/core/perks.ts`.
 - **Обучение и новинки** — список и условия показа в `src/core/tour.ts` (`FEATURES`), шаги — `src/game/tours.ts`, тексты — `STRINGS.tour`, вид — `src/game/view/tour/TourView.ts`. Новая функция = одна запись в каждом из первых трёх мест: наклейка «Новое» на вкладке и подсветка появятся сами. Посмотреть заново — очистить `localStorage`.
 - **Статистика** — `src/game/analytics/` (PostHog, EU): отправляет только выложенная игра, дев-сервер и проверки молчат. Список событий — `Analytics.ts`, ключ (публичный) — `src/config/analytics.ts`.
-- **Настройки** (звуки, музыка, вибрация) — `SettingsStore` (`src/storage/SettingsStore.ts`, ключ `minty.settings`, по умолчанию всё включено). Выключатели-желе — `makeSettingsToggles` в `view/ui.ts` (в меню справа от мишки и в меню паузы), действуют сразу.
+- **Настройки** (звуки, музыка, вибрация) — `SettingsStore` (`src/storage/SettingsStore.ts`, ключ `minty.settings`, по умолчанию всё включено). Выключатели-желе — `makeSettingsToggles` в `view/ui.ts` (в меню паузы), на карте — окно «Настройки» под шестерёнкой (`openSettings` в `view/dialogs.ts`); действуют сразу.
 - «Сочность» анимаций (задержка падения по столбцам, нарастание каскада, микропауза и ударная волна у спецфишек, замедление на победном ходе, «На волоске!») настраивается в `FEEL` (`src/config/gameConfig.ts`).
 - Качество звука в автотестах не проверить — только на слух, на телефоне (и с наушниками, и через динамик).
 

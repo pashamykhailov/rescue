@@ -1,3 +1,4 @@
+import { STRINGS } from '../../../../config/strings';
 import type Phaser from 'phaser';
 import type { ThreatType } from '../../../../core/level';
 import type { HeroView } from '../../HeroView';
@@ -302,7 +303,7 @@ export class SeaThreatRenderer extends SceneThreatRenderer
 
         if (t > 0.15)
         {
-            this.say('hiss', 'пшшш', hx + 40, hy + 30, 0.55 + 0.3 * Math.sin(time * 8), 20, false);
+            this.say('hiss', STRINGS.scene.hiss, hx + 40, hy + 30, 0.55 + 0.3 * Math.sin(time * 8), 20, false);
         }
     }
 
@@ -349,7 +350,7 @@ export class SeaThreatRenderer extends SceneThreatRenderer
         g.lineTo(px + 26, py + 6);
         g.lineTo(this.bx - 80 * u, ringY + 4);
         g.strokePath();
-        this.say('pump', 'пых-пых!', px - 20, py + 40, pulse > 0.15 ? 1 : pulse / 0.15);
+        this.say('pump', STRINGS.scene.pump, px - 20, py + 40, pulse > 0.15 ? 1 : pulse / 0.15);
     }
 }
 

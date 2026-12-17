@@ -6,6 +6,8 @@ import type { LevelData } from '../../core/level';
 import type { RoomTheme } from '../../config/gameConfig';
 import { colorIndexOf } from '../../core/level';
 import { worldOfThreat } from '../../core/chapters';
+import type { WorldId } from '../../core/chapters';
+import { SURPRISE_RULES } from '../../core/surprises';
 import { HERO_LINES } from '../assets/heroArt';
 import { HUD_FLASK, HUD_PILL, RELIEF_PILL } from '../assets/placeholders';
 import { hudTextureKeys, TEX, tileTextureKey } from '../assets/textureKeys';
@@ -19,7 +21,7 @@ import { GoalIntroView } from './GoalIntroView';
 import { buildRoom } from './RoomView';
 import { visibleRect } from './safeArea';
 import { SuperMeterView } from './SuperMeterView';
-import { BURST_GOLD, ComicBurst } from './ComicBurst';
+import { BURST, BURST_GOLD, BURST_MINT, ComicBurst } from './ComicBurst';
 import { ThreatNumeral } from './ThreatNumeral';
 import { FONT_HEAVY, hudPill, makeText } from './ui';
 import type { Stars } from '../../core/rescueRun';
@@ -81,6 +83,11 @@ export class RescueView
     readonly superMeter: SuperMeterView;
     /** Комикс-вспышка «ЛАПКА ГОТОВА!» под шкалой лапки. */
     private readonly pawBurst: ComicBurst;
+    private readonly helperBurst: ComicBurst;
+    /** Лапка зарядилась, пока летела вспышка помощника: её вспышка — сразу после. */
+    private pawWaits = false;
+    private readonly world: WorldId;
+    private readonly helperSec: number;
     private readonly hudY: number;
     /** Сценки бонусов: помощник мира и радужный бриллиант. */
     readonly bonus: BonusScene;
@@ -221,7 +228,11 @@ export class RescueView
         // Шкала супер-приёма «Лапка-батарейка» — на месте бывшей плашки «Уровень N» (номер уровня — в паузе и заставке).
         // Выше затемнения режима выбора цвета: она и есть кнопка «отмена».
         this.superMeter = new SuperMeterView(scene, 24, hudY, hudKeys.pill, hud, DEPTH.hud + 2, onSuper);
-        this.pawBurst = new ComicBurst(scene, DEPTH.hud + 3);
+        // Затемнение вспышки — под шкалой лапки: она остаётся яркой.
+        this.pawBurst = new ComicBurst(scene, DEPTH.hud + 3, DEPTH.hud + 1.9);
+        this.helperBurst = new ComicBurst(scene, DEPTH.hud + 3.1, DEPTH.hud + 1.9);
+        this.world = worldOfThreat(level.threatType);
+        this.helperSec = helperSec;
         this.hudY = hudY;
 
         // Цель и звёзды: кремовая плашка; при панике — тревожная (красная / красно-оранжевая).
@@ -729,13 +740,55 @@ export class RescueView
     /** Лапка зарядилась: вспышка «ЛАПКА ГОТОВА!» под шкалой, хвостиком на кнопку-лапку. */
     showPawReady (): void
     {
+        if (this.helperBurst.flying)
+        {
+            this.pawWaits = true;
+
+            return;
+        }
+
         const paw = this.superMeter.pawPos;
-        this.pawBurst.show(250, this.hudY + 190, 440, 220, STRINGS.super.burst, STRINGS.super.burstSub, BURST_GOLD, 2200, { x: paw.x + 30, y: paw.y + 34 });
+        this.pawBurst.show({
+            look: BURST_GOLD,
+            picture: { key: TEX.superPawGold, height: 232, maxW: 240, y: -168 },
+            title: STRINGS.super.burst,
+            titleSize: 80,
+            titleY: 26,
+            note: STRINGS.super.burstNote,
+            centerMs: BURST.centerMs,
+            flyMs: BURST.flyMs,
+            dim: 0.6,
+            to: { x: 250, y: this.hudY + 190 },
+            stay: { title: STRINGS.super.burstStay, tailTo: { x: paw.x + 30, y: paw.y + 34 } }
+        });
     }
 
-    hidePawReady (): void
+    /** Собрали помощника: вспышка с его портретом улетает в сцену, и там он выходит (onArrive). */
+    showHelper (onArrive: () => void): void
     {
+        const { name, does } = STRINGS.surprise.come[this.world];
+        this.bonus.startHelper(onArrive);
+        this.pawBurst.hurry();
+        this.helperBurst.show({
+            look: BURST_MINT,
+            picture: { key: this.bonus.portraitKey, height: 290, maxW: 380, y: -88 },
+            title: name,
+            titleSize: 72,
+            titleY: 98,
+            note: STRINGS.surprise.comeFor(does, this.helperSec),
+            centerMs: SURPRISE_RULES.helperFlySec * 1000 - BURST.flyMs,
+            flyMs: BURST.flyMs,
+            dim: 0.45,
+            to: this.bonus.landing
+        });
+    }
+
+    /** Игрок нажал на лапку или уровень кончился: вспышки больше не нужны. */
+    hideBursts (): void
+    {
+        this.pawWaits = false;
         this.pawBurst.hide();
+        this.helperBurst.hide();
     }
 
     update (time: number, delta: number): void
@@ -759,6 +812,14 @@ export class RescueView
         this.updateBubble(delta);
         this.updateHits(delta);
         this.superMeter.update(delta);
+        this.pawBurst.update(delta);
+        this.helperBurst.update(delta);
+
+        if (this.pawWaits && !this.helperBurst.flying)
+        {
+            this.pawWaits = false;
+            this.showPawReady();
+        }
 
         if (this.frozen)
         {

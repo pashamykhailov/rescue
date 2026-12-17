@@ -62,6 +62,24 @@ describe('SettingsStore', () =>
         expect(b.takeTip('bully')).toBe(true);
     });
 
+    it('согласие на статистику: в старых сохранениях его нет, ответ и язык запоминаются', async () =>
+    {
+        const storage = new MemoryStorage();
+        await storage.set('minty.settings', JSON.stringify({ version: 1, sfx: false, stats: 'yes', lang: 'xx' }));
+        const a = new SettingsStore(storage);
+        await a.load();
+        expect(a.statsConsent).toBeNull();
+        expect(a.language).toBeNull();
+        await a.setStatsConsent(false);
+        await a.setLanguage('uk');
+
+        const b = new SettingsStore(storage);
+        await b.load();
+        expect(b.statsConsent).toBe(false);
+        expect(b.language).toBe('uk');
+        expect(b.values.sfx).toBe(false);
+    });
+
     it('сообщает подписчикам сразу; отписка работает', async () =>
     {
         const store = new SettingsStore(new MemoryStorage());

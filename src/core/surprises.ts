@@ -28,7 +28,11 @@ export interface SurpriseRules
     readonly prankGap: Range;
     /** Доля радужных среди бонусов. */
     readonly rainbowShare: number;
-    /** Помощник прилетает helperIntroSec и держит угрозу helperSec; всё это время она стоит. */
+    /**
+     * Сначала helperFlySec посреди экрана висит и улетает в сцену вспышка с его портретом (взгляд уходит с поля),
+     * потом помощник выходит helperIntroSec и держит угрозу helperSec; всё это время она стоит.
+     */
+    readonly helperFlySec: number;
     readonly helperIntroSec: number;
     readonly helperSec: number;
     /** Протечка: сколько ждёт, сколько добавляет угрозы и выше какой отметки сама не поднимет. */
@@ -52,8 +56,9 @@ export const SURPRISE_RULES: SurpriseRules = {
     firstPrank: [ 14, 22 ],
     prankGap: [ 20, 30 ],
     rainbowShare: 0.3,
+    helperFlySec: 1.7,
     helperIntroSec: 0.9,
-    helperSec: 4,
+    helperSec: 6,
     leakSec: 8,
     leakThreat: 0.05,
     leakCeiling: 0.97,
@@ -152,7 +157,7 @@ export class SurpriseDirector
 
             if (this.bonus.kind === 'helper')
             {
-                this.freezeLeft = this.rules.helperIntroSec + this.rules.helperSec;
+                this.freezeLeft = this.rules.helperFlySec + this.rules.helperIntroSec + this.rules.helperSec;
             }
 
             this.bonus = null;

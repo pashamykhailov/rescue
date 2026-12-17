@@ -391,8 +391,15 @@ export function drawBrandWord (c: Ctx, name: string, dark: boolean): void
     c.scale(t.scale, t.scale);
     // Блок макета: слово с базовой линией 108, подпись — 160; центр блока ≈ 106.
     c.translate(0, -106);
-    jellyWord(c, name, 0, 108, 74, { len: 252, sw: 11, depth: 7, glow: dark ? '#3BDDB0' : undefined });
-    latinName(c, 0, 160, 25, dark ? CREAM : INK);
+    const latin = name === 'Pawkins';
+    jellyWord(c, name, 0, latin ? 130 : 108, 74, { len: 252, sw: 11, depth: 7, glow: dark ? '#3BDDB0' : undefined });
+
+    // В английской игре имя уже написано латиницей — второй раз не нужно.
+    if (!latin)
+    {
+        latinName(c, 0, 160, 25, dark ? CREAM : INK);
+    }
+
     c.restore();
 }
 

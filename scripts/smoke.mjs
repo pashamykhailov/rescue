@@ -69,7 +69,7 @@ async function run ()
     // и победная анимация не успевает доиграть. Без видеокарты (Linux/CI) — программный WebGL.
     const gpu = process.platform === 'win32' ? [ '--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist' ] : [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ];
     const browser = await chromium.launch({ executablePath: CHROME, args: gpu });
-    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })).newPage();
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, locale: 'ru-RU' })).newPage();
 
     page.on('pageerror', (e) => errors.push(`ошибка: ${e.message}`));
     page.on('console', (m) =>
@@ -161,7 +161,7 @@ async function run ()
         if (!sessionStorage.getItem('lesson') && !localStorage.getItem('minty.settings'))
         {
             const tips = [ 'start', 'mode', 'hero', 'talents', 'shop', 'social', 'level', 'paw' ].map((id) => `tour:${id}`);
-            localStorage.setItem('minty.settings', JSON.stringify({ version: 1, tips }));
+            localStorage.setItem('minty.settings', JSON.stringify({ version: 1, tips, stats: false }));
         }
     });
 
@@ -381,6 +381,97 @@ async function run ()
         });
     }
 
+    // Лапка зарядилась: вспышка посреди экрана (угроза ждёт) → улетает наверх → пропадает; нажали лапку — исчезает сразу.
+    await step('лапка готова: вспышка в центре → наверху → пропала; нажатие убирает её', async () =>
+    {
+        await startLevel(3);
+        const charge = () => page.evaluate(() => { window.__level.graceMs = 0; window.__level.debugSetCharge(1); });
+        await charge();
+        await page.waitForFunction(() => window.__level.rescue.pawBurst.flying, null, { timeout: 5000 });
+        const before = await page.evaluate(() => window.__level.threat.value);
+        await page.waitForTimeout(700);
+
+        if (await page.evaluate(() => window.__level.threat.value) !== before)
+        {
+            throw new Error('угроза растёт, пока вспышка посреди экрана');
+        }
+
+        await page.waitForFunction(() => window.__level.rescue.pawBurst.small.visible, null, { timeout: 10000 });
+        await page.waitForFunction(() => !window.__level.rescue.pawBurst.small.visible, null, { timeout: 10000 });
+        await startLevel(3);
+        await charge();
+        await page.waitForFunction(() => window.__level.rescue.pawBurst.flying && window.__level.rescue.superMeter.ready, null, { timeout: 5000 });
+        await tap('Level', 'btn-super');
+        await page.waitForTimeout(200);
+
+        if (await page.evaluate(() => window.__level.rescue.pawBurst.flying || window.__level.superMode !== 'targeting'))
+        {
+            throw new Error('лапку нажали, а вспышка осталась или выбор цвета не начался');
+        }
+
+        await tap('Level', 'btn-super');
+        await page.evaluate(() => window.__level.setPaused(true));
+        await page.waitForTimeout(400);
+        await tap('Level', 'btn-menu');
+
+        return activeIs('Menu');
+    });
+
+    // Водопад: столбец течёт, сложившийся ряд собирается сам, картинка совпадает с полем.
+    await step('водопад: столбец течёт, сложившиеся ряды собираются сами', async () =>
+    {
+        await startLevel(21);
+        const rows = await page.evaluate(async () =>
+        {
+            const level = window.__level;
+            const hook = level.onClearStep.bind(level);
+            let rows = 0;
+            level.onClearStep = (step, index) => { rows++; hook(step, index); };
+
+            for (let i = 0; i < 900 && rows < 1; i++)
+            {
+                // Угроза держится на ступени водопада, ждать по 8 секунд не нужно.
+                level.threat.value = 0.5;
+                level.hazards.hazard.timer = 8;
+                await new Promise((r) => setTimeout(r, 100));
+            }
+
+            level.hazards.hazard.timer = 0;
+
+            return rows;
+        });
+        await page.waitForFunction(() => !window.__level.debugInfo().busy, null, { timeout: 10000 });
+        // Фишки ещё пружинят после падения.
+        await page.waitForTimeout(700);
+        const wrong = await page.evaluate(() =>
+        {
+            const { board, view } = window.__level;
+            const wrong = [];
+            board.grid.forEach((tile, pos) =>
+            {
+                const s = view.sprites.get(tile.id);
+
+                if (!s || Math.abs(s.x - view.cellX(pos.col)) > 2 || Math.abs(s.y - view.cellY(pos.row)) > 2 || s.texture.key !== view.textureOf(tile))
+                {
+                    wrong.push(`${pos.row}:${pos.col} ${s ? `${Math.round(s.x - view.cellX(pos.col))},${Math.round(s.y - view.cellY(pos.row))} ${s.texture.key} / ${view.textureOf(tile)}` : 'нет фишки'}`);
+                }
+            });
+
+            return wrong;
+        });
+
+        if (rows < 1 || wrong.length > 0)
+        {
+            throw new Error(`рядов собрано ${rows}, не совпало с полем: ${wrong.join('; ') || '—'}`);
+        }
+
+        await page.evaluate(() => window.__level.setPaused(true));
+        await page.waitForTimeout(400);
+        await tap('Level', 'btn-menu');
+
+        return activeIs('Menu');
+    });
+
     // Плитки-сюрпризы: помощник каждого мира выходит без ошибок, из его сценки можно уйти в меню.
     for (const [ id, world ] of [ [ 3, 'вода' ], [ 8, 'лава' ], [ 13, 'пустыня' ], [ 18, 'мороз' ], [ 23, 'джунгли' ], [ 28, 'космос' ] ])
     {
@@ -392,9 +483,15 @@ async function run ()
                 window.__level.debugSurprise('helper');
                 window.__level.debugCollect();
 
+                // Вспышка с портретом — посреди экрана, помощник ещё не вышел.
+                if (!window.__level.rescue.helperBurst.flying)
+                {
+                    throw new Error('нет вспышки с портретом помощника');
+                }
+
                 return window.__level.threat.value;
             });
-            await page.waitForTimeout(1800);
+            await page.waitForFunction(() => window.__level.rescue.bonus.age > 0.3, null, { timeout: 10000 });
             const after = await page.evaluate(() => window.__level.threat.value);
             await page.evaluate(() => window.__level.setPaused(true));
             await page.waitForTimeout(400);
@@ -457,6 +554,8 @@ async function run ()
         }, completed);
         await page.goto(URL);
         await activeIs('Menu', 60000);
+        // Сначала вопрос о статистике, обучение — после ответа.
+        await page.click('#consent-no', { timeout: 10000 });
     };
     const tourStep = (key, n) => page.waitForFunction(({ key, n }) =>
     {
@@ -536,6 +635,61 @@ async function run ()
         await startLevel(31);
 
         return page.evaluate(() => window.__level.usage.paw_used === 0 && window.__level.usage.second_chance === false);
+    });
+
+    const savedSettings = () => page.evaluate(() => JSON.parse(localStorage.getItem('minty.settings') ?? '{}'));
+
+    await step('согласие: вопрос до обучения, «Назад» — не ответ, «Не сейчас» запоминается и больше не спрашиваем', async () =>
+    {
+        await page.evaluate(() => { sessionStorage.setItem('lesson', '1'); localStorage.clear(); });
+        await page.goto(URL);
+        await activeIs('Menu', 60000);
+        await page.waitForSelector('#consent');
+        await page.waitForTimeout(800);
+        const held = await page.evaluate(() => window.__back() && !!document.getElementById('consent') && !window.__game.scene.getScene('Menu').tour);
+        const unanswered = typeof (await savedSettings()).stats !== 'boolean';
+        await page.click('#consent-no');
+        const tour = await tourStep('Menu', 0);
+        const no = (await savedSettings()).stats === false;
+        await page.reload();
+        await activeIs('Menu', 60000);
+        await page.waitForTimeout(1200);
+
+        return held && unanswered && tour && no && await page.locator('#consent').count() === 0;
+    });
+
+    await step('«Настройки»: шестерёнка → звук, музыка, вибрация, тряска → статистика вкл/выкл → украинский язык → «Назад» закрывает', async () =>
+    {
+        await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+        await page.goto(URL);
+        await activeIs('Menu', 60000);
+        await page.waitForTimeout(600);
+        await tap('Menu', 'btn-about');
+        // Каждая кнопка выключает свою настройку и включает обратно.
+        let flips = true;
+
+        for (const key of [ 'sfx', 'music', 'vibration', 'effects' ])
+        {
+            await page.click(`#set-${key}`);
+            flips &&= (await savedSettings())[key] === false;
+            await page.click(`#set-${key}`);
+            flips &&= (await savedSettings())[key] === true;
+        }
+
+        await page.click('#stats-toggle');
+        const on = (await savedSettings()).stats === true;
+        await page.click('#stats-toggle');
+        const off = (await savedSettings()).stats === false;
+        await page.click('#lang-uk');
+        await page.waitForFunction(() => document.documentElement.lang === 'uk' && window.__game?.scene.isActive('Menu'), null, { timeout: 60000 });
+        await page.waitForTimeout(600);
+        const kept = (await savedSettings()).lang === 'uk' && (await savedSettings()).stats === false;
+        await tap('Menu', 'btn-about');
+        const links = await page.evaluate(async () => Promise.all([ 'about-policy', 'about-terms' ].map(async (id) =>
+            (await (await fetch(document.getElementById(id).href)).text()).includes('lang="uk"'))));
+        const closed = await page.evaluate(() => window.__back() && !document.getElementById('about'));
+
+        return flips && on && off && kept && links.every(Boolean) && closed;
     });
 
     await step('первый запуск: «Играть» → урок на уровне → угроза стоит, потом пошла', async () =>

@@ -8,11 +8,14 @@ import { drawAlien, drawDog, drawHeli, drawIgloo, drawSub, drawVacuum, drawWhirl
 import type { Ctx } from '../../assets/heroKit';
 import { heroTextureKey, TEX, tileTextureKey } from '../../assets/textureKeys';
 import type { HeroView } from '../HeroView';
-import { renderZoom } from '../renderScale';
+import { BURST_MINT } from '../ComicBurst';
+import { addHiResCanvas, renderZoom } from '../renderScale';
 import type { ThreatArea } from '../threats/ThreatRenderer';
 import { clamp01, lerp, Poly } from '../threats/scene/SceneThreatRenderer';
 import { FONT_HEAVY } from '../ui';
 
+/** Пока вспышка с портретом летит в сцену, помощник ещё не вышел (age < 0). */
+const FLY = SURPRISE_RULES.helperFlySec;
 const IN = SURPRISE_RULES.helperIntroSec;
 const OUT = 0.8;
 /** Сколько мишка держит радужный бриллиант, с. */
@@ -22,8 +25,21 @@ const BOX = { w: 320, h: 344, ox: 168, oy: 312 } as const;
 /** Холст перерисовывается не каждый кадр: 30 раз в секунду хватает, телефону легче. */
 const REDRAW_SEC = 1 / 30;
 const MAX_RES = 1.5;
+const PORTRAIT_SCALE = 1.8;
 const GEM_TILES = 14;
 const LIVE_TEXTURE = 'bonus-live';
+/** Портрет помощника для вспышки: текстура и рамка рисунка каждого (слева, сверху, справа, снизу от точки опоры). */
+const PORTRAIT = 'bonus-portrait';
+const PORTRAIT_BOX: Readonly<Record<WorldId, readonly [number, number, number, number]>> = {
+    water: [ -134, -200, 116, 4 ],
+    lava: [ -74, -136, 98, 6 ],
+    sand: [ -156, -121, 74, 19 ],
+    snow: [ -109, -190, 108, 12 ],
+    vines: [ -158, -114, 116, 18 ],
+    air: [ -90, -154, 101, 9 ]
+};
+/** Где помощник выходит — относительно мишки (туда летит вспышка). */
+const LAND_DX: Readonly<Record<WorldId, number>> = { water: -15, lava: -130, sand: -130, snow: -60, vines: -20, air: -135 };
 
 const easeOut = (u: number): number => 1 - Math.pow(1 - clamp01(u), 3);
 const back = (u: number): number =>
@@ -73,6 +89,7 @@ export class BonusScene
     private readonly under: Phaser.GameObjects.Graphics;
     private readonly over: Phaser.GameObjects.Graphics;
     private readonly clockText: Phaser.GameObjects.Text;
+    private readonly clockUnit: Phaser.GameObjects.Text;
     private readonly word: Phaser.GameObjects.Text;
     private readonly gem: Phaser.GameObjects.Image;
     private readonly rays: Phaser.GameObjects.Image;
@@ -83,6 +100,7 @@ export class BonusScene
     private age = 0;
     private time = 0;
     private sinceDraw = 0;
+    private onArrive: (() => void) | null = null;
 
     constructor (scene: Phaser.Scene, hero: HeroView, place: BonusPlace)
     {
@@ -116,7 +134,8 @@ export class BonusScene
             .setDisplaySize(this.W, this.B - ceiling).setDepth(front - 0.05).setVisible(false);
         this.under = scene.add.graphics().setDepth(hero.depth - 0.05);
         this.over = scene.add.graphics().setDepth(front + 0.1);
-        this.clockText = text(34);
+        this.clockText = text(52).setColor('#ffffff').setStroke(STYLE_COLORS.inkCss, 12);
+        this.clockUnit = text(22).setText(STRINGS.surprise.sec);
         this.word = text(26);
         this.rays = scene.add.image(0, 0, TEX.gemRays).setDepth(hero.depth - 0.04).setVisible(false);
         this.gem = scene.add.image(0, 0, TEX.gem).setDepth(front + 0.12).setVisible(false);
@@ -133,6 +152,48 @@ export class BonusScene
             const art = scene.textures.get(heroTextureKey(hero.outfit, 'calm')).getSourceImage() as HTMLCanvasElement;
             c.drawImage(art, x - (footX / unit) * s, y - (footY / unit) * s, (width / unit) * s, (height / unit) * s);
         };
+        this.paintPortrait(scene);
+    }
+
+    /** Текстура с портретом помощника этого мира. */
+    get portraitKey (): string
+    {
+        return PORTRAIT;
+    }
+
+    /** Куда должен прилететь взгляд: место, где выйдет помощник. */
+    get landing (): { x: number; y: number }
+    {
+        return { x: this.hero.feetX + LAND_DX[this.place.world], y: this.hero.artY(-90) };
+    }
+
+    private paintPortrait (scene: Phaser.Scene): void
+    {
+        const { world } = this.place;
+        const [ x0, y0, x1, y1 ] = PORTRAIT_BOX[world];
+
+        // Портрет прошлого уровня — другой мир или другой образ мишки.
+        if (scene.textures.exists(PORTRAIT))
+        {
+            scene.textures.remove(PORTRAIT);
+        }
+
+        addHiResCanvas(scene, PORTRAIT, (x1 - x0) * PORTRAIT_SCALE, (y1 - y0) * PORTRAIT_SCALE, (c) =>
+        {
+            c.scale(PORTRAIT_SCALE, PORTRAIT_SCALE);
+            c.translate(-x0, -y0);
+            const t = 0.5;
+
+            switch (world)
+            {
+                case 'water': drawSub(c, t, this.bear); break;
+                case 'snow': drawIgloo(c, t, this.bear); break;
+                case 'sand': drawVacuum(c, t); break;
+                case 'lava': drawDog(c, t); break;
+                case 'vines': drawHeli(c, t); break;
+                case 'air': drawAlien(c, t); break;
+            }
+        });
     }
 
     get active (): boolean
@@ -140,13 +201,14 @@ export class BonusScene
         return this.mode !== null;
     }
 
-    startHelper (): void
+    /** Помощник выйдет, когда долетит вспышка (FLY с); onArrive — в этот миг (звук, вибрация). */
+    startHelper (onArrive: () => void): void
     {
         this.stop();
         this.mode = 'helper';
-        this.age = 0;
+        this.age = -FLY;
         this.sinceDraw = REDRAW_SEC;
-        this.place.onHelper(true);
+        this.onArrive = onArrive;
     }
 
     /** colors — сколько цветов фишек на поле: они и полетят в бриллиант. */
@@ -172,17 +234,18 @@ export class BonusScene
             return;
         }
 
-        if (this.mode === 'helper')
+        if (this.mode === 'helper' && !this.onArrive)
         {
             this.place.onHelper(false);
         }
 
+        this.onArrive = null;
         this.mode = null;
         this.hero.setVisible(true);
         this.hero.force(null);
         this.under.clear();
         this.over.clear();
-        [ this.img, this.haze, this.clockText, this.word, this.gem, this.rays, ...this.gemTiles ].forEach((o) => o.setVisible(false));
+        [ this.img, this.haze, this.clockText, this.clockUnit, this.word, this.gem, this.rays, ...this.gemTiles ].forEach((o) => o.setVisible(false));
     }
 
     /** Каждый кадр после сцены мира (она уже поставила мишку). */
@@ -203,6 +266,19 @@ export class BonusScene
             this.stop();
 
             return;
+        }
+
+        if (this.age < 0)
+        {
+            return;
+        }
+
+        if (this.mode === 'helper' && this.onArrive)
+        {
+            const arrived = this.onArrive;
+            this.onArrive = null;
+            this.place.onHelper(true);
+            arrived();
         }
 
         this.under.clear();
@@ -610,6 +686,7 @@ export class BonusScene
         const a = this.age;
         const on = a > IN * 0.6 && a < IN + this.place.holdSec + 0.25;
         this.clockText.setVisible(on);
+        this.clockUnit.setVisible(on);
 
         if (!on)
         {
@@ -618,20 +695,26 @@ export class BonusScene
 
         const pop = Math.max(0.01, back((a - IN * 0.6) / 0.35) * clamp01((IN + this.place.holdSec + 0.25 - a) / 0.25));
         const left = IN + this.place.holdSec - Math.max(a, IN);
-        const x = this.L + 58;
-        const y = this.T + 50;
+        // Звёздочка того же вида, что вспышка: сколько секунд ещё держит. Каждую секунду подпрыгивает.
+        const beat = 1 + 0.1 * Math.max(0, (left % 1) * 4 - 3);
+        // В низкой комнате (экран 9:16) мельче: не наезжает на помощника.
+        const size = this.B - this.T < 420 ? 0.76 : 1;
+        const k = size * pop * (a > IN ? beat : 1);
+        const x = this.L + 98 * size;
+        const y = this.T + 66 * size;
+        const star = (rx: number, ry: number, dy = 0): Phaser.Math.Vector2[] => Array.from({ length: 22 }, (_, i) =>
+        {
+            const q = (i / 22) * Math.PI * 2 - Math.PI / 2;
+            const cut = i % 2 === 0 ? 1 : 0.82;
+
+            return new Phaser.Math.Vector2(x + Math.cos(q) * rx * cut * k, y + Math.sin(q) * ry * cut * k + dy);
+        });
         const g = this.over;
-        g.fillStyle(STYLE_COLORS.ink, 0.35);
-        g.fillCircle(x, y + 5, 40 * pop);
-        g.fillStyle(STYLE_COLORS.cream, 1);
-        g.fillCircle(x, y, 40 * pop);
-        g.lineStyle(8 * pop, STYLE_COLORS.ink, 0.14);
-        g.strokeCircle(x, y, 32 * pop);
-        g.lineStyle(8 * pop, 0x16b894, 1);
-        g.beginPath();
-        g.arc(x, y, 32 * pop, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01(left / this.place.holdSec));
-        g.strokePath();
-        this.clockText.setPosition(x, y).setScale(pop).setText(String(Math.max(1, Math.ceil(left))));
+        g.fillStyle(STYLE_COLORS.ink, 0.3).fillPoints(star(92, 70, 6), true);
+        g.fillStyle(STYLE_COLORS.ink, 1).fillPoints(star(92, 70), true);
+        g.fillStyle(BURST_MINT.fill, 1).fillPoints(star(83, 61), true);
+        this.clockText.setPosition(x, y - 9 * k).setScale(k).setText(String(Math.max(1, Math.ceil(left))));
+        this.clockUnit.setPosition(x, y + 28 * k).setScale(k);
     }
 
     /** Реплика в белом облачке (держим внутри комнаты, левее колбы). */

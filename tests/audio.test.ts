@@ -1,3 +1,4 @@
+import { reviveAudio } from '../src/game/audio/AudioEngine';
 import { describe, expect, it } from 'vitest';
 import {
     cascadeEscalation, cascadeSemitones, MAJOR_PENTATONIC, midiToHz, MUSIC_TEMPO, musicIntensity, musicTempo,
@@ -106,5 +107,43 @@ describe('tuning: музыка', () =>
             expect(next).toBeLessThanOrEqual(9);
             d = next;
         }
+    });
+});
+
+describe('reviveAudio: звук после звонка или сворачивания', () =>
+{
+    /** Часы звука идут, только если контекст не завис. */
+    const fake = (stuck: boolean, state: AudioContextState = 'running') =>
+    {
+        const calls: string[] = [];
+        let time = 0;
+        const ctx = {
+            state,
+            get currentTime () { return stuck || ctx.state !== 'running' ? time : ++time; },
+            suspend: async () => { calls.push('suspend'); ctx.state = 'suspended'; },
+            resume: async () => { calls.push('resume'); if (ctx.state === 'suspended') { stuck = false; } ctx.state = 'running'; }
+        };
+
+        return { ctx, calls };
+    };
+
+    it('звук идёт — не трогаем', async () =>
+    {
+        const { ctx, calls } = fake(false);
+        expect(await reviveAudio(ctx, 1)).toBe(true);
+        expect(calls).toEqual([]);
+    });
+
+    it('пишет «running», а часы стоят — выключаем и включаем', async () =>
+    {
+        const { ctx, calls } = fake(true);
+        expect(await reviveAudio(ctx, 1)).toBe(true);
+        expect(calls).toEqual([ 'suspend', 'resume' ]);
+    });
+
+    it('resume без касания не отвечает — не висим, пробуем позже', async () =>
+    {
+        const never = (): Promise<void> => new Promise(() => undefined);
+        expect(await reviveAudio({ state: 'interrupted' as AudioContextState, currentTime: 0, suspend: never, resume: never }, 1)).toBe(false);
     });
 });

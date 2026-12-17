@@ -1,3 +1,4 @@
+import { STRINGS } from '../../../../config/strings';
 import type Phaser from 'phaser';
 import type { ThreatType } from '../../../../core/level';
 import type { HeroView } from '../../HeroView';
@@ -151,7 +152,7 @@ export class RocketThreatRenderer extends SceneThreatRenderer
 
         if (act >= 0.35 && act < 0.85)
         {
-            this.say('tape', 'тррр-ШЛЁП!', ix, this.hy - this.hr - 30, act < 0.75 ? 1 : (0.85 - act) / 0.1);
+            this.say('tape', STRINGS.scene.tape, ix, this.hy - this.hr - 30, act < 0.75 ? 1 : (0.85 - act) / 0.1);
         }
     }
 
@@ -459,7 +460,7 @@ function drawCabin (ctx: CanvasRenderingContext2D, w: number, h: number, wins: R
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 13px "Arial Black", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('ВОЗДУХ', px + 46, py + 82);
+    ctx.fillText(STRINGS.scene.airGauge, px + 46, py + 82, 76);
 }
 
 function drawItem (ctx: CanvasRenderingContext2D, kind: typeof ITEMS[number]): void

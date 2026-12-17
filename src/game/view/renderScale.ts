@@ -20,7 +20,8 @@ const MAX_TEXTURE_SIDE = 4096;
 
 let zoom = 1;
 let textureScale = 1;
-const governor = new FrameGovernor(RENDER.sampleFrames, RENDER.slowFrameMs, RENDER.settleMs);
+const APPLE_TOUCH = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const governor = new FrameGovernor(RENDER.sampleFrames, RENDER.slowFrameMs, RENDER.settleMs, APPLE_TOUCH);
 
 /** Выбирает множитель по экрану. Вызывать до создания игры. Возвращает размер холста игры. */
 export function initRenderScale (): { width: number; height: number }
@@ -78,9 +79,15 @@ export function settleRenderGovernor (): void
 export function installRenderGovernor (game: Phaser.Game): void
 {
     governor.settle(performance.now());
+    let last = performance.now();
 
-    game.events.on(Phaser.Core.Events.STEP, (time: number, delta: number) =>
+    game.events.on(Phaser.Core.Events.STEP, () =>
     {
+        // Свой замер, а не delta Phaser: та сглажена, и по ней не отличить ровные 30 кадров от рваных.
+        const time = performance.now();
+        const delta = time - last;
+        last = time;
+
         if (zoom <= 1 || document.hidden)
         {
             return;

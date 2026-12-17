@@ -8,7 +8,7 @@ import { setSkin } from '../assets/skin';
 import { TEX } from '../assets/textureKeys';
 import { makePawStamp } from '../view/brand';
 import { readInvite } from '../invite';
-import { analytics, player, progress, settings } from '../services';
+import { player, progress, trackGameOpened } from '../services';
 import { fitCameraToSafeArea, visibleRect } from '../view/safeArea';
 import { makeHeavyText } from '../view/ui';
 import { SceneKeys } from './keys';
@@ -94,12 +94,13 @@ export class Preload extends Phaser.Scene
     async create (): Promise<void>
     {
         // Сохранения — раньше картинок: вид фишек и печатей выбирает игрок.
-        await Promise.all([ progress.load(), settings.load(), player.load() ]);
+        // Настройки (язык, согласие на статистику) уже прочитаны в main.ts.
+        await Promise.all([ progress.load(), player.load() ]);
         setSkin(player);
         await generateManifestTextures(this, (done) => this.setBar(FILES_SHARE + done * (1 - FILES_SHARE)));
 
         const invited = readInvite() !== null;
-        analytics.track('game_opened', { level: progress.currentLevel(), difficulty: settings.difficulty, balance: player.balance, invited });
+        trackGameOpened();
         this.scene.start(SceneKeys.Menu, { invite: invited });
     }
 

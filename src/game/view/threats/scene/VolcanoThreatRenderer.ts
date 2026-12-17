@@ -1,3 +1,4 @@
+import { STRINGS } from '../../../../config/strings';
 import type Phaser from 'phaser';
 import type { ThreatType } from '../../../../core/level';
 import type { HeroView } from '../../HeroView';
@@ -228,7 +229,7 @@ export class VolcanoThreatRenderer extends SceneThreatRenderer
                 g.fillCircle(tx - 40 + i * 16, ty - 20 - k * 80 - (i % 2) * 16, 16 + k * 26);
             }
 
-            this.say('steam', 'ПШШ!', tx + 10, ty - 120, sp > 0.3 ? 1 : sp / 0.3);
+            this.say('steam', STRINGS.scene.steam, tx + 10, ty - 120, sp > 0.3 ? 1 : sp / 0.3);
         }
     }
 }

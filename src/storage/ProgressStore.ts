@@ -162,6 +162,15 @@ export class ProgressStore
     }
 }
 
+/** Уровень пройден — это главное; испорченное число звёзд не берём, иначе в кошельке будет «NaN». */
+function cleanRecord (r: LevelRecord | null): LevelRecord
+{
+    const stars = ([ 1, 2, 3 ] as const).find((n) => n === r?.stars);
+    const left = r?.bestTimeLeftSec;
+
+    return { ...(stars ? { stars } : {}), ...(typeof left === 'number' && Number.isFinite(left) ? { bestTimeLeftSec: left } : {}) };
+}
+
 function parseProgress (raw: string | null): ProgressData
 {
     if (!raw)
@@ -175,7 +184,7 @@ function parseProgress (raw: string | null): ProgressData
 
         if (parsed && parsed.version === 1 && typeof parsed.completed === 'object' && parsed.completed !== null)
         {
-            return { version: 1, completed: parsed.completed };
+            return { version: 1, completed: Object.fromEntries(Object.entries(parsed.completed).map(([ id, r ]) => [ id, cleanRecord(r) ])) };
         }
     }
     catch

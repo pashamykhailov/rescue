@@ -129,3 +129,17 @@ describe('ProgressStore', () =>
         expect(await storage.get('minty.progress')).toBeNull();
     });
 });
+
+describe('испорченные звёзды', () =>
+{
+    it('уровень остаётся пройденным, в кошелёк не попадает NaN', async () =>
+    {
+        const storage = new MemoryStorage();
+        await storage.set('minty.progress', JSON.stringify({ version: 1, completed: { 1: { stars: 'x' }, 2: null, 3: { stars: 2 } } }));
+        const p = new ProgressStore(storage);
+        await p.load();
+        expect(p.currentLevel()).toBe(4);
+        expect(Number.isFinite(p.totalStars(() => 60))).toBe(true);
+        expect(p.starsOf(3, 60)).toBe(2);
+    });
+});
