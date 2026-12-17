@@ -232,14 +232,17 @@ export class Sfx
                 return;
 
             default:
-                // Вода (и «crush»): два качка насосом «пшшш-пшшш» — щелчок поршня и шипение, круг скрипнул.
+                // Вода (и «crush»): два качка насосом «ПШШ-ПШШ» — ручка идёт вниз на 0,02 и 0,47 с (как в
+                // анимации), громкое шипение воздуха (как пар у лавы), глухой удар поршня; круг скрипнул.
                 for (let i = 0; i < 2; i++)
                 {
-                    e.tone({ type: 'square', freq: 180, freqEnd: 90, at: i * 0.3, dur: 0.05, gain: 0.05, filter: { type: 'lowpass', freq: 1500 } });
-                    e.noise({ at: i * 0.3 + 0.02, dur: 0.24, gain: 0.12, attack: 0.04, filter: { type: 'bandpass', freq: 900 + i * 300, freqEnd: 2600 + i * 500, q: 1.2 } });
+                    const at = 0.02 + i * 0.45;
+                    e.noise({ at, dur: 0.34, gain: 0.2, attack: 0.02, filter: { type: 'highpass', freq: 2200, freqEnd: 4600, q: 0.7 } });
+                    e.noise({ at, dur: 0.22, gain: 0.1, attack: 0.02, filter: { type: 'bandpass', freq: 1100, freqEnd: 1800, q: 1 } });
+                    e.tone({ type: 'sine', freq: 140, freqEnd: 70, at: at + 0.2, dur: 0.08, gain: 0.14 });
                 }
 
-                e.tone({ type: 'triangle', freq: 520, freqEnd: 760, at: 0.6, dur: 0.12, gain: 0.08 });
+                e.tone({ type: 'triangle', freq: 520, freqEnd: 760, at: 0.8, dur: 0.12, gain: 0.08 });
         }
     }
 
