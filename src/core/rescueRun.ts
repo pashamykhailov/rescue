@@ -37,7 +37,7 @@ export interface RunRules
  * Менять — только с прогоном бота до и после.
  */
 export const RUN_RULES: RunRules = {
-    rise: { calm: 1, normal: 1.2, brave: 1.4 },
+    rise: { calm: 1.2, normal: 1.4, brave: 1.6 },
     late: { from: 10, to: 35, rise: 1.4 },
     start: 0.25,
     waitSec: 3.5,

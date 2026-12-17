@@ -12,8 +12,8 @@ describe('applyDifficulty', () =>
         const brave = applyDifficulty(level, 'brave');
         expect(calm.startThreat).toBe(RUN_RULES.start);
         expect(brave.startThreat).toBe(RUN_RULES.start);
-        expect(calm.risePerSec).toBeCloseTo(0.014);
-        expect(brave.risePerSec).toBeCloseTo(0.017);
+        expect(calm.risePerSec).toBeCloseTo(0.01 * RUN_RULES.rise.calm);
+        expect(brave.risePerSec).toBeCloseTo(0.01 * RUN_RULES.rise.brave);
         expect(level.startThreat).toBe(0.4);
     });
 

@@ -66,7 +66,7 @@ describe('поздние уровни и второй шанс', () =>
         expect(lateRise((from + to) / 2)).toBeCloseTo((1 + rise) / 2);
         expect(lateRise(to)).toBeCloseTo(rise);
         expect(lateRise(500)).toBeCloseTo(rise);
-        expect(applyDifficulty({ ...level, id: 500 }, 'calm').risePerSec).toBeCloseTo(0.01 * rise, 6);
+        expect(applyDifficulty({ ...level, id: 500 }, 'calm').risePerSec).toBeCloseTo(0.01 * RUN_RULES.rise.calm * rise, 6);
     });
 
     it('второй шанс срабатывает один раз и только с 30 уровня', () =>
