@@ -242,8 +242,9 @@ export const en: Strings = {
         tip: 'Pick a colour: lightning clears\nall tiles like it',
         title: 'SUPER MOVE!',
         noColor: 'Bombs have no colour: pick a tile',
-        burst: 'PAW IS READY!',
-        burstSub: 'tap it at the top'
+        burst: 'PAW IS\nREADY!',
+        burstNote: 'clears all tiles of one colour',
+        burstStay: 'TAP\nTHE PAW!'
     },
     surprise: {
         tip: {
@@ -273,6 +274,16 @@ export const en: Strings = {
         stickyFree: 'unstuck!',
         bully: 'hee-hee!',
         bullyCaught: 'gotcha!',
+        come: {
+            water: { name: 'SUBMARINE!', does: 'water stops rising' },
+            lava: { name: 'PUPPY!', does: 'lava stops creeping' },
+            sand: { name: 'VACUUM!', does: 'sand stops pouring' },
+            snow: { name: 'IGLOO!', does: 'snow stops piling up' },
+            vines: { name: 'CHOPPER!', does: 'holds you over the river' },
+            air: { name: 'ALIEN!', does: 'air stops leaking' }
+        },
+        comeFor: (what: string, sec: number) => `${what} for ${sec} seconds`,
+        sec: 'sec',
         helper: {
             water: 'blub-blub!',
             lava: 'pshhh!',

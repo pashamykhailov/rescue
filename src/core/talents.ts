@@ -16,7 +16,7 @@ export const TALENT_COST: readonly number[] = [ 10, 15, 25, 35 ];
  */
 export const TALENT_VALUES: Readonly<Record<TalentId, readonly number[]>> = {
     /** Сколько секунд помощник держит угрозу. */
-    long: [ 4, 4.5, 5, 5.5, 6 ],
+    long: [ 6, 6.5, 7, 7.5, 8 ],
     /** Через сколько секунд в среднем прилетает следующий бонус. */
     often: [ 23, 22, 21, 20, 19 ],
     /** Сколько очков нужно для полной лапки. */

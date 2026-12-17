@@ -243,8 +243,9 @@ export const uk: Strings = {
         tip: 'Обери колір — блискавка прибере\nвсі такі камінчики',
         title: 'СУПЕРХІД!',
         noColor: 'У бомби немає кольору — обери камінчик',
-        burst: 'ЛАПКА ГОТОВА!',
-        burstSub: 'тисни її вгорі'
+        burst: 'ЛАПКА\nГОТОВА!',
+        burstNote: 'прибере всі фішки одного кольору',
+        burstStay: 'ТИСНИ\nЛАПКУ!'
     },
     surprise: {
         tip: {
@@ -274,6 +275,16 @@ export const uk: Strings = {
         stickyFree: 'відлипла!',
         bully: 'хі-хі!',
         bullyCaught: 'попався!',
+        come: {
+            water: { name: 'СУБМАРИНА!', does: 'вода не піднімається' },
+            lava: { name: 'ПЕСИК!', does: 'лава не повзе' },
+            sand: { name: 'ПИЛОСОС!', does: 'пісок не сиплеться' },
+            snow: { name: 'ІГЛУ!', does: 'замет не росте' },
+            vines: { name: 'ГЕЛІКОПТЕР!', does: 'тримає над річкою' },
+            air: { name: 'ПРИБУЛЕЦЬ!', does: 'повітря не виходить' }
+        },
+        comeFor: (what: string, sec: number) => `${what} ${dec(sec)} ${Number.isInteger(sec) ? 'секунд' : 'секунди'}`,
+        sec: 'сек',
         helper: {
             water: 'буль-буль!',
             lava: 'пшшш!',

@@ -17,6 +17,7 @@ import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
 import { SurpriseTiles } from '../view/bonus/SurpriseTiles';
+import { BURST } from '../view/ComicBurst';
 import { HazardView } from '../view/hazards/HazardView';
 import { RescueView } from '../view/RescueView';
 import { SuperTargetView } from '../view/SuperTargetView';
@@ -160,6 +161,12 @@ export class Level extends Phaser.Scene
             if (settings.hasTip(seenTip('paw')))
             {
                 this.rescue.showPawReady();
+
+                // Пока вспышка посреди экрана, угроза ждёт (помощник её и так держит).
+                if (this.surprises.frozen <= 0)
+                {
+                    this.graceMs = Math.max(this.graceMs, BURST.centerMs);
+                }
             }
         };
 
@@ -505,10 +512,14 @@ export class Level extends Phaser.Scene
             if (s.kind === 'helper')
             {
                 this.usage.helper_used++;
-                this.rescue.bonus.startHelper();
+                // Звук помощника — когда он выходит, а не когда появилась вспышка.
+                this.rescue.showHelper(() =>
+                {
+                    audio.sfx.helper(worldOfThreat(this.level.threatType));
+                    haptics.superReady();
+                });
                 this.syncFrozen();
-                audio.sfx.helper(worldOfThreat(this.level.threatType));
-                haptics.superReady();
+                audio.sfx.surprise('helper');
             }
             else if (s.kind === 'rainbow')
             {
@@ -776,7 +787,7 @@ export class Level extends Phaser.Scene
         this.rescue.setTimeFrozen(false);
         this.surpriseTiles.clear();
         this.hazardView.clear();
-        this.rescue.hidePawReady();
+        this.rescue.hideBursts();
         this.boardInput.enabled = false;
         this.boardInput.clearSelection();
         this.view.clearHint();
@@ -1084,7 +1095,7 @@ export class Level extends Phaser.Scene
     private enterTargeting (): void
     {
         this.superMode = 'targeting';
-        this.rescue.hidePawReady();
+        this.rescue.hideBursts();
         this.resetIdle();
         this.boardInput.clearSelection();
         this.boardInput.picker = {

@@ -21,7 +21,7 @@ describe('applyPerks', () =>
     it('таланты на максимуме дают обещанные числа', () =>
     {
         const p = applyPerks(level, max);
-        expect(p.surprises.helperSec).toBe(6);
+        expect(p.surprises.helperSec).toBe(8);
         expect(p.surprises.bonusGap).toEqual([ 14, 24 ]);
         expect(p.meter.capacity).toBe(36);
         expect(p.startCharge).toBe(7);

@@ -30,3 +30,5 @@ dist-ssr
 
 # Исходники картинок для магазина: видео и снимки игры, 60 МБ
 design-demos/store-src/a/
+# Видео игры для макета focus.html (15 МБ): снимаются заново — node design-demos/focus-src/capture.mjs
+design-demos/focus-src/img/*.webm

@@ -101,14 +101,14 @@ describe('SurpriseDirector', () =>
         return { cleared: [ { tile: board.grid.get(pos)!, pos } ], activated: [], created: [], falls: [], spawns: [] };
     };
 
-    it('помощник останавливает угрозу на прилёт и 4 секунды', () =>
+    it('помощник останавливает угрозу на вспышку, выход и 6 секунд', () =>
     {
         const board = boardOf(PLAIN);
         const d = at(3, board, 30);
         d.collect(collected(board, d.bonus!.id));
-        expect(d.frozen).toBeCloseTo(4.9);
+        expect(d.frozen).toBeCloseTo(8.6);
         expect(d.tick(3).live).toBe(0);
-        expect(d.tick(3).live).toBeCloseTo(1.1);
+        expect(d.tick(6).live).toBeCloseTo(0.4);
         expect(d.bonus).toBeNull();
     });
 

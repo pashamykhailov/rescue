@@ -381,6 +381,42 @@ async function run ()
         });
     }
 
+    // Лапка зарядилась: вспышка посреди экрана (угроза ждёт) → улетает наверх → пропадает; нажали лапку — исчезает сразу.
+    await step('лапка готова: вспышка в центре → наверху → пропала; нажатие убирает её', async () =>
+    {
+        await startLevel(3);
+        const charge = () => page.evaluate(() => { window.__level.graceMs = 0; window.__level.debugSetCharge(1); });
+        await charge();
+        await page.waitForFunction(() => window.__level.rescue.pawBurst.flying, null, { timeout: 5000 });
+        const before = await page.evaluate(() => window.__level.threat.value);
+        await page.waitForTimeout(700);
+
+        if (await page.evaluate(() => window.__level.threat.value) !== before)
+        {
+            throw new Error('угроза растёт, пока вспышка посреди экрана');
+        }
+
+        await page.waitForFunction(() => window.__level.rescue.pawBurst.small.visible, null, { timeout: 10000 });
+        await page.waitForFunction(() => !window.__level.rescue.pawBurst.small.visible, null, { timeout: 10000 });
+        await startLevel(3);
+        await charge();
+        await page.waitForFunction(() => window.__level.rescue.pawBurst.flying && window.__level.rescue.superMeter.ready, null, { timeout: 5000 });
+        await tap('Level', 'btn-super');
+        await page.waitForTimeout(200);
+
+        if (await page.evaluate(() => window.__level.rescue.pawBurst.flying || window.__level.superMode !== 'targeting'))
+        {
+            throw new Error('лапку нажали, а вспышка осталась или выбор цвета не начался');
+        }
+
+        await tap('Level', 'btn-super');
+        await page.evaluate(() => window.__level.setPaused(true));
+        await page.waitForTimeout(400);
+        await tap('Level', 'btn-menu');
+
+        return activeIs('Menu');
+    });
+
     // Водопад: столбец течёт, сложившийся ряд собирается сам, картинка совпадает с полем.
     await step('водопад: столбец течёт, сложившиеся ряды собираются сами', async () =>
     {
@@ -447,9 +483,15 @@ async function run ()
                 window.__level.debugSurprise('helper');
                 window.__level.debugCollect();
 
+                // Вспышка с портретом — посреди экрана, помощник ещё не вышел.
+                if (!window.__level.rescue.helperBurst.flying)
+                {
+                    throw new Error('нет вспышки с портретом помощника');
+                }
+
                 return window.__level.threat.value;
             });
-            await page.waitForTimeout(1800);
+            await page.waitForFunction(() => window.__level.rescue.bonus.age > 0.3, null, { timeout: 10000 });
             const after = await page.evaluate(() => window.__level.threat.value);
             await page.evaluate(() => window.__level.setPaused(true));
             await page.waitForTimeout(400);
