@@ -21,10 +21,24 @@
       "source": "Cap-go/capgo-skills",
       "sourceType": "github"
     },
+    "capacitor-apple-review-preflight": {
+      "commit": "1adb2f139ec1fbccb0e2499a43e7208a03b3ed74",
+      "computedHash": "471b0f924038c65c9e6dc878d0923d036409405a6319565846ca70b2709b5ca2",
+      "skillPath": "skills/capacitor-apple-review-preflight/SKILL.md",
+      "source": "Cap-go/capgo-skills",
+      "sourceType": "github"
+    },
     "capacitor-best-practices": {
       "commit": "425277d1cb93c3d1af7d8430bab84ebe958e0305",
       "computedHash": "431598279400b602833a36b75b6060a29e497963eaeb18a063064aff6ba7db9b",
       "skillPath": "skills/capacitor-best-practices/SKILL.md",
+      "source": "Cap-go/capgo-skills",
+      "sourceType": "github"
+    },
+    "capacitor-ci-cd": {
+      "commit": "1adb2f139ec1fbccb0e2499a43e7208a03b3ed74",
+      "computedHash": "ac3286d98bf7d58532605bf4ac747f2978c986221aed793aed2695029a8e2f2f",
+      "skillPath": "skills/capacitor-ci-cd/SKILL.md",
       "source": "Cap-go/capgo-skills",
       "sourceType": "github"
     },
