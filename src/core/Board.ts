@@ -62,6 +62,16 @@ export interface ColorStrikeResult
     readonly shuffle: ShuffleResult | null;
 }
 
+/** Итог Board.dropOut: пропавшие фишки и шаги (первый — падение на их место). */
+export interface DropOutResult
+{
+    readonly lost: PlacedTile[];
+    readonly steps: CascadeStep[];
+    readonly shuffle: ShuffleResult | null;
+    /** Фишки, которые пришлось перекрасить, чтобы сдвиг сам не собрал ряд (показать на экране). */
+    readonly recolored: Pos[];
+}
+
 export interface BoardOptions
 {
     readonly cols: number;
@@ -218,6 +228,96 @@ export class Board
         if (hasMatches(this.grid) || !hasAnyMove(this.grid))
         {
             this.grid.swap(a, b);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Беда на поле забирает фишки (водопад уносит нижнюю, дыра втягивает соседа): они пропадают без срабатывания
+     * и без счёта, фишки сверху падают на их место, сверху досыпаются новые. Сама беда рядов не собирает:
+     * фишки сдвинутых столбцов, из-за которых сложился бы ряд, перекрашиваются (recolored); не вышло — поле не меняется (lost пуст).
+     * Единственный шаг — падение и досыпание (cleared пуст).
+     */
+    dropOut (cells: readonly Pos[]): DropOutResult
+    {
+        const backup = this.grid.clone();
+        const lost: PlacedTile[] = [];
+
+        for (const pos of cells)
+        {
+            const tile = this.grid.get(pos);
+
+            if (tile)
+            {
+                lost.push({ tile, pos });
+                this.grid.set(pos, null);
+            }
+        }
+
+        if (lost.length === 0)
+        {
+            return { lost, steps: [], shuffle: null, recolored: [] };
+        }
+
+        const { falls, spawns } = applyGravity(this.grid, this.factory, this.colors, this.rng);
+        // Ряд сложился бы из-за сдвига: фишки сдвинутых столбцов, которые в него попали, перекрашиваются.
+        const cols = new Set(lost.map((l) => l.pos.col));
+        const recolored = new Map<string, Pos>();
+
+        for (let attempt = 0; hasMatches(this.grid); attempt++)
+        {
+            const culprits = findMatches(this.grid).flatMap((g) => g.cells)
+                .filter((p) => cols.has(p.col) && this.grid.get(p)?.special === 'none');
+
+            if (attempt >= 20 || culprits.length === 0)
+            {
+                backup.forEach((tile, pos) => this.grid.set(pos, tile));
+
+                return { lost: [], steps: [], shuffle: null, recolored: [] };
+            }
+
+            for (const p of culprits)
+            {
+                const tile = this.grid.get(p) as Tile;
+                this.grid.set(p, { ...tile, color: Math.floor(this.rng() * this.colors) });
+                recolored.set(posKey(p), p);
+            }
+        }
+
+        // Досыпанные фишки рисуются уже нового цвета — их перекрашивать на экране не нужно.
+        const fresh = spawns.map((sp) => {
+            const tile = this.grid.get(sp.to) as Tile;
+
+            return { ...sp, tile };
+        });
+        const freshKeys = new Set(fresh.map((sp) => posKey(sp.to)));
+
+        return {
+            lost,
+            steps: [ { cleared: [], activated: [], created: [], falls, spawns: fresh } ],
+            shuffle: this.ensurePlayable(),
+            recolored: [ ...recolored.values() ].filter((p) => !freshKeys.has(posKey(p)))
+        };
+    }
+
+    /** Перекрашивает обычные фишки (лава плавит цвета). Если собрался бы ряд или пропали бы ходы — не меняет (false). */
+    quietRecolor (cells: readonly Pos[], colors: readonly ColorIndex[]): boolean
+    {
+        const before = cells.map((p) => this.grid.get(p));
+
+        if (before.some((t) => !t || t.special !== 'none' || t.color < 0))
+        {
+            return false;
+        }
+
+        cells.forEach((p, i) => this.grid.set(p, { ...(before[i] as Tile), color: colors[i] }));
+
+        if (hasMatches(this.grid) || !hasAnyMove(this.grid))
+        {
+            cells.forEach((p, i) => this.grid.set(p, before[i]));
 
             return false;
         }

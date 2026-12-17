@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import { boardThemeFor, DEPTH, FEEL, LAYOUT, RESCUE, roomThemeFor, SAFE_AREA, STYLE_COLORS, SUPER, TIMING } from '../../config/gameConfig';
 import { STRINGS } from '../../config/strings';
 import type { CascadeStep, ColorIndex, LevelData, Pos } from '../../core';
-import { applyDifficulty, applyPerks, Board, colorIndexOf, cosyBonus, findCollectMove, RescueRun, seenTip, SuperMeter, SurpriseDirector } from '../../core';
-import type { Challenge, Move, Perks, SurpriseKind } from '../../core';
+import { applyDifficulty, applyPerks, Board, colorIndexOf, cosyBonus, findCollectMove, HazardDirector, RescueRun, seenTip, SuperMeter, SurpriseDirector } from '../../core';
+import type { Challenge, HazardAction, Move, Perks, SurpriseKind } from '../../core';
 import { worldOfThreat } from '../../core/chapters';
 import { heroTextureKey } from '../assets/textureKeys';
 import { getLevel } from '../levelRegistry';
@@ -17,6 +17,7 @@ import { BoardInput } from '../view/BoardInput';
 import { BoardView } from '../view/BoardView';
 import { waitAsync } from '../view/async';
 import { SurpriseTiles } from '../view/bonus/SurpriseTiles';
+import { HazardView } from '../view/hazards/HazardView';
 import { RescueView } from '../view/RescueView';
 import { SuperTargetView } from '../view/SuperTargetView';
 import type { TourStep } from '../view/tour/TourView';
@@ -63,6 +64,10 @@ export class Level extends Phaser.Scene
     /** Плитки-сюрпризы: расписание и правила (core) и их вид на поле. */
     private surprises!: SurpriseDirector;
     private surpriseTiles!: SurpriseTiles;
+    private hazards!: HazardDirector;
+    private hazardView!: HazardView;
+    /** Про беду этого мира уже подсказали (или подсказка не нужна). */
+    private hazardTold = false;
     private targetColor = 0;
     private state: LevelState = 'playing';
     private graceMs = 0;
@@ -166,6 +171,9 @@ export class Level extends Phaser.Scene
         this.superFx = new SuperTargetView(this, this.view.bounds);
         this.surprises = new SurpriseDirector(this.level.id, Math.random, this.perks.surprises);
         this.surpriseTiles = new SurpriseTiles(this, this.view, this.board, this.surprises, worldOfThreat(this.level.threatType));
+        this.hazards = new HazardDirector(worldOfThreat(this.level.threatType), this.level.id, Math.random);
+        this.hazardView = new HazardView(this, this.view, this.hazards);
+        this.hazardTold = false;
         this.boardInput = new BoardInput(this, this.view, (a, b) => void this.handleSwap(a, b), () => this.resetIdle(), () =>
         {
             audio.sfx.select();
@@ -265,6 +273,7 @@ export class Level extends Phaser.Scene
         this.rescue.update(time, scaled);
         this.view.update(scaled);
         this.surpriseTiles.update(scaled);
+        this.hazardView.update(scaled);
         this.superFx.update(scaled);
         this.updateTour(delta);
 
@@ -319,6 +328,7 @@ export class Level extends Phaser.Scene
         }
 
         this.syncFrozen();
+        this.tickHazards(live);
 
         if (event?.type === 'spill')
         {
@@ -338,6 +348,129 @@ export class Level extends Phaser.Scene
         {
             this.finish('lost');
         }
+    }
+
+    // ---------- беда на поле ----------
+
+    /** Беда на поле растёт и уходит вместе с угрозой; сама трогает поле, только когда ход не идёт. */
+    private tickHazards (live: number): void
+    {
+        const free = !this.busy && this.superMode === 'idle';
+        const action = this.hazards.tick(live, this.threat.level, this.board, !free, this.isSurprise);
+
+        if (this.hazards.shown && !this.hazardTold)
+        {
+            // Первая встреча с бедой мира — подсказка (один раз на устройстве), потом — просто беда.
+            this.hazardTold = true;
+
+            if (settings.takeTip(`hazard:${this.hazards.kind}`))
+            {
+                const b = this.view.bounds;
+                this.surpriseTiles.say(b.x + b.width / 2, b.y + b.height * 0.42, STRINGS.hazard.tip[this.hazards.kind], 'bad', 3600);
+            }
+        }
+
+        if (action)
+        {
+            void this.playHazard(action);
+        }
+    }
+
+    /** Фишка с сюрпризом: беда её не уносит и не перекрашивает. */
+    private readonly isSurprise = (id: number): boolean => id === this.surprises.bonus?.id || id === this.surprises.prank?.id;
+
+    /** Беда сама что-то сделала с полем: перекрасила фишки или забрала их (водопад, дыра). */
+    private async playHazard (action: HazardAction): Promise<void>
+    {
+        const kind = this.hazards.kind;
+        this.hazardView.acted(action);
+        this.dropHint();
+
+        if (action.type === 'recolor')
+        {
+            this.view.recolor(action.cells, this.board.grid);
+            audio.sfx.hazard('recolor', kind);
+
+            return;
+        }
+
+        this.busy = true;
+        this.boardInput.enabled = false;
+        this.boardInput.clearSelection();
+        this.usage.hazard_taken += action.lost.length;
+        audio.sfx.hazard('take', kind);
+        // Забрало фишку цвета цели — угроза чуть подскакивает (сама не добивает).
+        const percent = this.raiseThreat(this.hazards.lossFor(action, this.targetColor));
+        const said = STRINGS.hazard.take[kind];
+
+        if (said || percent > 0)
+        {
+            this.sayAt(action.lost[0].pos, percent > 0 ? `${said} +${percent}%`.trim() : said, percent > 0 ? 'bad' : 'plain', percent > 0 ? 900 : 600);
+        }
+
+        await this.view.playDropOut(action, action.into, {
+            onStep: (step, index) => this.onCascadeStep(step, index, false),
+            onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
+        });
+        this.view.recolor(action.recolored, this.board.grid);
+        this.settleHazards(action.steps);
+        this.settleSurprises(action.steps, action.shuffle !== null);
+        this.releaseInput();
+    }
+
+    /** После хода (или каскада беды): какие клетки беды игрок отбил — подпись, звук, рисунок. */
+    private settleHazards (steps: readonly CascadeStep[]): void
+    {
+        if (this.state !== 'playing' || !this.hazards.enabled)
+        {
+            return;
+        }
+
+        const beaten = this.hazards.settle(this.board, steps);
+
+        if (beaten.length === 0)
+        {
+            return;
+        }
+
+        const kind = this.hazards.kind;
+        this.usage.hazard_beaten++;
+        this.hazardView.beaten(beaten);
+        audio.sfx.hazard('beaten', kind);
+        haptics.match(1);
+
+        if (STRINGS.hazard.beaten[kind])
+        {
+            this.sayAt(beaten[0], STRINGS.hazard.beaten[kind], 'good', 700);
+        }
+    }
+
+    /** Беда подняла угрозу (не выше своего потолка). Возвращает, на сколько процентов. */
+    private raiseThreat (amount: number): number
+    {
+        if (amount <= 0)
+        {
+            return 0;
+        }
+
+        const before = this.threat.level;
+        this.threat.raise(amount, this.hazards.ceiling);
+        this.rescue.setThreat(this.threat.level);
+
+        return Math.round((this.threat.level - before) * 100);
+    }
+
+    /** Подпись над клеткой поля. */
+    private sayAt (pos: Pos, text: string, tone: 'good' | 'bad' | 'plain', holdMs: number): void
+    {
+        this.surpriseTiles.say(this.view.cellX(pos.col), this.view.cellY(pos.row) - this.view.tileSize * 0.7, text, tone, holdMs);
+    }
+
+    /** Поле поменялось само: показанная подсказка устарела. */
+    private dropHint (): void
+    {
+        this.hintShown = false;
+        this.view.clearHint();
     }
 
     // ---------- плитки-сюрпризы ----------
@@ -463,7 +596,7 @@ export class Level extends Phaser.Scene
     }
 
     /** Ход не трогает прилипшую фишку. */
-    private readonly notStuck = (m: Move): boolean => !this.surprises.isStuck(this.board, m.a) && !this.surprises.isStuck(this.board, m.b);
+    private readonly notStuck = (m: Move): boolean => !this.surprises.isStuck(this.board, m.a) && !this.surprises.isStuck(this.board, m.b) && this.hazards.allows(m);
 
     /** Фишки шага начали исчезать: звук «чпока» с тоном по каскаду, луч/взрыв спецфишек, вибрация. */
     private onClearStep (step: CascadeStep, index: number): void
@@ -631,6 +764,7 @@ export class Level extends Phaser.Scene
         this.rescue.bonus.stop();
         this.rescue.setTimeFrozen(false);
         this.surpriseTiles.clear();
+        this.hazardView.clear();
         this.rescue.hidePawReady();
         this.boardInput.enabled = false;
         this.boardInput.clearSelection();
@@ -711,6 +845,28 @@ export class Level extends Phaser.Scene
             return;
         }
 
+        // Фишку под водой, песком, во льду или в дыре не сдвинуть: ход не тратится.
+        if (!this.hazards.allows({ a, b }))
+        {
+            this.resetIdle();
+            this.usage.hazard_blocked++;
+            const text = STRINGS.hazard.blocked[this.hazards.kind];
+            audio.sfx.invalid();
+            haptics.invalid();
+
+            if (text)
+            {
+                this.sayAt(this.hazards.isLocked(a) ? a : b, text, 'bad', 700);
+            }
+
+            this.busy = true;
+            this.boardInput.enabled = false;
+            await this.view.playInvalidSwap(a, b);
+            this.releaseInput();
+
+            return;
+        }
+
         // Прилипшую фишку не сдвинуть: она тянется и отпружинивает, ход не тратится.
         if (!this.notStuck({ a, b }))
         {
@@ -727,6 +883,17 @@ export class Level extends Phaser.Scene
         this.tour?.view.hide();
         this.resetIdle();
         this.threatAtMoveStart = this.threat.level;
+
+        // Лава: трогать можно, но каждое касание обжигает.
+        const burn = this.raiseThreat(this.hazards.touchCost(a, b));
+
+        if (burn > 0)
+        {
+            this.usage.hazard_burns++;
+            audio.sfx.hazard('burn', this.hazards.kind);
+            haptics.invalid();
+            this.sayAt(a, STRINGS.hazard.burn(burn), 'bad', 700);
+        }
 
         const result = this.board.trySwap(a, b);
 
@@ -748,6 +915,7 @@ export class Level extends Phaser.Scene
                 onClear: (step, index) => this.onClearStep(step, index),
                 onShuffle: () => this.rescue.showBanner(STRINGS.shuffle, 900)
             });
+            this.settleHazards(result.steps);
             this.settleSurprises(result.steps, result.shuffle !== null);
         }
 
@@ -1019,6 +1187,7 @@ export class Level extends Phaser.Scene
         });
 
         this.superMode = 'idle';
+        this.settleHazards(result.steps);
         this.settleSurprises(result.steps, result.shuffle !== null);
         this.busy = false;
         this.boardInput.enabled = this.state === 'playing' && !this.paused && !this.intro;

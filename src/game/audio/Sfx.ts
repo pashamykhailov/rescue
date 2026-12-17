@@ -1,4 +1,5 @@
 import type { WorldId } from '../../core/chapters';
+import type { HazardKind } from '../../core/hazards';
 import type { ThreatType } from '../../core/level';
 import type { SurpriseKind } from '../../core/surprises';
 import type { AudioEngine } from './AudioEngine';
@@ -355,6 +356,67 @@ export class Sfx
         this.e.tone({ type: 'sine', freq: 520, freqEnd: 130, dur: 0.22, gain: 0.2 });
         this.e.noise({ at: 0.04, dur: 0.4, gain: 0.16, attack: 0.02, filter: { type: 'bandpass', freq: 1800, freqEnd: 600, q: 1 } });
         [ 0.16, 0.27, 0.4 ].forEach((at, i) => this.e.tone({ type: 'sine', freq: 420 + i * 130, freqEnd: 760 + i * 130, at, dur: 0.07, gain: 0.08 }));
+    }
+
+    /**
+     * Беда на поле: beaten — игрок отбился («плюх», «пшш», лёд звякнул, скотч на дыру), burn — ожог лавой,
+     * take — водопад унёс / дыра втянула фишку, recolor — лава булькнула. Новая беда — свой рецепт в switch.
+     */
+    hazard (event: 'beaten' | 'burn' | 'take' | 'recolor', kind: HazardKind): void
+    {
+        if (!this.ok())
+        {
+            return;
+        }
+
+        if (event === 'burn')
+        {
+            this.e.noise({ dur: 0.18, gain: 0.14, filter: { type: 'highpass', freq: 3200 } });
+            this.e.tone({ type: 'triangle', freq: 660, freqEnd: 880, at: 0.02, dur: 0.1, gain: 0.1 });
+            this.e.tone({ type: 'triangle', freq: 880, freqEnd: 520, at: 0.12, dur: 0.14, gain: 0.08 });
+
+            return;
+        }
+
+        if (event === 'recolor')
+        {
+            [ 0, 0.12 ].forEach((at, i) => this.e.tone({ type: 'sine', freq: 150 + i * 40, freqEnd: 320 + i * 60, at, dur: 0.09, gain: 0.08 }));
+
+            return;
+        }
+
+        if (event === 'take')
+        {
+            if (kind === 'hole')
+            {
+                this.e.tone({ type: 'sine', freq: 700, freqEnd: 120, dur: 0.45, gain: 0.12, vibrato: { rate: 14, depth: 30 } });
+            }
+            else
+            {
+                this.e.noise({ dur: 0.35, gain: 0.09, filter: { type: 'bandpass', freq: 900, freqEnd: 400, q: 1 } });
+                this.e.tone({ type: 'sine', freq: 360, freqEnd: 180, at: 0.12, dur: 0.16, gain: 0.08 });
+            }
+
+            return;
+        }
+
+        switch (kind)
+        {
+            case 'lava':
+                this.e.noise({ dur: 0.5, gain: 0.16, attack: 0.01, filter: { type: 'highpass', freq: 2600, freqEnd: 5200 } });
+                break;
+            case 'ice':
+                [ 0, 0.05, 0.11 ].forEach((at, i) => this.e.tone({ type: 'triangle', freq: 2200 - i * 260, freqEnd: 1700 - i * 200, at, dur: 0.09, gain: 0.08 }));
+                this.e.noise({ dur: 0.12, gain: 0.1, filter: { type: 'highpass', freq: 4000 } });
+                break;
+            case 'hole':
+                this.e.noise({ dur: 0.22, gain: 0.12, filter: { type: 'bandpass', freq: 2400, freqEnd: 1200, q: 3 } });
+                this.e.tone({ type: 'sine', freq: 180, freqEnd: 90, at: 0.22, dur: 0.1, gain: 0.2 });
+                break;
+            default:
+                this.e.tone({ type: 'sine', freq: 420, freqEnd: 140, dur: 0.2, gain: 0.18 });
+                this.e.noise({ at: 0.03, dur: 0.3, gain: 0.12, filter: { type: 'bandpass', freq: 1500, freqEnd: 500, q: 1 } });
+        }
     }
 
     /** Липучка: free — «чпок» отлипла, иначе резиновый «бдыньк». */

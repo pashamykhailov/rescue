@@ -1,0 +1,192 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Беда на поле — как я понял твой выбор</title>
+<style>
+:root{--ink:#0b2a2e;--cream:#fff3da;--sun:#ffc23a;--deep:#0f4a50}
+*{box-sizing:border-box}
+body{margin:0;background:#8fd9ee;color:var(--ink);font:600 16px/1.45 "Segoe UI",system-ui,sans-serif;padding:34px 20px 70px}
+h1,h2,h3,.lt{font-family:"Segoe UI Black","Arial Black",system-ui,sans-serif;font-weight:900}
+h1{font-size:32px;line-height:1.15;margin:0 0 8px;text-align:center}
+.lead{text-align:center;max-width:800px;margin:0 auto 26px;font-size:17px}
+.rules{max-width:1180px;margin:0 auto 34px;background:var(--cream);border:4px solid var(--ink);border-radius:26px;box-shadow:0 7px 0 var(--ink);padding:16px 24px}
+.rules h2{font-size:22px;margin:0 0 6px}.rules ul{margin:0;padding-left:20px}.rules li{margin:0 0 4px}
+.world{max-width:1180px;margin:0 auto 46px;display:grid;grid-template-columns:minmax(260px,1fr) auto;gap:20px 30px;align-items:start}
+.world .txt{background:var(--cream);border:4px solid var(--ink);border-radius:26px;box-shadow:0 7px 0 var(--ink);padding:16px 20px}
+.world h2{font-size:24px;margin:0}.world .w{font:800 14px "Segoe UI",sans-serif;color:#2b6b70;margin:0 0 10px}
+.world dl{margin:0;font-size:15.5px}.world dt{font:900 13px "Segoe UI Black","Arial Black",sans-serif;color:#2b6b70;margin-top:8px}.world dd{margin:0}
+.world .ask{margin-top:12px;background:#ffe9a8;border:3px solid var(--ink);border-radius:16px;padding:8px 12px;font-size:15px}
+.shots{display:flex;gap:22px;flex-wrap:wrap}
+.shot .cap{font:900 15px "Segoe UI Black","Arial Black",sans-serif;margin:0 0 8px;text-align:center}
+.frame{width:280px;height:500px;position:relative;overflow:hidden;border-radius:28px;box-shadow:0 0 0 4px var(--ink),0 10px 0 4px var(--ink);background:#123}
+.frame svg{position:absolute;left:0;top:-108px;width:280px;height:606px}
+@media (max-width:980px){.world{grid-template-columns:1fr}}
+</style>
+<h1>Беда на поле — как я понял</h1>
+<p class="lead">По каждому миру — твой выбор, по два кадра: угроза 40% и 80%, чтобы было видно, как беда растёт вместе со шкалой. Кадры из игры настоящие, беда поверх — набросок, она двигается. Где я сомневаюсь — жёлтая плашка «Проверь».</p>
+<div class="rules"><h2>Общее для всех миров</h2><ul>
+<li>Беда на поле растёт вместе со шкалой и <b>уходит, когда угроза падает</b> — ниже 30% поле всегда чистое.</li>
+<li>У каждой беды есть потолок (не больше 3 рядов, 2 столбцов, 10 плиток льда…), чтобы не было «снежного кома», когда поле совсем не играется.</li>
+<li>Плитки под бедой не пропадают: их собирают каскады, линии и бомбы, и они участвуют в рядах (кроме дыры — там пусто).</li>
+<li>При первой встрече в каждом мире Лапкинс коротко показывает, что происходит (как подсказки сюрпризов).</li></ul></div>
+
+<div id="worlds"></div>
+
+<script>
+const IMG = __IMG__;
+const X = (c) => 45.5 + 49.83 * c, Y = (r) => 414.92 + 49.83 * r, H = 24.9, T = 21.5;
+const L = X(0) - H, R = X(6) + H, TOP = Y(0) - H, BOT = Y(7) + H;
+const BG = { water: '#0f4a50', lava: '#4b1a37', sand: '#7a4b21', snow: '#1e4e8c', vines: '#216a3c', air: '#3c2f89' };
+const COLORS = [ '#ff4f68', '#ffc23a', '#3fc94f', '#3a8fe8', '#9b5be0' ];
+const tile = (c, r, attrs = '') => `<rect x="${X(c) - T}" y="${Y(r) - T}" width="${T * 2}" height="${T * 2}" rx="9" ${attrs}/>`;
+const lbl = (x, y, text, bg = '#0b2a2e', fg = '#fff3da', size = 15) =>
+{
+    const w = text.length * size * 0.56 + 18;
+    return `<g transform="translate(${x},${y})"><rect x="${-w / 2}" y="-16" width="${w}" height="30" rx="15" fill="${bg}" stroke="#0b2a2e" stroke-width="2.5"/><text text-anchor="middle" y="5" font-family="Segoe UI Black,Arial Black,sans-serif" font-weight="900" font-size="${size}" fill="${fg}">${text}</text></g>`;
+};
+let clipN = 0;
+const piece = (img, x, y, cw, ch, inner = '') => { const id = 'cp' + (clipN++); return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="9"/></clipPath><g>${inner}<image href="${img}" width="390" height="844" clip-path="url(#${id})"/></g>`; };
+const DEFS = `<defs>
+<pattern id="sand" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#f0c57a"/><circle cx="2" cy="3" r="1.2" fill="#c99447"/><circle cx="7" cy="7" r="1" fill="#fff0c8"/></pattern>
+<radialGradient id="hole"><stop offset="0" stop-color="#000"/><stop offset=".7" stop-color="#1a0b3a"/><stop offset="1" stop-color="#1a0b3a" stop-opacity="0"/></radialGradient>
+<linearGradient id="waterG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fdcff" stop-opacity=".62"/><stop offset="1" stop-color="#1576b8" stop-opacity=".78"/></linearGradient>
+<linearGradient id="lavaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffde59" stop-opacity=".55"/><stop offset=".4" stop-color="#ff8a1e" stop-opacity=".5"/><stop offset="1" stop-color="#c22d10" stop-opacity=".75"/></linearGradient>
+<filter id="glow"><feGaussianBlur stdDeviation="3.5"/></filter></defs>`;
+const cut = (id) => `<clipPath id="${id}"><rect x="${L}" y="${TOP - 60}" width="${R - L}" height="${BOT - TOP + 60}" rx="18"/></clipPath>`;
+
+// «жидкость» снизу: rows — сколько рядов занято; top колышется
+const liquid = (rows, fill, foam, id) =>
+{
+    const top = Y(8 - rows) - H + 4;
+    const wave = (o, a, dur) => `<path fill="${fill}" opacity="${a}" d="M${L - 50} ${top} q 22 -12 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 V ${BOT + 6} H ${L - 50} Z"><animateTransform attributeName="transform" type="translate" values="${o} 0;${o + 44} -7;${o + 88} 0" dur="${dur}s" repeatCount="indefinite"/></path>`;
+    return `${cut(id)}<g clip-path="url(#${id})">${wave(-44, .55, 2.6)}${wave(-66, .9, 3.4)}<path d="M${L} ${top - 2} H ${R}" stroke="${foam}" stroke-width="3" stroke-dasharray="14 10" opacity=".9"><animate attributeName="stroke-dashoffset" values="0;-48" dur="1.2s" repeatCount="indefinite"/></path></g>`;
+};
+
+const WORLDS = [
+{ id: 'water', name: 'Вода · море', lv: 'уровень 3', title: 'Волна снизу',
+  rule: 'Снизу поднимается волна: 40% — один ряд, 60% — два, 80% — три (потолок). Край волны колышется. Плитки под водой видно, но пальцем не сдвинуть.',
+  fight: 'Каскады, линии и бомбы собирают и подводные плитки. Ряд у самой кромки — «плюх!», вода отступает на ряд.',
+  free: 'Угроза падает — волна опускается вслед за ней.',
+  draw: (t) =>
+  {
+      const rows = t === 40 ? 1 : 3;
+      let b = ''; for (let i = 0; i < 9; i++) b += `<circle cx="${L + 20 + i * 38}" r="${2 + (i % 3)}" fill="#fff" opacity=".85"><animate attributeName="cy" values="${BOT};${Y(8 - rows) - H + 10}" dur="${1.6 + (i % 4) * .5}s" begin="${i * .3}s" repeatCount="indefinite"/></circle>`;
+      return liquid(rows, 'url(#waterG)', '#fff', 'wq' + t) + b + lbl(195, Y(7 - rows) + 6, 'под водой — не трогать', '#1576b8');
+  } },
+{ id: 'lava', name: 'Лава · вулкан', lv: 'уровень 8', title: 'Лава плавит цвета',
+  rule: 'Лава тоже поднимается снизу: 40% — ряд, 80% — три. Плитки в лаве «плавятся»: каждые 2 секунды они меняются цветами между собой — расклад внизу всё время плывёт.',
+  fight: 'Лови момент: увидел ряд — успей до следующего перемешивания. Ряд у кромки — «ПШШ!», лава остывает на ряд.',
+  free: 'Угроза падает — лава уходит, цвета застывают.',
+  ask: 'Проверь: плитки в лаве можно трогать (просто цвет плывёт)? Или, как в воде, трогать нельзя? Я бы разрешил — так лава играется по-другому, чем вода.',
+  draw: (t) =>
+  {
+      const rows = t === 40 ? 1 : 3;
+      let m = '';
+      for (let r = 8 - rows; r < 8; r++) for (let c = 0; c < 7; c++)
+      {
+          const k = (c * 3 + r * 2) % 5, seq = [ 0, 1, 2, 3, 4 ].map((i) => COLORS[(k + i * 2) % 5]);
+          m += tile(c, r, `fill="${seq[0]}" opacity=".62"`).replace('/>', `><animate attributeName="fill" values="${seq.join(';')};${seq[0]}" dur="10s" calcMode="discrete" begin="${(c + r) % 3 * .2}s" repeatCount="indefinite"/></rect>`);
+      }
+      let d = ''; for (let c = 0; c < 7; c += 2) d += `<circle cx="${X(c) + 6}" r="4" fill="#ffde59"><animate attributeName="cy" values="${BOT};${Y(8 - rows) - H}" dur="${1.4 + (c % 3) * .4}s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="${1.4 + (c % 3) * .4}s" repeatCount="indefinite"/></circle>`;
+      return m + liquid(rows, 'url(#lavaG)', '#ffde59', 'lq' + t) + d + lbl(195, Y(7 - rows) + 6, 'цвета плывут каждые 2 с', '#ff4f68', '#fff');
+  } },
+{ id: 'sand', name: 'Пустыня · храм', lv: 'уровень 13', title: 'Змея засыпает столбец',
+  rule: 'Змея-страж свешивается сверху и сыплет песок в столбец: 40% — один столбец, 70% и выше — два. Песок полупрозрачный — цвета видно.',
+  fight: 'Засыпанные плитки пальцем не трогать, но они входят в ряды: подвинь соседнюю — и ряд через песок соберётся.',
+  free: 'Угроза падает — змея уползает, песок осыпается.',
+  draw: (t) =>
+  {
+      const cols = t === 40 ? [ 2 ] : [ 2, 5 ];
+      let s = '';
+      for (const c of cols)
+      {
+          s += `<rect x="${X(c) - H + 2}" y="${TOP}" width="${H * 2 - 4}" height="${BOT - TOP}" rx="12" fill="url(#sand)" opacity=".55" stroke="#d07f10" stroke-width="3"/>`;
+          for (let i = 0; i < 9; i++) s += `<circle cx="${X(c) - 8 + (i * 5) % 16}" r="2.2" fill="#e9b45a"><animate attributeName="cy" values="${TOP - 10};${BOT}" dur="1.1s" begin="${i * .11}s" repeatCount="indefinite"/></circle>`;
+          s += `<g><animateTransform attributeName="transform" type="translate" values="${X(c)} ${TOP - 26};${X(c)} ${TOP - 16};${X(c)} ${TOP - 26}" dur="1.2s" repeatCount="indefinite"/><path d="M0 -14 q -30 -30 -10 -60" stroke="#4cae4f" stroke-width="12" fill="none" stroke-linecap="round"/><ellipse rx="20" ry="15" fill="#4cae4f" stroke="#0b2a2e" stroke-width="3"/><circle cx="-7" cy="-3" r="4" fill="#fff"/><circle cx="7" cy="-3" r="4" fill="#fff"/><circle cx="-7" cy="-3" r="2" fill="#0b2a2e"/><circle cx="7" cy="-3" r="2" fill="#0b2a2e"/><path d="M0 13 v 7 l -4 4 M0 20 l 4 4" stroke="#ff4f68" stroke-width="2.5" fill="none"/></g>`;
+      }
+      if (t === 40) s += `<rect x="${X(1) - H + 3}" y="${Y(5) - T - 3}" width="${H * 6 - 6}" height="${T * 2 + 6}" rx="12" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="8 6"><animate attributeName="opacity" values=".3;1;.3" dur="1.2s" repeatCount="indefinite"/></rect>` + lbl(195, Y(6) + 14, 'ряд через песок — можно!', '#fff3da', '#0b2a2e');
+      return s + lbl(195, Y(2), 'засыпано — не трогать', '#d07f10', '#fff');
+  } },
+{ id: 'snow', name: 'Мороз · метель', lv: 'уровень 18', title: 'Лёд из углов',
+  rule: 'Иней ползёт из углов поля: 40% — 4 плитки, 80% — 10 (потолок). Вмёрзшие плитки не сдвинуть, но они входят в ряды.',
+  fight: 'Собрал ряд рядом — «дзынь!», лёд разбит. Бомба колет весь лёд вокруг.',
+  free: 'Угроза падает — лёд оттаивает от краёв к углам.',
+  draw: (t) =>
+  {
+      const few = [ [ 0, 7 ], [ 1, 7 ], [ 6, 0 ], [ 5, 0 ] ], more = [ [ 0, 6 ], [ 2, 7 ], [ 1, 6 ], [ 6, 1 ], [ 4, 0 ], [ 6, 2 ] ];
+      const cells = t === 40 ? few : few.concat(more);
+      let s = cells.map(([ c, r ]) => tile(c, r, 'fill="#bfeaff" opacity=".82" stroke="#fff" stroke-width="4"') + tile(c, r, 'fill="none" stroke="#3a8fb8" stroke-width="2"') + `<path d="M${X(c) - 14} ${Y(r) - 10} l 10 -6" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`).join('');
+      const k = t === 40 ? .5 : 1;
+      s += `<path d="M${L} ${BOT} v ${-120 * k} q 40 10 60 60 q 30 20 ${100 * k} 60 Z" fill="#fff" opacity=".4"/><path d="M${R} ${TOP} v ${110 * k} q -40 -10 -60 -60 q -30 -20 ${-120 * k} -50 Z" fill="#fff" opacity=".4"/>`;
+      let f = ''; for (let i = 0; i < 10; i++) f += `<text x="${L + (i * 37) % (R - L)}" font-size="13" fill="#fff">❄<animate attributeName="y" values="${TOP - 20};${BOT}" dur="${3 + (i % 3)}s" begin="${i * .4}s" repeatCount="indefinite"/></text>`;
+      return s + f + lbl(195, Y(3) + 26, 'ряд рядом — «дзынь!», лёд разбит', '#3a8fb8', '#fff');
+  } },
+{ id: 'vines', name: 'Джунгли · ущелье', lv: 'уровень 23', title: 'Лианы крутят плитки',
+  rule: 'Лиана обвивает квадрат 3×3 и раз в несколько секунд сдвигает его 8 плиток на шаг по часовой (середина стоит). 40% — одно кольцо раз в 8 с, 80% — два кольца раз в 5 с. Перед поворотом лиана натягивается — видно, что сейчас повернёт.',
+  fight: 'Поворот можно использовать: иногда он сам собирает ряд. Ряд внутри кольца — лиана рвётся и переползает в другое место.',
+  free: 'Угроза падает — лианы отпускают поле.',
+  ask: 'Проверь: кольцо 3×3, которое крутит плитки по часовой, — это то, что ты имел в виду? Другой вариант — третья картинка справа: лиана крутит всю рамку поля по кругу.',
+  draw: (t, img) =>
+  {
+      const ring = (c0, r0, dur, id) =>
+      {
+          const pos = [ [ -1, -1 ], [ 0, -1 ], [ 1, -1 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ -1, 1 ], [ -1, 0 ] ];
+          let s = pos.map(([ dc, dr ]) => tile(c0 + dc, r0 + dr, `fill="${BG.vines}"`)).join('');
+          pos.forEach(([ dc, dr ], i) =>
+          {
+              const [ nc, nr ] = pos[(i + 1) % 8];
+              const dx = (nc - dc) * 49.83, dy = (nr - dr) * 49.83;
+              s += piece(img, X(c0 + dc) - T, Y(r0 + dr) - T, T * 2, T * 2, `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;${dx} ${dy};${dx} ${dy}" keyTimes="0;.55;.8;1" dur="${dur}s" repeatCount="indefinite"/>`);
+          });
+          const x = X(c0), y = Y(r0), h = H * 3 + 6;
+          s += `<g><rect x="${x - h}" y="${y - h}" width="${h * 2}" height="${h * 2}" rx="30" fill="none" stroke="#1f5a1c" stroke-width="12"><animate attributeName="stroke-width" values="12;12;16;12;12" keyTimes="0;.35;.5;.6;1" dur="${dur}s" repeatCount="indefinite"/></rect><rect x="${x - h}" y="${y - h}" width="${h * 2}" height="${h * 2}" rx="30" fill="none" stroke="#6fd34a" stroke-width="5" stroke-dasharray="18 10"><animate attributeName="stroke-dashoffset" values="0;0;-50;-50" keyTimes="0;.55;.8;1" dur="${dur}s" repeatCount="indefinite"/></rect><path d="M${x - 6} ${y - h - 4} q 10 -16 24 -8 q -8 12 -24 8 Z M${x + h - 2} ${y + 4} q 16 4 14 18 q -14 -2 -14 -18 Z" fill="#6fd34a" stroke="#1f5a1c" stroke-width="2"/></g>`;
+          s += `<path d="M${x + 16} ${y - 8} a 18 18 0 1 1 -20 -10" fill="none" stroke="#fff" stroke-width="4"/><path d="M${x - 10} ${y - 24} l -2 8 l 8 2" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`;
+          return s;
+      };
+      return (t === 40 ? ring(4, 2, 3.2) : ring(4, 2, 2.6) + ring(2, 5, 2.6)) + lbl(195, t === 40 ? Y(5) + 6 : Y(7) + 30, 'по часовой — шаг!', '#2f7a2a', '#fff');
+  },
+  extra: (img) =>
+  {
+      const rim = [];
+      for (let c = 0; c < 7; c++) rim.push([ c, 0 ]);
+      for (let r = 1; r < 8; r++) rim.push([ 6, r ]);
+      for (let c = 5; c >= 0; c--) rim.push([ c, 7 ]);
+      for (let r = 6; r >= 1; r--) rim.push([ 0, r ]);
+      let s = rim.map(([ c, r ]) => tile(c, r, `fill="${BG.vines}"`)).join('');
+      rim.forEach(([ c, r ], i) =>
+      {
+          const [ nc, nr ] = rim[(i + 1) % rim.length];
+          const dx = (nc - c) * 49.83, dy = (nr - r) * 49.83;
+          s += piece(img, X(c) - T, Y(r) - T, T * 2, T * 2, `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;${dx} ${dy};${dx} ${dy}" keyTimes="0;.55;.8;1" dur="2.6s" repeatCount="indefinite"/>`);
+      });
+      s += `<rect x="${L - 2}" y="${TOP - 2}" width="${R - L + 4}" height="${BOT - TOP + 4}" rx="22" fill="none" stroke="#1f5a1c" stroke-width="12"/><rect x="${L - 2}" y="${TOP - 2}" width="${R - L + 4}" height="${BOT - TOP + 4}" rx="22" fill="none" stroke="#6fd34a" stroke-width="5" stroke-dasharray="18 10"><animate attributeName="stroke-dashoffset" values="0;0;-50;-50" keyTimes="0;.55;.8;1" dur="2.6s" repeatCount="indefinite"/></rect>`;
+      return s + lbl(195, Y(4), 'рамка поля едет по кругу', '#2f7a2a', '#fff');
+  } },
+{ id: 'air', name: 'Космос · ракета', lv: 'уровень 28', title: 'Дыра в поле',
+  rule: 'В поле трескается дыра: с 50% — одна, с 80% — две. Раз в 6 секунд дыра утягивает соседнюю плитку — если это плитка цели, она пропала зря. Сама клетка-дыра пустая, плитки над ней падают мимо.',
+  fight: 'Собрал ряд рядом с дырой — «тррр-ШЛЁП!», заклеил скотчем, как в сцене наверху.',
+  free: 'Угроза падает — дыры затягиваются.',
+  draw: (t, img) =>
+  {
+      if (t === 40) return lbl(195, Y(3), 'при 40% дыры ещё нет', '#5a3fb8', '#fff') + lbl(195, Y(4) + 6, 'трещина — с 50%', '#fff3da', '#0b2a2e') + `<path d="M${X(3) - 20} ${Y(5)} l 12 -6 l 8 8 l 12 -4" stroke="#0b2a2e" stroke-width="3" fill="none"/>`;
+      const hole = (c, r) =>
+      {
+          const x = X(c), y = Y(r);
+          let s = `<circle cx="${x}" cy="${y}" r="56" fill="#9b7bff" opacity=".35" filter="url(#glow)"><animate attributeName="r" values="46;60;46" dur="1.4s" repeatCount="indefinite"/></circle><circle cx="${x}" cy="${y}" r="42" fill="url(#hole)"/><path d="M${x - 26} ${y - 18} l 12 -10 l 10 6 l 14 -8 l 12 10 l 6 14 l -6 14 l 4 10 l -14 12 l -16 -4 l -12 8 l -14 -10 l -6 -16 l 6 -14 Z" fill="#05010f" stroke="#9b7bff" stroke-width="3"/>`;
+          for (let i = 0; i < 5; i++) s += `<circle cx="${x - 10 + (i * 9) % 22}" cy="${y - 8 + (i * 13) % 18}" r="1.4" fill="#fff"/>`;
+          return s;
+      };
+      let s = hole(3, 3) + hole(1, 6);
+      s += piece(img, X(4) - T, Y(3) - T, T * 2, T * 2, `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;-49.8 0;-49.8 0" keyTimes="0;.5;.9;1" dur="3s" repeatCount="indefinite"/>`).replace('<g>', `<g><animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.5;.9;1" dur="3s" repeatCount="indefinite"/>`);
+      return s + lbl(240, Y(5) + 4, 'утягивает соседа!', '#5a3fb8', '#fff');
+  } }
+];
+
+const host = document.getElementById('worlds');
+for (const w of WORLDS)
+{
+    const frame = (t, body, cap) => `<div class="shot"><p class="cap">${cap}</p><div class="frame"><svg viewBox="0 0 390 844" xmlns="http://www.w3.org/2000/svg">${DEFS}<image href="${IMG[`${w.id}-${t}`]}" width="390" height="844"/>${body}</svg></div></div>`;
+    const el = document.createElement('section'); el.className = 'world';
+    el.innerHTML = `<div class="txt"><h2>${w.title}</h2><p class="w">${w.name} · ${w.lv}</p><dl><dt>Что происходит</dt><dd>${w.rule}</dd><dt>Как бороться</dt><dd>${w.fight}</dd><dt>Когда уходит</dt><dd>${w.free}</dd></dl>${w.ask ? `<p class="ask"><b>Проверь:</b> ${w.ask.replace(/^Проверь: /, '')}</p>` : ''}</div>
+    <div class="shots">${frame(40, w.draw(40, IMG[`${w.id}-40`]), 'Угроза 40%')}${frame(80, w.draw(80, IMG[`${w.id}-80`]), 'Угроза 80%')}${w.extra ? frame(80, w.extra(IMG[`${w.id}-80`]), 'Другой вариант: рамка') : ''}</div>`;
+    host.append(el);
+}
+</script>
+</html>

@@ -11,6 +11,7 @@
  *   npm run balance -- --relief=0.9                 — сила фишки цели
  *   npm run balance -- --stars=20,5                 — свои пороги звёзд: секунд выше 60 % и секунд выше 85 %
  *   npm run balance -- --no-surprises                — без плиток-сюрпризов (правила — SURPRISE_RULES в src/core/surprises.ts)
+ *   npm run balance -- --no-hazards                  — без беды на поле (правила — HAZARD_RULES в src/core/hazards.ts)
  *   npm run balance -- --talents=4 --wear=4        — все таланты на ступени 0..4 и четвёртая по счёту вещь на каждом месте (1..4)
  *   npm run balance -- --late=10,35,1.4             — с какого уровня, к какому и во сколько раз ускоряется угроза
  *
@@ -20,7 +21,8 @@
 import { readFileSync } from 'node:fs';
 import type { CascadeStep, LevelData, Pos } from '../src/core';
 import type { Difficulty, RunRules, Stars, TalentLevels, Worn } from '../src/core';
-import { applyDifficulty, applyPerks, Board, colorIndexOf, createSeededRng, DEFAULT_DIFFICULTY, DIFFICULTIES, findPossibleMoves, NOTHING_WORN, parseLevel, RescueRun, RUN_RULES, SUPER_METER_RULE, SuperMeter, SurpriseDirector, WEAR } from '../src/core';
+import { applyDifficulty, applyPerks, Board, colorIndexOf, createSeededRng, DEFAULT_DIFFICULTY, DIFFICULTIES, findPossibleMoves, HAZARD_RULES, HazardDirector, NOTHING_WORN, parseLevel, RescueRun, RUN_RULES, SUPER_METER_RULE, SuperMeter, SurpriseDirector, WEAR } from '../src/core';
+import { worldOfThreat } from '../src/core/chapters';
 import { generateLevel } from '../src/core/levelGen';
 
 interface Setup
@@ -55,9 +57,12 @@ const RUNS = Math.round(num('runs', 200));
 /** Среднее время на ход с анимацией; каждый лишний шаг каскада добавляет 0,35 с. */
 const PACE = num('pace', 3.85);
 const CHANGED = [ 'cap', 'rise', 'relief', 'no-super', 'soft', 'wait', 'start', 'stars', 'talents', 'wear', 'late' ].some((k) => args.has(k));
-const BASE: Setup = { name: (CHANGED ? 'с изменениями' : 'как в игре') + (args.has('no-surprises') ? ', без сюрпризов' : ''), superCapacity: args.has('cap') ? num('cap', SUPER_METER_RULE.capacity) : null, rise: num('rise', 1) };
+const BASE: Setup = { name: (CHANGED ? 'с изменениями' : 'как в игре') + (args.has('no-surprises') ? ', без сюрпризов' : '') + (args.has('no-hazards') ? ', без беды на поле' : ''), superCapacity: args.has('cap') ? num('cap', SUPER_METER_RULE.capacity) : null, rise: num('rise', 1) };
 const USE_SURPRISES = !args.has('no-surprises');
 const USE_SUPER = !args.has('no-super');
+const USE_HAZARDS = !args.has('no-hazards');
+/** --lost=0 — унесённая фишка цели угрозу не поднимает (по умолчанию как в игре). */
+const LOST_TARGET = args.has('lost') ? Number(args.get('lost')) : HAZARD_RULES.lostTarget;
 /** Множитель: сколько угрозы снимает фишка цели. */
 const RELIEF = num('relief', 1);
 const MODE = DIFFICULTIES.find((d) => d === (args.get('mode') ?? DEFAULT_DIFFICULTY));
@@ -123,12 +128,12 @@ function riseFor (id: number, full: number): number
 
 // ---------- партия ----------
 
-interface Stats { games: number; wins: number; seconds: number; supers: number; bonuses: number; helpers: number; pranks: number; leaks: number; spills: number; chances: number }
+interface Stats { games: number; wins: number; seconds: number; supers: number; bonuses: number; helpers: number; pranks: number; leaks: number; spills: number; chances: number; burns: number; lost: number }
 
 /** Итог одной партии — для длины и звёзд. */
 interface Game { readonly won: boolean; readonly seconds: number; readonly stars: Stars }
 
-const emptyStats = (): Stats => ({ games: 0, wins: 0, seconds: 0, supers: 0, bonuses: 0, helpers: 0, pranks: 0, leaks: 0, spills: 0, chances: 0 });
+const emptyStats = (): Stats => ({ games: 0, wins: 0, seconds: 0, supers: 0, bonuses: 0, helpers: 0, pranks: 0, leaks: 0, spills: 0, chances: 0, burns: 0, lost: 0 });
 
 function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats, log: Game[]): void
 {
@@ -145,22 +150,51 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
     meter.add(perks.startCharge);
     const target = colorIndexOf(level.targetColor);
     const surprises = USE_SURPRISES ? new SurpriseDirector(level.id, luck, perks.surprises) : null;
+    const hazards = USE_HAZARDS ? new HazardDirector(worldOfThreat(level.threatType), level.id, createSeededRng(seed * 17 + 3)) : null;
+    const keep = (id: number): boolean => id === surprises?.bonus?.id || id === surprises?.prank?.id;
     let clock = 0;
+    /** Беда на поле сама устроила каскад и он выиграл уровень. */
+    let wonByHazard = false;
 
-    /** Прошло dt секунд. hold — ход как раз собирает шалость: она уже не сработает. true — уровень проигран. */
+    /** Прошло dt секунд. hold — ход как раз собирает шалость: она уже не сработает. true — уровень кончился (см. wonByHazard). */
     const pass = (dt: number, hold = false): boolean =>
     {
-        clock += dt;
-        const { live, event } = surprises?.tick(dt, hold) ?? { live: dt, event: null };
-        stats.chances += run.tick(live) ? 1 : 0;
-
-        if (event?.type === 'spill')
+        // Беда на поле живёт по своим часам: время хода режем на кусочки.
+        for (let left = dt; left > 1e-9; left -= 0.25)
         {
-            stats.spills++;
-            threat.raise(perks.surprises.leakThreat, perks.surprises.leakCeiling);
+            const slice = Math.min(0.25, left);
+            clock += slice;
+            const { live, event } = surprises?.tick(slice, hold) ?? { live: slice, event: null };
+            stats.chances += run.tick(live) ? 1 : 0;
+
+            if (event?.type === 'spill')
+            {
+                stats.spills++;
+                threat.raise(perks.surprises.leakThreat, perks.surprises.leakCeiling);
+            }
+
+            if (threat.reachedTop)
+            {
+                return true;
+            }
+
+            const act = hazards?.tick(live, threat.level, board, false, keep) ?? null;
+
+            if (act?.type === 'take')
+            {
+                stats.lost += act.lost.length;
+                threat.raise(LOST_TARGET * hazards!.lossFor(act, target) / HAZARD_RULES.lostTarget, hazards!.ceiling);
+
+                if (apply(act.steps, true, act.shuffle !== null))
+                {
+                    wonByHazard = true;
+
+                    return true;
+                }
+            }
         }
 
-        return threat.reachedTop;
+        return false;
     };
 
     /** Последствия хода. true — победа. */
@@ -187,6 +221,8 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
             }
         }
 
+        hazards?.settle(board, steps);
+
         if (surprises)
         {
             surprises.release(board, steps, shuffled);
@@ -211,7 +247,7 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
 
     const chooseMove = (): { a: Pos; b: Pos } =>
     {
-        const moves = findPossibleMoves(board.grid).filter((m) => !surprises?.isStuck(board, m.a) && !surprises?.isStuck(board, m.b));
+        const moves = findPossibleMoves(board.grid).filter((m) => !surprises?.isStuck(board, m.a) && !surprises?.isStuck(board, m.b) && (hazards?.allows(m) ?? true));
         let best = moves[0];
         let bestScore = -1;
 
@@ -225,7 +261,8 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
                 continue;
             }
 
-            let score = 1.5 * result.steps[0].created.length + botRng() * 0.5;
+            // Лава обжигает: такой ход бот берёт, только если он заметно лучше.
+            let score = 1.5 * result.steps[0].created.length + botRng() * 0.5 - (hazards?.touchCost(move.a, move.b) ? 1 : 0);
 
             for (const { tile } of result.steps[0].cleared)
             {
@@ -255,7 +292,7 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
 
                 if (pass(0.75))
                 {
-                    return false;
+                    return wonByHazard;
                 }
 
                 run.moved();
@@ -272,6 +309,7 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
 
             const prankId = surprises?.prank?.id;
             const move = chooseMove();
+            const burn = hazards?.touchCost(move.a, move.b) ?? 0;
             const result = board.trySwap(move.a, move.b);
 
             if (!result.valid)
@@ -279,11 +317,17 @@ function playLevel (source: LevelData, seed: number, setup: Setup, stats: Stats,
                 throw new Error('Бот выбрал недопустимый ход');
             }
 
+            if (burn > 0)
+            {
+                stats.burns++;
+                threat.raise(burn, hazards?.ceiling ?? 1);
+            }
+
             // Сначала идёт время хода, потом засчитывается результат — как в игре.
             const caught = result.steps.some((s) => s.cleared.some(({ tile }) => tile.id === prankId));
             if (pass(PACE + 0.35 * (result.steps.length - 1) + rng() - 0.5, caught || surprises?.prank?.kind === 'bully'))
             {
-                return false;
+                return wonByHazard;
             }
 
             run.moved();
@@ -365,6 +409,7 @@ console.log(`Сложность ${DIFFICULTY}, темп ${PACE} с на ход, 
 
     const per = (v: number): string => (v / total.games).toFixed(2);
     console.log(`  Итого    побед ${((100 * total.wins) / total.games).toFixed(1)}%   партия ${(total.seconds / total.games).toFixed(0)} с, супер-приёмов ${per(total.supers)}, вторых шансов ${per(total.chances)}`
+        + (USE_HAZARDS ? `, ожогов лавой ${per(total.burns)}, унесено фишек ${per(total.lost)}` : '')
         + (USE_SURPRISES ? `, бонусов ${per(total.bonuses)} (помощник сработал ${per(total.helpers)}), шалостей ${per(total.pranks)}, протечек пролилось ${total.spills} из ${total.leaks}` : ''));
     const lengths = log.map((g) => g.seconds).sort((a, b) => a - b);
     const at = (q: number): string => lengths[Math.min(lengths.length - 1, Math.floor(q * lengths.length))].toFixed(0);

@@ -1,0 +1,92 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Джунгли — водопад на поле</title>
+<style>
+:root{--ink:#0b2a2e;--cream:#fff3da;--sun:#ffc23a;--deep:#0f4a50}
+*{box-sizing:border-box}
+body{margin:0;background:#8fd9ee;color:var(--ink);font:600 16px/1.45 "Segoe UI",system-ui,sans-serif;padding:34px 20px 70px}
+h1,h2,h3,.lt{font-family:"Segoe UI Black","Arial Black",system-ui,sans-serif;font-weight:900}
+h1{font-size:32px;line-height:1.15;margin:0 0 8px;text-align:center}
+.lead{text-align:center;max-width:800px;margin:0 auto 26px;font-size:17px}
+.rules{max-width:1180px;margin:0 auto 34px;background:var(--cream);border:4px solid var(--ink);border-radius:26px;box-shadow:0 7px 0 var(--ink);padding:16px 24px}
+.rules h2{font-size:22px;margin:0 0 6px}.rules ul{margin:0;padding-left:20px}.rules li{margin:0 0 4px}
+.world{max-width:1180px;margin:0 auto 46px;display:grid;grid-template-columns:minmax(260px,1fr) auto;gap:20px 30px;align-items:start}
+.world .txt{background:var(--cream);border:4px solid var(--ink);border-radius:26px;box-shadow:0 7px 0 var(--ink);padding:16px 20px}
+.world h2{font-size:24px;margin:0}.world .w{font:800 14px "Segoe UI",sans-serif;color:#2b6b70;margin:0 0 10px}
+.world dl{margin:0;font-size:15.5px}.world dt{font:900 13px "Segoe UI Black","Arial Black",sans-serif;color:#2b6b70;margin-top:8px}.world dd{margin:0}
+.world .ask{margin-top:12px;background:#ffe9a8;border:3px solid var(--ink);border-radius:16px;padding:8px 12px;font-size:15px}
+.shots{display:flex;gap:22px;flex-wrap:wrap}
+.shot .cap{font:900 15px "Segoe UI Black","Arial Black",sans-serif;margin:0 0 8px;text-align:center}
+.frame{width:280px;height:500px;position:relative;overflow:hidden;border-radius:28px;box-shadow:0 0 0 4px var(--ink),0 10px 0 4px var(--ink);background:#123}
+.frame svg{position:absolute;left:0;top:-108px;width:280px;height:606px}
+@media (max-width:980px){.world{grid-template-columns:1fr}}
+</style>
+<h1>Джунгли — водопад на поле</h1>
+<p class="lead">Как водопад в сцене наверху: один столбец поля становится потоком, плитки в нём сами едут вниз. Кадры живые — смотри, как течёт.</p>
+<div id="worlds"></div>
+<script>
+const IMG = __IMG__;
+const X = (c) => 45.5 + 49.83 * c, Y = (r) => 414.92 + 49.83 * r, H = 24.9, T = 21.5;
+const L = X(0) - H, R = X(6) + H, TOP = Y(0) - H, BOT = Y(7) + H;
+const BG = { water: '#0f4a50', lava: '#4b1a37', sand: '#7a4b21', snow: '#1e4e8c', vines: '#216a3c', air: '#3c2f89' };
+const COLORS = [ '#ff4f68', '#ffc23a', '#3fc94f', '#3a8fe8', '#9b5be0' ];
+const tile = (c, r, attrs = '') => `<rect x="${X(c) - T}" y="${Y(r) - T}" width="${T * 2}" height="${T * 2}" rx="9" ${attrs}/>`;
+const lbl = (x, y, text, bg = '#0b2a2e', fg = '#fff3da', size = 15) =>
+{
+    const w = text.length * size * 0.56 + 18;
+    return `<g transform="translate(${x},${y})"><rect x="${-w / 2}" y="-16" width="${w}" height="30" rx="15" fill="${bg}" stroke="#0b2a2e" stroke-width="2.5"/><text text-anchor="middle" y="5" font-family="Segoe UI Black,Arial Black,sans-serif" font-weight="900" font-size="${size}" fill="${fg}">${text}</text></g>`;
+};
+let clipN = 0;
+const piece = (img, x, y, cw, ch, inner = '') => { const id = 'cp' + (clipN++); return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="9"/></clipPath><g>${inner}<image href="${img}" width="390" height="844" clip-path="url(#${id})"/></g>`; };
+const DEFS = `<defs>
+<pattern id="sand" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#f0c57a"/><circle cx="2" cy="3" r="1.2" fill="#c99447"/><circle cx="7" cy="7" r="1" fill="#fff0c8"/></pattern>
+<radialGradient id="hole"><stop offset="0" stop-color="#000"/><stop offset=".7" stop-color="#1a0b3a"/><stop offset="1" stop-color="#1a0b3a" stop-opacity="0"/></radialGradient>
+<linearGradient id="waterG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fdcff" stop-opacity=".62"/><stop offset="1" stop-color="#1576b8" stop-opacity=".78"/></linearGradient>
+<linearGradient id="lavaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffde59" stop-opacity=".55"/><stop offset=".4" stop-color="#ff8a1e" stop-opacity=".5"/><stop offset="1" stop-color="#c22d10" stop-opacity=".75"/></linearGradient>
+<filter id="glow"><feGaussianBlur stdDeviation="3.5"/></filter></defs>`;
+const cut = (id) => `<clipPath id="${id}"><rect x="${L}" y="${TOP - 60}" width="${R - L}" height="${BOT - TOP + 60}" rx="18"/></clipPath>`;
+
+// «жидкость» снизу: rows — сколько рядов занято; top колышется
+const liquid = (rows, fill, foam, id) =>
+{
+    const top = Y(8 - rows) - H + 4;
+    const wave = (o, a, dur) => `<path fill="${fill}" opacity="${a}" d="M${L - 50} ${top} q 22 -12 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 V ${BOT + 6} H ${L - 50} Z"><animateTransform attributeName="transform" type="translate" values="${o} 0;${o + 44} -7;${o + 88} 0" dur="${dur}s" repeatCount="indefinite"/></path>`;
+    return `${cut(id)}<g clip-path="url(#${id})">${wave(-44, .55, 2.6)}${wave(-66, .9, 3.4)}<path d="M${L} ${top - 2} H ${R}" stroke="${foam}" stroke-width="3" stroke-dasharray="14 10" opacity=".9"><animate attributeName="stroke-dashoffset" values="0;-48" dur="1.2s" repeatCount="indefinite"/></path></g>`;
+};
+
+
+const finger = (x, y) => `<g transform="translate(${x},${y})"><g><animateTransform attributeName="transform" type="translate" values="0 0;-3 -6;0 2;0 0" dur=".9s" repeatCount="indefinite"/><ellipse cx="14" cy="18" rx="13" ry="16" fill="#fff3da" stroke="#0b2a2e" stroke-width="3"/><circle cx="4" cy="2" r="5" fill="#fff3da" stroke="#0b2a2e" stroke-width="2.5"/><circle cx="14" cy="-1" r="5" fill="#fff3da" stroke="#0b2a2e" stroke-width="2.5"/><circle cx="24" cy="2" r="5" fill="#fff3da" stroke="#0b2a2e" stroke-width="2.5"/></g></g>`;
+const STEP = 49.83;
+// столбец-водопад: плитки едут вниз на клетку раз в period секунд, сверху выпадает новая
+const fall = (img, c, period, id) =>
+{
+    const x = X(c) - H, w = H * 2;
+    let s = `<rect x="${x}" y="${TOP}" width="${w}" height="${BOT - TOP}" fill="${BG.vines}"/><clipPath id="${id}"><rect x="${x}" y="${TOP}" width="${w}" height="${BOT - TOP}"/></clipPath>`;
+    const move = `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 ${STEP};0 ${STEP}" keyTimes="0;.55;.85;1" dur="${period}s" repeatCount="indefinite"/>`;
+    s += `<g clip-path="url(#${id})"><g>${move}${piece(img, X(c) - T, TOP, T * 2, BOT - TOP)}<g transform="translate(${((c + 3) % 7 - c) * -STEP} ${-STEP * 3})">${piece(img, X((c + 3) % 7) - T, Y(2) - T, T * 2, T * 2)}</g></g>`;
+    // вода поверх: полупрозрачные струи, бегущие вниз
+    s += `<rect x="${x}" y="${TOP}" width="${w}" height="${BOT - TOP}" fill="#7fdcff" opacity=".28"/>`;
+    for (let i = 0; i < 4; i++) s += `<path d="M${x + 7 + i * 12} ${TOP - 40} V ${BOT + 40}" stroke="#fff" stroke-width="${i % 2 ? 2 : 3}" stroke-dasharray="${18 + i * 4} ${26 + i * 3}" opacity=".75"><animate attributeName="stroke-dashoffset" values="0;-${88 + i * 14}" dur="${.7 + i * .12}s" repeatCount="indefinite"/></path>`;
+    s += `</g>`;
+    // кромка скалы и брызги сверху, пена снизу
+    s += `<path d="M${x - 10} ${TOP - 4} q ${w / 2 + 10} -16 ${w + 20} 0" fill="none" stroke="#5b3a1f" stroke-width="8" stroke-linecap="round"/>`;
+    for (let i = 0; i < 5; i++) s += `<circle cx="${x + 6 + i * 10}" r="${3 + (i % 2) * 2}" fill="#fff" opacity=".85"><animate attributeName="cy" values="${BOT - 2};${BOT - 16};${BOT - 2}" dur="${.6 + i * .1}s" repeatCount="indefinite"/></circle>`;
+    s += `<ellipse cx="${X(c)}" cy="${BOT}" rx="${H + 10}" ry="9" fill="#fff" opacity=".7"/>`;
+    s += `<path d="M${X(c)} ${Y(3)} v 26 m -10 -10 l 10 10 l 10 -10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".95"/>`;
+    return s;
+};
+const SHOTS = [
+{ cap: 'Угроза 40%', img: 'vines-40', draw: (img) => fall(img, 2, 2, 'f1') + lbl(250, Y(4), 'столбец течёт вниз', '#1576b8', '#fff') + lbl(250, Y(5) + 6, 'раз в 2 с — на клетку', '#fff3da', '#0b2a2e') },
+{ cap: 'Угроза 80%', img: 'vines-80', draw: (img) => fall(img, 1, 1.4, 'f2') + fall(img, 5, 1.4, 'f3') + lbl(195, Y(7) + 30, 'два водопада, течёт быстрее', '#1576b8', '#fff') },
+{ cap: 'Как поймать момент', img: 'vines-40', draw: (img) => fall(img, 2, 2, 'f4') + `<rect x="${X(0) - T - 3}" y="${Y(5) - T - 3}" width="${STEP * 3 - 4}" height="${T * 2 + 6}" rx="12" fill="none" stroke="#ffde59" stroke-width="5"><animate attributeName="opacity" values=".15;.15;1;1;.15" keyTimes="0;.55;.8;.95;1" dur="2s" repeatCount="indefinite"/></rect>` + finger(X(1) - 10, Y(5) + 4) + lbl(250, Y(3), 'ждёшь нужную плитку…', '#fff3da', '#0b2a2e') + lbl(250, Y(6) + 18, '…и сразу ход — ряд!', '#2f7a2a', '#fff') }
+];
+const host = document.getElementById('worlds');
+const el = document.createElement('section'); el.className = 'world';
+el.innerHTML = `<div class="txt"><h2>Водопад-столбец</h2><p class="w">Джунгли · ущелье · уровень 23</p><dl>
+<dt>Что происходит</dt><dd>Выше 30% один столбец поля превращается в водопад: плитки в нём сами едут вниз на клетку раз в 2 секунды, нижняя уплывает, сверху выпадает новая. При 80% — два водопада, и текут быстрее (раз в 1,4 с).</dd>
+<dt>Как играть</dt><dd>Плитки в водопаде можно трогать и собирать — но они всё время в пути. Ряд через поток нужно «поймать»: подождать, пока подъедет нужный цвет, и успеть сделать ход. Иногда поток сам замыкает ряд — бесплатный подарок.</dd>
+<dt>Чем мешает</dt><dd>Нельзя спокойно копить ряд рядом с потоком: пока думаешь — всё уехало. Угроза растёт, а ты ждёшь.</dd>
+<dt>Когда уходит</dt><dd>Угроза ниже 30% — водопад пересыхает, столбец снова обычный.</dd></dl>
+<p class="ask"><b>Проверь:</b> скорость (раз в 2 секунды) — на глаз. Если детям будет трудно — можно, чтобы поток двигался только после твоего хода, как в «Раскачке ряда».</p></div>
+<div class="shots">${SHOTS.map((s) => `<div class="shot"><p class="cap">${s.cap}</p><div class="frame"><svg viewBox="0 0 390 844" xmlns="http://www.w3.org/2000/svg">${DEFS}<image href="${IMG[s.img]}" width="390" height="844"/>${s.draw(IMG[s.img])}</svg></div></div>`).join('')}</div>`;
+host.append(el);
+</script>
+</html>

@@ -39,7 +39,7 @@ export interface RunRules
 export const RUN_RULES: RunRules = {
     rise: { calm: 1.2, normal: 1.4, brave: 1.6 },
     late: { from: 10, to: 35, rise: 1.4 },
-    start: 0.25,
+    start: 0.3,
     waitSec: 3.5,
     waitRate: 0.2,
     softFromSec: 120,

@@ -385,19 +385,27 @@ export class SurpriseTiles
         }
     }
 
+    /** Подпись на поле (беда на поле): good — мята, bad — красная, plain — белая. Длинная переносится на вторую строку. */
+    say (x: number, y: number, text: string, tone: 'good' | 'bad' | 'plain', holdMs: number): void
+    {
+        this.tag(x, y, text, tone === 'good' ? MINT : tone === 'bad' ? RED : WHITE, holdMs);
+    }
+
     private tag (x: number, y: number, text: string, color: number, holdMs: number, id = -1): void
     {
         // У одной фишки — одна подпись: новая заменяет прежнюю.
         const t = this.tags.find((q) => q.active && id >= 0 && q.id === id) ?? this.tags.find((q) => !q.active) ?? this.makeTag();
         t.id = id;
         t.label.setText(text).setColor(color === RED ? '#FFFFFF' : STYLE_COLORS.inkCss);
+        t.label.setWordWrapWidth(this.view.bounds.width - 70);
         const w = t.label.width + 36;
-        const h = TAG_HEIGHT;
+        const h = Math.max(TAG_HEIGHT, t.label.height + 16);
+        const r = Math.min(h, TAG_HEIGHT) / 2;
         t.back.clear();
         t.back.fillStyle(STYLE_COLORS.ink, 0.35);
-        t.back.fillRoundedRect(-w / 2, -h / 2 + 5, w, h, h / 2);
+        t.back.fillRoundedRect(-w / 2, -h / 2 + 5, w, h, r);
         t.back.fillStyle(color, 1);
-        t.back.fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+        t.back.fillRoundedRect(-w / 2, -h / 2, w, h, r);
         const b = this.view.bounds;
         t.box.setPosition(Phaser.Math.Clamp(x, b.x + w / 2, Math.max(b.x + w / 2, b.x + b.width - w / 2)), y).setScale(0).setAlpha(1).setVisible(true);
 
@@ -418,7 +426,7 @@ export class SurpriseTiles
     private makeTag (): Tag
     {
         const back = this.scene.add.graphics();
-        const label = this.scene.add.text(0, 0, '', { fontFamily: FONT_HEAVY, fontSize: '28px', fontStyle: '900' }).setOrigin(0.5);
+        const label = this.scene.add.text(0, 0, '', { fontFamily: FONT_HEAVY, fontSize: '28px', fontStyle: '900', align: 'center' }).setOrigin(0.5);
         // Над рамкой комнаты: у верхнего ряда подпись заходит на неё.
         const box = this.scene.add.container(0, 0, [ back, label ]).setDepth(DEPTH.hud - 0.5);
         const tag: Tag = { back, label, box, id: -1, elapsed: 0, holdMs: 0, active: false };

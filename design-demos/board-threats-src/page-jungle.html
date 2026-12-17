@@ -1,0 +1,106 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Джунгли — как раскачать поле</title>
+<style>
+:root{--ink:#0b2a2e;--cream:#fff3da;--sun:#ffc23a;--deep:#0f4a50}
+*{box-sizing:border-box}
+body{margin:0;background:#8fd9ee;color:var(--ink);font:600 16px/1.45 "Segoe UI",system-ui,sans-serif;padding:34px 20px 70px}
+h1,h2,h3,.lt{font-family:"Segoe UI Black","Arial Black",system-ui,sans-serif;font-weight:900}
+h1{font-size:32px;line-height:1.15;margin:0 0 8px;text-align:center}
+.lead{text-align:center;max-width:800px;margin:0 auto 26px;font-size:17px}
+.rules{max-width:1180px;margin:0 auto 34px;background:var(--cream);border:4px solid var(--ink);border-radius:26px;box-shadow:0 7px 0 var(--ink);padding:16px 24px}
+.rules h2{font-size:22px;margin:0 0 6px}.rules ul{margin:0;padding-left:20px}.rules li{margin:0 0 4px}
+.world{max-width:1180px;margin:0 auto 46px;display:grid;grid-template-columns:minmax(260px,1fr) auto;gap:20px 30px;align-items:start}
+.world .txt{background:var(--cream);border:4px solid var(--ink);border-radius:26px;box-shadow:0 7px 0 var(--ink);padding:16px 20px}
+.world h2{font-size:24px;margin:0}.world .w{font:800 14px "Segoe UI",sans-serif;color:#2b6b70;margin:0 0 10px}
+.world dl{margin:0;font-size:15.5px}.world dt{font:900 13px "Segoe UI Black","Arial Black",sans-serif;color:#2b6b70;margin-top:8px}.world dd{margin:0}
+.world .ask{margin-top:12px;background:#ffe9a8;border:3px solid var(--ink);border-radius:16px;padding:8px 12px;font-size:15px}
+.shots{display:flex;gap:22px;flex-wrap:wrap}
+.shot .cap{font:900 15px "Segoe UI Black","Arial Black",sans-serif;margin:0 0 8px;text-align:center}
+.frame{width:280px;height:500px;position:relative;overflow:hidden;border-radius:28px;box-shadow:0 0 0 4px var(--ink),0 10px 0 4px var(--ink);background:#123}
+.frame svg{position:absolute;left:0;top:-108px;width:280px;height:606px}
+@media (max-width:980px){.world{grid-template-columns:1fr}}
+</style>
+<h1>Джунгли — три идеи вместо вращения квадрата</h1>
+<p class="lead">Всё живое в кадре двигается. У всех трёх: при 40% — одна лиана, при 80% — две; ниже 30% лиан нет. Плитки не пропадают — лиана только перемещает их.</p>
+<div id="worlds"></div>
+<script>
+const IMG = __IMG__;
+const X = (c) => 45.5 + 49.83 * c, Y = (r) => 414.92 + 49.83 * r, H = 24.9, T = 21.5;
+const L = X(0) - H, R = X(6) + H, TOP = Y(0) - H, BOT = Y(7) + H;
+const BG = { water: '#0f4a50', lava: '#4b1a37', sand: '#7a4b21', snow: '#1e4e8c', vines: '#216a3c', air: '#3c2f89' };
+const COLORS = [ '#ff4f68', '#ffc23a', '#3fc94f', '#3a8fe8', '#9b5be0' ];
+const tile = (c, r, attrs = '') => `<rect x="${X(c) - T}" y="${Y(r) - T}" width="${T * 2}" height="${T * 2}" rx="9" ${attrs}/>`;
+const lbl = (x, y, text, bg = '#0b2a2e', fg = '#fff3da', size = 15) =>
+{
+    const w = text.length * size * 0.56 + 18;
+    return `<g transform="translate(${x},${y})"><rect x="${-w / 2}" y="-16" width="${w}" height="30" rx="15" fill="${bg}" stroke="#0b2a2e" stroke-width="2.5"/><text text-anchor="middle" y="5" font-family="Segoe UI Black,Arial Black,sans-serif" font-weight="900" font-size="${size}" fill="${fg}">${text}</text></g>`;
+};
+let clipN = 0;
+const piece = (img, x, y, cw, ch, inner = '') => { const id = 'cp' + (clipN++); return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="9"/></clipPath><g>${inner}<image href="${img}" width="390" height="844" clip-path="url(#${id})"/></g>`; };
+const DEFS = `<defs>
+<pattern id="sand" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#f0c57a"/><circle cx="2" cy="3" r="1.2" fill="#c99447"/><circle cx="7" cy="7" r="1" fill="#fff0c8"/></pattern>
+<radialGradient id="hole"><stop offset="0" stop-color="#000"/><stop offset=".7" stop-color="#1a0b3a"/><stop offset="1" stop-color="#1a0b3a" stop-opacity="0"/></radialGradient>
+<linearGradient id="waterG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fdcff" stop-opacity=".62"/><stop offset="1" stop-color="#1576b8" stop-opacity=".78"/></linearGradient>
+<linearGradient id="lavaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffde59" stop-opacity=".55"/><stop offset=".4" stop-color="#ff8a1e" stop-opacity=".5"/><stop offset="1" stop-color="#c22d10" stop-opacity=".75"/></linearGradient>
+<filter id="glow"><feGaussianBlur stdDeviation="3.5"/></filter></defs>`;
+const cut = (id) => `<clipPath id="${id}"><rect x="${L}" y="${TOP - 60}" width="${R - L}" height="${BOT - TOP + 60}" rx="18"/></clipPath>`;
+
+// «жидкость» снизу: rows — сколько рядов занято; top колышется
+const liquid = (rows, fill, foam, id) =>
+{
+    const top = Y(8 - rows) - H + 4;
+    const wave = (o, a, dur) => `<path fill="${fill}" opacity="${a}" d="M${L - 50} ${top} q 22 -12 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 t 44 0 V ${BOT + 6} H ${L - 50} Z"><animateTransform attributeName="transform" type="translate" values="${o} 0;${o + 44} -7;${o + 88} 0" dur="${dur}s" repeatCount="indefinite"/></path>`;
+    return `${cut(id)}<g clip-path="url(#${id})">${wave(-44, .55, 2.6)}${wave(-66, .9, 3.4)}<path d="M${L} ${top - 2} H ${R}" stroke="${foam}" stroke-width="3" stroke-dasharray="14 10" opacity=".9"><animate attributeName="stroke-dashoffset" values="0;-48" dur="1.2s" repeatCount="indefinite"/></path></g>`;
+};
+
+
+const IMGV = IMG['vines-80'], IMG4 = IMG['vines-40'];
+const VINE = (d, w = 9) => `<path d="${d}" fill="none" stroke="#1f5a1c" stroke-width="${w + 4}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#6fd34a" stroke-width="${w - 3}" stroke-linecap="round" stroke-dasharray="16 8"/>`;
+const LEAF = (x, y, k = 1) => `<path d="M${x} ${y} q ${10 * k} -14 ${22 * k} -8 q ${-8 * k} 12 ${-22 * k} 8 Z" fill="#6fd34a" stroke="#1f5a1c" stroke-width="2"/>`;
+const VARIANTS = [
+{ title: '1 · Качели', sub: 'плитка на лиане качается над рядом',
+  rule: 'Одна плитка висит на лиане и качается над рядом справа налево и обратно. Когда ты делаешь ход, лиана отпускает её — плитка падает туда, где была в этот момент, и меняется местами с той, что внизу.',
+  why: 'Получается игра «на момент»: подгадай ход, когда качели над нужным местом, — и плитка сама встанет в ряд. Не подгадал — она упадёт куда попало. Дальше лиана хватает новую плитку.',
+  draw: (img, two) =>
+  {
+      const swing = (c, r, dur) =>
+      {
+          const px = X(c), py = TOP - 70;
+          return `${tile(c, r, `fill="${BG.vines}"`)}${[ -2, -1, 0, 1, 2 ].map((d) => tile(c + d, r, 'fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 6" opacity=".7"')).join('')}<g><animateTransform attributeName="transform" type="rotate" values="-26 ${px} ${py};26 ${px} ${py};-26 ${px} ${py}" dur="${dur}s" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"/>${VINE(`M${px} ${py} L ${X(c)} ${Y(r) - T}`)}${LEAF(px + 2, (py + Y(r)) / 2)}<circle cx="${X(c)}" cy="${Y(r)}" r="30" fill="#ffde59" opacity=".35" filter="url(#glow)"/>${piece(img, X(c) - T, Y(r) - T, T * 2, T * 2)}</g>`;
+      };
+      return swing(3, 2, 2.2) + (two ? swing(3, 5, 2.8) : '') + lbl(195, Y(two ? 7 : 4) + (two ? 30 : 6), 'сделал ход — качели отпустили', '#2f7a2a', '#fff');
+  } },
+{ title: '2 · Лиана-хватайка', sub: 'после хода перекидывает плитку',
+  rule: 'После каждого твоего хода лиана выстреливает из края поля, хватает одну плитку и перекидывает её по дуге в случайное место (меняет местами). Заранее светится, какую плитку схватит.',
+  why: 'Поле каждый ход чуть-чуть «шалит» — нельзя спокойно копить ряд в одном углу. Подсвеченную плитку можно успеть собрать первой — тогда лиане нечего хватать.',
+  draw: (img, two) =>
+  {
+      const toss = (c, r, c2, r2, side, dur) =>
+      {
+          const dx = (c2 - c) * 49.83, dy = (r2 - r) * 49.83, ex = side < 0 ? L - 10 : R + 10;
+          return `${tile(c, r, `fill="${BG.vines}"`)}${tile(c2, r2, 'fill="none" stroke="#ffde59" stroke-width="4" stroke-dasharray="7 5"')}<path d="M${X(c)} ${Y(r)} Q ${(X(c) + X(c2)) / 2} ${Math.min(Y(r), Y(r2)) - 90} ${X(c2)} ${Y(r2)}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 7"/>${VINE(`M${ex} ${Y(r) + 20} Q ${(ex + X(c)) / 2} ${Y(r) + 50} ${X(c) + side * 18} ${Y(r) + 6}`, 8)}${LEAF((ex + X(c)) / 2, Y(r) + 40, -side)}<g><animateMotion path="M0 0 Q ${dx / 2} ${Math.min(0, dy) - 90} ${dx} ${dy}" keyPoints="0;0;1;1" keyTimes="0;.35;.8;1" calcMode="linear" dur="${dur}s" repeatCount="indefinite"/><circle cx="${X(c)}" cy="${Y(r)}" r="30" fill="#ffde59" opacity=".4" filter="url(#glow)"/>${piece(img, X(c) - T, Y(r) - T, T * 2, T * 2)}</g>`;
+      };
+      return toss(1, 5, 5, 1, -1, 2.6) + (two ? toss(5, 6, 2, 3, 1, 3.1) : '') + lbl(195, Y(7) + 30, 'ход → лиана перекинула плитку', '#2f7a2a', '#fff');
+  } },
+{ title: '3 · Раскачка ряда', sub: 'ряд ездит влево-вправо',
+  rule: 'Лиана привязывает ряд к краям поля и раскачивает его: после каждого хода ряд сдвигается на клетку влево, после следующего — вправо, как качели. Крайняя плитка перескакивает на другой конец.',
+  why: 'Ряд, который «гуляет», можно использовать: ход, который сейчас не собирает, после сдвига может собрать. Видно заранее, куда сдвинется (стрелка).',
+  draw: (img, two) =>
+  {
+      const row = (r, dur, k) =>
+      {
+          const id = 'rw' + r;
+          return `<rect x="${L}" y="${Y(r) - H}" width="${R - L}" height="${H * 2}" fill="${BG.vines}"/><clipPath id="${id}"><rect x="${L}" y="${Y(r) - H}" width="${R - L}" height="${H * 2}"/></clipPath><g clip-path="url(#${id})"><g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;${-49.83 * k} 0;${-49.83 * k} 0;0 0;0 0;${49.83 * k} 0;${49.83 * k} 0;0 0" keyTimes="0;.1;.2;.4;.5;.6;.7;.9;1" dur="${dur}s" repeatCount="indefinite"/>${piece(img, X(-1) - T, Y(r) - T, 49.83 * 8 + T * 2, T * 2).replace(/<image /, `<image x="0" `)}${piece(img, L, Y(r) - T, R - L, T * 2)}</g></g>${VINE(`M${L - 16} ${Y(r) - 40} Q ${L - 30} ${Y(r)} ${L + 4} ${Y(r) + 4}`, 8)}${VINE(`M${R + 16} ${Y(r) - 40} Q ${R + 30} ${Y(r)} ${R - 4} ${Y(r) + 4}`, 8)}<path d="M${X(2)} ${Y(r) - H - 10} H ${X(4)} m -10 -8 l 10 8 l -10 8 M${X(2)} ${Y(r) - H - 10} m 10 -8 l -10 8 l 10 8" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+      };
+      return row(3, 4, 1) + (two ? row(6, 4.6, 1) : '') + lbl(195, Y(two ? 7 : 5) + (two ? 30 : 6), 'ход → ряд качнулся на клетку', '#2f7a2a', '#fff');
+  } }
+];
+const host = document.getElementById('worlds');
+for (const v of VARIANTS)
+{
+    const frame = (t, img, two) => `<div class="shot"><p class="cap">Угроза ${t}%</p><div class="frame"><svg viewBox="0 0 390 844" xmlns="http://www.w3.org/2000/svg">${DEFS}<image href="${img}" width="390" height="844"/>${v.draw(img, two)}</svg></div></div>`;
+    const el = document.createElement('section'); el.className = 'world';
+    el.innerHTML = `<div class="txt"><h2>${v.title}</h2><p class="w">Джунгли · ${v.sub}</p><dl><dt>Что происходит</dt><dd>${v.rule}</dd><dt>Чем интересно</dt><dd>${v.why}</dd><dt>Когда уходит</dt><dd>Угроза ниже 30% — лианы отпускают поле.</dd></dl></div><div class="shots">${frame(40, IMG4, false)}${frame(80, IMGV, true)}</div>`;
+    host.append(el);
+}
+</script>
+</html>

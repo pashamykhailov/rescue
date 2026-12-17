@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { BoardTheme } from '../../config/gameConfig';
 import { BOARD_THEMES, DEPTH, FEEL, FX, LAYOUT, MOTION, POOL, SAFE_AREA, SUPER, TILE_COLORS, TILE_PALETTE, TIMING } from '../../config/gameConfig';
-import type { CascadeStep, ColorStrikeResult, Grid, Pos, ShuffleResult, SwapResult, Tile } from '../../core';
+import type { CascadeStep, ColorStrikeResult, DropOutResult, Grid, Pos, ShuffleResult, SwapResult, Tile } from '../../core';
 import type { Pt } from './lightning';
 import { boltPoints, strokeFlat } from './lightning';
 import { TEX, tileTextureKey } from '../assets/textureKeys';
@@ -570,6 +570,97 @@ export class BoardView
         sa.setPosition(bx, by).setAngle(0).setDepth(DEPTH.tiles);
         sb.setPosition(ax, ay);
         this.playing = false;
+    }
+
+    /**
+     * Беда на поле забрала фишки: водопад уносит вниз за край лотка (into = null),
+     * дыра втягивает по спирали в клетку into. Потом — падение на их место и каскады.
+     */
+    async playDropOut (result: DropOutResult, into: Pos | null, hooks: PlaybackHooks = {}): Promise<void>
+    {
+        this.startPlaying();
+        const gone: Promise<void>[] = [];
+
+        for (const { tile, pos } of result.lost)
+        {
+            const sprite = this.sprites.get(tile.id);
+            this.setCell(pos, null);
+
+            if (!sprite)
+            {
+                continue;
+            }
+
+            this.claim(sprite);
+            sprite.setDepth(DEPTH.tiles + 0.4);
+            const x0 = sprite.x;
+            const y0 = sprite.y;
+            const bs = this.baseScale;
+            const tx = into ? this.cellX(into.col) : x0;
+            const ty = into ? this.cellY(into.row) : this.originY + this.rows * this.tileSize + this.tileSize * 0.9;
+            gone.push(progressAsync(this.scene, into ? 520 : 460, (k) =>
+            {
+                const e = k * k;
+
+                if (into)
+                {
+                    // По спирали в дыру: крутится, уменьшается.
+                    const swirl = (1 - k) * this.tileSize * 0.35;
+                    sprite.setPosition(x0 + (tx - x0) * e + Math.cos(k * 9) * swirl * k, y0 + (ty - y0) * e + Math.sin(k * 9) * swirl * k)
+                        .setAngle(540 * e).setScale(bs * (1 - 0.85 * e)).setAlpha(1 - 0.5 * e);
+                }
+                else
+                {
+                    // Водопад: соскальзывает вниз и тает в пене.
+                    sprite.setPosition(x0, y0 + (ty - y0) * e).setScale(bs * (1 - 0.15 * k), bs * (1 + 0.2 * k)).setAlpha(1 - k);
+                }
+            }).then(() => this.releaseSprite(tile.id)));
+        }
+
+        await Promise.all(gone);
+
+        if (!this.destroyed)
+        {
+            await this.playSteps(result.steps, result.shuffle, hooks);
+        }
+
+        this.playing = false;
+    }
+
+    /** Лава переплавила цвета: фишки вздрагивают и меняют вид на середине рывка. */
+    recolor (cells: readonly Pos[], grid: Grid): void
+    {
+        for (const pos of cells)
+        {
+            const tile = grid.get(pos);
+            const sprite = this.spriteAt(pos);
+
+            if (!tile || !sprite)
+            {
+                continue;
+            }
+
+            this.claim(sprite);
+            const bs = this.baseScale;
+            let swapped = false;
+            void progressAsync(this.scene, 360, (k) =>
+            {
+                if (!swapped && k >= 0.5)
+                {
+                    swapped = true;
+                    sprite.setTexture(this.textureOf(tile));
+                }
+
+                const squash = Math.sin(k * Math.PI);
+                sprite.setScale(bs * (1 + 0.18 * squash), bs * (1 - 0.22 * squash));
+            }).then(() =>
+            {
+                if (this.sprites.get(tile.id) === sprite)
+                {
+                    sprite.setScale(bs).setTexture(this.textureOf(tile));
+                }
+            });
+        }
     }
 
     /** Начинается проигрывание: сдвинутая рывком фишка возвращается в клетку. */
