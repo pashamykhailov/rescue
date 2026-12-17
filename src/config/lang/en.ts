@@ -352,7 +352,9 @@ export const en: Strings = {
         no: 'Don’t allow'
     },
     about: {
-        title: 'About',
+        title: 'Settings',
+        toggles: { sfx: 'Sound', music: 'Music', vibration: 'Vibration', effects: 'Shake and flashes' },
+        togglesShort: { sfx: 'Sound', music: 'Music', vibration: 'Vibration', effects: 'Shake' },
         language: 'Language',
         stats: 'Game statistics',
         statsOn: 'Being sent. No name or email.',
@@ -362,9 +364,9 @@ export const en: Strings = {
         copy: 'Copy',
         copied: 'Copied',
         policy: 'Privacy Policy',
-        terms: 'Terms of Use',
+        policyShort: 'Privacy',
+        terms: 'Terms',
         contact: 'Contact us',
-        maker: 'Developer',
-        close: 'Close'
+        close: 'Done'
     }
 };

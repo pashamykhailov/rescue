@@ -353,7 +353,9 @@ export const uk: Strings = {
         no: 'Не дозволяти'
     },
     about: {
-        title: 'Про гру',
+        title: 'Налаштування',
+        toggles: { sfx: 'Звук', music: 'Музика', vibration: 'Вібрація', effects: 'Трясіння і спалахи' },
+        togglesShort: { sfx: 'Звук', music: 'Музика', vibration: 'Вібрація', effects: 'Трясіння' },
         language: 'Мова',
         stats: 'Статистика гри',
         statsOn: 'Надсилається. Без імені й пошти.',
@@ -363,9 +365,9 @@ export const uk: Strings = {
         copy: 'Скопіювати',
         copied: 'Скопійовано',
         policy: 'Політика конфіденційності',
-        terms: 'Умови використання',
+        policyShort: 'Політика',
+        terms: 'Умови',
         contact: 'Написати нам',
-        maker: 'Розробник',
-        close: 'Закрити'
+        close: 'Готово'
     }
 };

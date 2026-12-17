@@ -95,7 +95,7 @@ canvas {
     font-weight: 900;
 }
 
-/* Окна поверх игры: вопрос о статистике и «Об игре» (src/game/view/dialogs.ts). */
+/* Окна поверх игры: вопрос о статистике и «Настройки» (src/game/view/dialogs.ts). */
 .dialog {
     position: fixed;
     inset: 0;
@@ -252,11 +252,235 @@ canvas {
     margin-top: -8px;
 }
 
-.dialog #about-close {
+/* «Настройки» — игрушечная коробка в цвет мира: --face и --dark ставит openSettings. */
+.settings {
+    --ink: #0b2e33;
+    --heavy: "Segoe UI Black", "Arial Black", system-ui, -apple-system, Roboto, "Noto Sans", Arial, sans-serif;
+}
+
+.dialog.settings > div {
+    max-width: 336px;
+    padding: 24px 26px 16px;
+    border: 3px solid var(--ink);
+    border-radius: 26px;
+    background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(255, 255, 255, 0.04) 22px 44px), var(--face);
+    box-shadow: inset 0 0 0 6px rgba(255, 255, 255, 0.12), inset 0 0 0 8px var(--dark), 0 10px 0 var(--dark), 0 10px 0 3px var(--ink);
+    color: #fff3da;
+}
+
+.settings h1.toy {
+    isolation: isolate;
+    margin-bottom: 18px;
+    font: 900 34px/1 var(--heavy);
+    letter-spacing: 1px;
+    white-space: nowrap;
+}
+
+.settings h1.long {
+    font-size: 28px;
+}
+
+.settings h1 span {
+    position: relative;
+}
+
+/* Толстая обводка — отдельным слоем под всеми буквами. */
+.settings h1 span::before {
+    content: attr(data-ch);
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: -1;
+    line-height: normal;
+    color: var(--ink);
+    -webkit-text-stroke: 9px var(--ink);
+}
+
+.dialog.settings button:not(.switch):not(.link) {
+    border: 2.5px solid var(--ink);
+    border-radius: 16px;
+    color: var(--ink);
+    font-family: var(--heavy);
+    font-weight: 900;
+    cursor: pointer;
+}
+
+.dialog.settings button.mint,
+.dialog.settings button.cream,
+.dialog.settings button.off {
+    --face: #fff3da;
+    --side: #e2c79c;
+    background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.15)) 50% 4px / calc(100% - 18px) 7px no-repeat, var(--face);
+    box-shadow: 0 5px 0 var(--side), 0 5px 0 2.5px var(--ink);
+}
+
+.dialog.settings button.mint {
+    --face: #3bddb0;
+    --side: #1ba584;
+}
+
+.dialog.settings button.off {
+    --face: #e0cdb4;
+    --side: #b39c80;
+}
+
+.dialog.settings button:not(.switch):not(.link):active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--side), 0 1px 0 2.5px var(--ink);
+}
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 14px;
+}
+
+.settings-grid button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 88px;
+    font-size: 15px;
+    line-height: 1.05;
+}
+
+/* Без вибрации кнопок три — последняя на всю ширину. */
+.settings-grid button:last-child:nth-child(odd) {
+    grid-column: span 2;
+}
+
+.settings .icon {
+    position: relative;
+    flex: none;
+    width: 38px;
+    height: 38px;
+}
+
+.settings .icon canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.settings .mint .slash {
+    display: none;
+}
+
+.settings .off .icon canvas:first-child {
+    opacity: 0.45;
+}
+
+.settings .dialog-row {
+    margin: 22px 0;
+}
+
+.dialog.settings .dialog-row button {
+    min-height: 44px;
+    padding: 4px 2px;
+    font-size: 12.5px;
+    letter-spacing: -0.4px;
+}
+
+.dialog.settings #about-close {
     display: block;
     width: 100%;
-    margin-top: 8px;
-    font-size: 19px;
+    min-height: 52px;
+    margin-bottom: 18px;
+    font-size: 21px;
+}
+
+.settings h2 {
+    font-family: var(--heavy);
+    font-size: 17px;
+}
+
+.dialog.settings button.switch {
+    border: 2.5px solid var(--ink);
+    background: #cdb793;
+    cursor: pointer;
+}
+
+.dialog.settings button.switch::after {
+    top: 1.5px;
+    left: 1.5px;
+}
+
+.dialog.settings button.switch.on {
+    background: #3bddb0;
+}
+
+.dialog.settings .small {
+    margin: 2px 0 0;
+    font-size: 14px;
+}
+
+.dialog.settings code {
+    font-size: 12px;
+}
+
+.dialog.settings a,
+.dialog.settings button.link {
+    color: #fff3da;
+    font-size: 15px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.settings .dialog-links {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 8px 0 0;
+    border-top: 2px solid rgba(255, 255, 255, 0.18);
+}
+
+.settings button:focus-visible,
+.settings a:focus-visible {
+    outline-color: #ffffff;
+}
+
+/* Невысокий экран: всё то же, но плотнее — помещается без прокрутки. */
+@media (max-height: 740px) {
+    .dialog.settings {
+        padding-top: calc(8px + var(--safe-top));
+        padding-bottom: calc(18px + var(--safe-bottom));
+    }
+
+    .dialog.settings > div {
+        padding-top: 20px;
+        padding-bottom: 10px;
+    }
+
+    .settings h1.toy {
+        margin-bottom: 14px;
+    }
+
+    .settings-grid {
+        gap: 13px 14px;
+    }
+
+    .settings-grid button {
+        height: 72px;
+        gap: 2px;
+        font-size: 14px;
+    }
+
+    .settings .icon {
+        width: 32px;
+        height: 32px;
+    }
+
+    .settings .dialog-row {
+        margin: 17px 0;
+    }
+
+    .dialog.settings #about-close {
+        min-height: 48px;
+        margin-bottom: 14px;
+    }
 }
 
 /* Долгое нажатие на iPhone не открывает меню картинки. */

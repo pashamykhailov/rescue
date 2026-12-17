@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лапкинс · настройки в шестерёнке</title>
+<style>
+:root{--ink:#0b2e33;--cream:#fff3da;--creamD:#e2c79c;--mint:#3bddb0;--mintD:#1ba584;--heavy:"Segoe UI Black","Arial Black",system-ui,sans-serif;--body:"Segoe UI",system-ui,sans-serif;--face:#5a2140;--dark:#2e0d1f;--lite:#74305a}
+body[data-w=water]{--face:#0f4a50;--dark:#08292d;--lite:#1d6a70}
+*{box-sizing:border-box}
+body{margin:0;background:#d8efe6;color:var(--ink);font:17px/1.5 var(--body)}
+main{max-width:1560px;margin:0 auto;padding:28px 20px 60px}
+h1,h2,h3{font-family:var(--heavy);line-height:1.12;margin:0;font-weight:900}
+main>h1{font-size:clamp(26px,3.2vw,40px)}main>h2{font-size:26px;margin:48px 0 8px}
+p{margin:8px 0;max-width:74ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.bar button{font:700 16px var(--body);color:var(--ink);background:#fff;border:0;border-radius:14px;padding:10px 16px;min-height:44px;cursor:pointer;box-shadow:0 4px 0 #a9cfc2}
+.bar button[aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:0 4px 0 #06181d}
+button:focus-visible{outline:3px solid #0b7c62;outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.col h3{font-size:21px}.col .what{font-size:16px;min-height:124px;margin:4px 0 14px}
+.fit{position:relative}
+/* телефон: всё внутри в точках экрана */
+.ph{position:relative;width:390px;height:844px;overflow:hidden;border-radius:34px;background-size:100% 100%;box-shadow:0 0 0 6px var(--ink);transform-origin:0 0;user-select:none}
+body[data-w=small] .ph{width:360px;height:640px}
+.ph button{font-family:var(--heavy);font-weight:900;color:var(--ink);cursor:pointer;padding:0;touch-action:manipulation}
+.gear{position:absolute;width:52px;height:60px;border:0;background:none;border-radius:16px;z-index:1}
+.dim{position:absolute;inset:0;background:rgba(6,20,28,.64);opacity:0;pointer-events:none;transition:opacity .2s;z-index:2}
+.open .dim{opacity:1;pointer-events:auto}
+.j{border:2.5px solid var(--ink)!important;border-radius:16px;background:linear-gradient(#ffffffb0,#fff0) 50% 4px/calc(100% - 18px) 7px no-repeat,var(--c,var(--cream));box-shadow:0 5px 0 var(--d,var(--creamD)),0 5px 0 2.5px var(--ink);transition:transform .08s,box-shadow .08s}
+button.j:active{transform:translateY(4px);box-shadow:0 1px 0 var(--d,var(--creamD)),0 1px 0 2.5px var(--ink)}
+.j.mint{--c:var(--mint);--d:var(--mintD)}.j.world{--c:var(--face);--d:var(--dark);color:var(--cream)!important}
+.ic{position:relative;display:block;width:34px;height:34px;flex:none}.ic img{position:absolute;inset:0;width:100%;height:100%}
+.ic .sl{display:none}.off .ic img:first-child{opacity:.45}.off .ic .sl{display:block}
+/* выключатель-желе */
+.sw{width:66px;height:36px;border-radius:18px;border:2.5px solid var(--ink);background:var(--mint);position:relative;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;top:1px;left:31px;width:29px;height:29px;border-radius:50%;background:#fff;border:2.5px solid var(--ink);transition:left .16s cubic-bezier(.3,1.6,.5,1)}
+.off .sw{background:#cdb793}.off .sw::after{left:1px}
+.lang{display:flex;gap:9px}.lang .j{flex:1;height:44px;font-size:14px;letter-spacing:-.2px}
+.cap{font:900 16px var(--heavy);margin:0 0 8px}
+.line{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;border:0;background:none;text-align:left;font-size:18px}
+.line>span:nth-child(2){flex:1}
+.links{display:flex;flex-direction:column}
+.links button{min-height:44px;border:0;background:none;text-align:left;font:700 15.5px var(--body);color:#0c6b57;text-decoration:underline;text-underline-offset:3px}
+.small{font:14px/1.35 var(--body);margin:0;color:#3d5054}
+.x{width:44px;height:40px;font-size:22px;line-height:1}
+/* А */
+.a .win{position:absolute;left:0;right:0;bottom:0;z-index:3;transform:translateY(120%);transition:transform .32s cubic-bezier(.2,1.1,.4,1)}
+.a.open .win{transform:none}
+.a .bear{position:absolute;left:100px;top:-124px;width:190px;height:127px;object-fit:cover;object-position:50% 0}
+.a .sheet{position:relative;background:var(--cream);border:3px solid var(--ink);border-bottom:0;border-radius:30px 30px 0 0;padding:16px 20px 18px;max-height:730px;overflow-y:auto;scrollbar-width:none}
+body[data-w=small] .a .sheet{max-height:548px}
+.a .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.a .head h1{font-size:27px}
+.a .line+.line{border-top:2px solid #ecd8ae}
+.a .blk{margin:8px 0 18px}
+.a .foot{background:#f7e4bd;margin:0 -20px -18px;padding:8px 20px 18px}
+.a .foot .line{font-size:16px;min-height:48px}
+/* Б */
+.b .win{position:absolute;z-index:3;left:50%;top:50%;width:330px;transform:translate(-50%,-50%) scale(.8);opacity:0;pointer-events:none;transition:transform .24s cubic-bezier(.3,1.6,.5,1),opacity .12s}
+.b.open .win{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+.b .box{border:3px solid var(--ink);border-radius:26px;background:repeating-linear-gradient(90deg,#0000 0 22px,#ffffff0b 22px 44px),var(--face);box-shadow:inset 0 0 0 6px var(--lite),inset 0 0 0 8px var(--dark),0 10px 0 var(--dark),0 10px 0 3px var(--ink);padding:24px 26px 26px;color:var(--cream)}
+.toy{font:900 38px/1 var(--heavy);text-align:center;margin:0 0 20px;paint-order:stroke fill;-webkit-text-stroke:9px var(--ink);letter-spacing:1px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:17px 14px;margin-bottom:24px}
+.grid .j{height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:15px;line-height:1.05}
+.grid .off{--c:#e0cdb4;--d:#b39c80}.grid .ic{width:40px;height:40px}
+.b .lang{margin-bottom:24px;gap:8px}.b .lang .j{font-size:12.5px;letter-spacing:-.4px}.c .line b{font-size:26px;line-height:1;width:18px;text-align:center}
+.big{width:100%;height:54px;font-size:21px}
+.more{display:block;width:100%;min-height:44px;margin-top:12px;border:0;background:none;color:var(--cream)!important;font:700 15.5px var(--body)!important;text-decoration:underline;text-underline-offset:3px}
+.b .links button,.b .small{color:var(--cream)}.b .line{color:var(--cream)}
+/* В */
+.c .gear{z-index:4;background-repeat:no-repeat}
+.c .win{position:absolute;z-index:3;right:14px;top:78px;width:262px;transform-origin:88% 0;transform:scale(.3);opacity:0;pointer-events:none;transition:transform .22s cubic-bezier(.3,1.5,.5,1),opacity .12s}
+.c.open .win{transform:none;opacity:1;pointer-events:auto}
+.c .dim{background:rgba(6,20,28,.4)}
+.c .box{position:relative;background:var(--cream);border:3px solid var(--ink);border-radius:24px;box-shadow:0 7px 0 var(--creamD),0 7px 0 3px var(--ink);padding:8px 16px}
+.c .box::before{content:"";position:absolute;right:17px;top:-12px;width:20px;height:20px;background:var(--cream);border:3px solid var(--ink);border-right:0;border-bottom:0;transform:rotate(45deg);border-radius:5px 0 0}
+.c .line{font-size:16.5px;min-height:52px}.c .line+.line{border-top:2px solid #ecd8ae}
+.c .sw{transform:scale(.88);margin-right:-4px}.c .lang{flex-direction:column;gap:13px;margin:4px 0 12px}.c .lang .j{flex:none}
+.shake{animation:sh .3s}@keyframes sh{25%{translate:4px 2px}50%{translate:-4px -2px}75%{translate:2px -1px}}
+.pauses{display:grid;grid-template-columns:repeat(2,minmax(0,390px));gap:28px}.pauses canvas{width:100%;border-radius:22px;display:block}
+@media(max-width:1000px){.row{display:flex;overflow-x:auto;margin:0 -20px;padding:8px 24px 24px}.col{flex:0 0 310px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<body data-w="lava"><main>
+<h1>Настройки уходят в шестерёнку</h1>
+<p>Карта под окнами настоящая, снята из игры. Всё нажимается: выключатели, языки, шестерёнка, а касание мимо окна его закрывает.</p>
+<div class="bar" id="bar"></div>
+<div class="row" id="row"></div>
+<h2>Пауза внутри уровня</h2>
+<p>Четыре кнопки остаются, чтобы звук можно было выключить прямо во время игры. Добавляются только подписи.</p>
+<div class="pauses"><div><h3>Сейчас</h3><br><canvas id="p0" width="780" height="900"></canvas></div><div><h3>С подписями</h3><br><canvas id="p1" width="780" height="900"></canvas></div></div>
+</main>
+<script>
+const I='settings-src/img/',$=(s,r=document)=>r.querySelector(s);
+const SET=[['sound','Звук'],['music','Музыка'],['vibrate','Вибрация'],['effects','Тряска и вспышки']];
+const state={sound:1,music:1,vibrate:0,effects:1,stats:0,lang:0};
+const ic=k=>`<span class="ic"><img src="${I}ui-${k}.png" alt=""><img class="sl" src="${I}ui-slash.png" alt=""></span>`;
+const line=(k,t)=>`<button class="line" role="switch" data-k="${k}">${k=='stats'?'<span></span>':ic(k)}<span>${t}</span><span class="sw"></span></button>`;
+const langs=`<div class="lang">${['Русский','Українська','English'].map((t,i)=>`<button class="j" data-l="${i}">${t}</button>`).join('')}</div>`;
+const links='<div class="links"><button>Политика конфиденциальности</button><button>Условия использования</button><button>Написать нам</button></div>';
+const stats=`<button class="line" role="switch" data-k="stats"><span hidden></span><span style="flex:1">Статистика игры</span><span class="sw"></span></button><p class="small" data-s></p>`;
+const toy=t=>[...t].map((c,i)=>`<span style="color:${['#ff6a6a','#3f93ff','#63cf3a','#ffc23a','#a864ff'][i%5]}">${c}</span>`).join('');
+const V=[
+['now','Сейчас','Пять кнопок настроек в двух рядах: четыре выключателя и отдельно шестерёнка.',''],
+['a','А. Шторка с Лапкинсом','Выезжает снизу, всё на одном экране и с подписями. Выключатели рядом с большим пальцем. Лапкинс выглядывает в наряде текущего уровня.',
+`<img class="bear" src="${I}hero-detective-calm.png" alt=""><div class="sheet"><div class="head"><h1>Настройки</h1><button class="j x" data-close aria-label="Закрыть">✕</button></div>${SET.map(s=>line(...s)).join('')}<div class="blk"><p class="cap">Язык</p>${langs}</div><div class="foot">${stats}${links}</div></div>`],
+['b','Б. Игрушечная коробка','Такая же коробка, как у паузы, в цвет мира. Четыре большие кнопки: мятная включена, бледная выключена. Статистика и документы на второй странице.',
+`<div class="box"><div data-p="0"><h1 class="toy" style="font-size:34px">${toy('Настройки')}</h1><div class="grid">${SET.map(([k,t])=>`<button class="j" role="switch" data-k="${k}" data-g>${ic(k)}<span>${t}</span></button>`).join('')}</div>${langs}<button class="j mint big" data-close>Готово</button><button class="more" data-go="1">Статистика и документы</button></div><div data-p="1" hidden><h1 class="toy" style="font-size:34px">${toy('Об игре')}</h1>${stats}<br>${links}<br><button class="j big" data-go="0">Назад</button></div></div>`],
+['c','В. Список под шестерёнкой','Маленький список прямо под кнопкой, карту почти не закрывает. Самый быстрый для звука, но язык и документы открываются ещё одним нажатием.',
+`<div class="box"><div data-p="0">${SET.map(s=>line(...s)).join('')}<button class="line" data-go="1"><span hidden></span><span style="flex:1">Язык</span><b>›</b></button><button class="line" data-go="2"><span hidden></span><span style="flex:1">Об игре</span><b>›</b></button></div><div data-p="1" hidden><button class="line" data-go="0"><b>‹</b><span>Язык</span></button>${langs}</div><div data-p="2" hidden><button class="line" data-go="0"><b>‹</b><span>Об игре</span></button>${stats}${links}</div></div>`]];
+$('#row').innerHTML=V.map(([id,t,d,w])=>`<div class="col"><h3>${t}</h3><p class="what">${d}</p><div class="fit"><div class="ph ${id} ${w?'open':''}">${w?`<button class="gear" aria-label="Настройки"></button><div class="dim" data-close></div><div class="win">${w}</div>`:''}</div></div></div>`).join('');
+function paint(){
+ document.querySelectorAll('[data-k]').forEach(b=>{const on=!!state[b.dataset.k];b.classList.toggle('off',!on);b.setAttribute('aria-checked',on);if('g'in b.dataset)b.classList.toggle('mint',on)});
+ document.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('mint',+b.dataset.l===state.lang));
+ document.querySelectorAll('[data-s]').forEach(p=>p.textContent=state.stats?'Отправляется. Без имени и почты.':'Не отправляется.')}
+function fit(){const w=document.body.dataset.w;document.querySelectorAll('.ph').forEach(p=>{
+ const W=w=='small'?360:390,H=w=='small'?640:844,k=Math.min(1,p.parentNode.clientWidth/W),img=`url(${I}${w}-${p.classList.contains('now')?'now':'new'}.jpg)`;
+ p.style.backgroundImage=img;p.style.transform=`scale(${k})`;p.parentNode.style.height=H*k+'px';
+ const be=$('.bear',p);if(be)be.src=`${I}hero-${w=='water'?'astronaut':'detective'}-calm.png`;
+ const g=$('.gear',p);if(g){const[x,y]=w=='small'?[327,33]:[354,36];g.style.left=x-26+'px';g.style.top=y-26+'px';if(p.classList.contains('c')){g.style.backgroundImage=img;g.style.backgroundSize=`${W}px ${H}px`;g.style.backgroundPosition=`${26-x}px ${26-y}px`}}})}
+$('#bar').innerHTML=[['lava','Лава'],['water','Вода'],['small','Маленький телефон']].map(([k,t])=>`<button data-w="${k}">${t}</button>`).join('');
+function world(w){document.body.dataset.w=w;document.querySelectorAll('#bar button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===w));fit()}
+document.addEventListener('click',e=>{const b=e.target.closest('button,.dim');if(!b)return;const p=b.closest('.ph'),d=b.dataset;
+ if(d.w)world(d.w);
+ if(d.k){state[d.k]^=1;paint();if(d.k=='effects'&&state.effects){const w=$('.win',p);w.classList.remove('shake');void w.offsetWidth;w.classList.add('shake')}}
+ if(d.l){state.lang=+d.l;paint()}
+ if('close'in d)p.classList.remove('open');
+ if(b.classList.contains('gear')){p.classList.toggle('open');go(p,0)}
+ if(d.go)go(p,d.go)});
+function go(p,n){p.querySelectorAll('[data-p]').forEach(x=>x.hidden=x.dataset.p!=n)}
+paint();world(new URLSearchParams(location.search).get('w')||'lava');addEventListener('resize',fit);
+// Пауза: нижняя часть панели пересобрана из того же снимка (шире шаг кнопок, +16 точек высоты).
+const load=s=>new Promise(r=>{const i=new Image;i.onload=()=>r(i);i.src=I+s});
+Promise.all(['pause.jpg',...SET.map(s=>`ui-${s[0]}.png`)].map(load)).then(([p,...ics])=>{
+ const a=$('#p0').getContext('2d'),c=$('#p1').getContext('2d'),Y=500;
+ for(const g of[a,c])g.drawImage(p,0,Y,780,900,0,0,780,900);
+ const add=32;c.drawImage(p,118,1160,544,8,118,1168-Y,544,130+add);c.drawImage(p,118,1298,544,48,118,1298+add-Y,544,48);
+ SET.forEach((s,i)=>{const x=390+(i-1.5)*124,y=1216-Y;c.drawImage(p,187,1184,78,90,x-39,y-38,78,90);
+  c.fillStyle='#3bddb0';c.fillRect(x-25,y-18,50,42);c.drawImage(ics[i],x-25,y-19,50,50);
+  c.font='900 22px "Segoe UI Black","Arial Black",sans-serif';c.textAlign='center';c.fillStyle='#fff3da';c.fillText(i==3?'Тряска':s[1],x,y+82)})});
+</script></body></html>

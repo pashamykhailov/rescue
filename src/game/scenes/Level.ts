@@ -24,7 +24,7 @@ import type { TourStep } from '../view/tour/TourView';
 import { TourView } from '../view/tour/TourView';
 import { renderZoom } from '../view/renderScale';
 import { fitCameraToSafeArea } from '../view/safeArea';
-import { fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
+import { CREAM_CSS, fadeIn, fadeTo, makeJellyButton, makeJellyPill, makeSettingsToggles, makeToyPanel, makeToyText } from '../view/ui';
 import type { LevelSceneData, ResultSceneData } from './keys';
 import { SceneKeys } from './keys';
 
@@ -37,7 +37,7 @@ type SuperMode = 'idle' | 'targeting' | 'striking';
 const INTRO_GRACE_MS = 1200;
 
 /** Панель паузы (лицевая часть, без толщины рамки). */
-const PAUSE_PANEL = { width: 560, height: 750 } as const;
+const PAUSE_PANEL = { width: 560, height: 782 } as const;
 
 /** Ниже этого угроза не падает, пока идёт урок первого уровня. */
 const LESSON_MIN_THREAT = 0.1;
@@ -1314,7 +1314,7 @@ export class Level extends Phaser.Scene
             this.scene.start(SceneKeys.Menu, {});
         }, { kind: theme.id, width: 400, name: 'btn-menu' });
         // Выключатели звуков, музыки, вибрации, тряски и вспышек — срабатывают сразу.
-        const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 112 });
+        const toggles = makeSettingsToggles(this, 0, top + 640, { size: 80, gap: 124, captions: theme.dark ? CREAM_CSS : STYLE_COLORS.inkCss });
         const box = this.add.container(cx, cy, [ panel.container, title, tag, resume, restart, menu, toggles ]);
 
         // Коробка «выпрыгивает» (новый твин идёт, хотя остальные твины сцены на паузе).

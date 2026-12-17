@@ -616,13 +616,24 @@ async function run ()
         return held && unanswered && tour && no && await page.locator('#consent').count() === 0;
     });
 
-    await step('«Об игре»: шестерёнка → статистика вкл/выкл → украинский язык → «Назад» закрывает', async () =>
+    await step('«Настройки»: шестерёнка → звук, музыка, вибрация, тряска → статистика вкл/выкл → украинский язык → «Назад» закрывает', async () =>
     {
         await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
         await page.goto(URL);
         await activeIs('Menu', 60000);
         await page.waitForTimeout(600);
         await tap('Menu', 'btn-about');
+        // Каждая кнопка выключает свою настройку и включает обратно.
+        let flips = true;
+
+        for (const key of [ 'sfx', 'music', 'vibration', 'effects' ])
+        {
+            await page.click(`#set-${key}`);
+            flips &&= (await savedSettings())[key] === false;
+            await page.click(`#set-${key}`);
+            flips &&= (await savedSettings())[key] === true;
+        }
+
         await page.click('#stats-toggle');
         const on = (await savedSettings()).stats === true;
         await page.click('#stats-toggle');
@@ -636,7 +647,7 @@ async function run ()
             (await (await fetch(document.getElementById(id).href)).text()).includes('lang="uk"'))));
         const closed = await page.evaluate(() => window.__back() && !document.getElementById('about'));
 
-        return on && off && kept && links.every(Boolean) && closed;
+        return flips && on && off && kept && links.every(Boolean) && closed;
     });
 
     await step('первый запуск: «Играть» → урок на уровне → угроза стоит, потом пошла', async () =>

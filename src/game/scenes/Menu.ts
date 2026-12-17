@@ -11,9 +11,9 @@ import { levelY, MAP_K, MAP_WIDTH, worldOfChapter } from '../view/map/layout';
 import { chapterLabel, MAT } from '../view/map/mapArt';
 import { MapView } from '../view/map/MapView';
 import { makeLogoRow } from '../view/brand';
-import { askStatsConsent, backFromDialog, openAbout } from '../view/dialogs';
+import { askStatsConsent, backFromDialog, openSettings } from '../view/dialogs';
 import { fitCameraToSafeArea, safeInsets, visibleRect } from '../view/safeArea';
-import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, makeSettingsToggles, settingKeys, uiPressFeedback } from '../view/ui';
+import { CREAM_CSS, fadeIn, fadeTo, FONT_FAMILY, FONT_HEAVY, JellyPill, makeHeavyText, makeJellyPill, uiPressFeedback } from '../view/ui';
 import type { TabId } from '../assets/tabArt';
 import { DifficultySwitch, SWITCH } from '../view/DifficultySwitch';
 import { TabBar } from '../view/tabbar/TabBar';
@@ -39,13 +39,12 @@ const HUD = {
     /** Отступ от краёв карты и от «чёлки». */
     side: 26,
     top: 26,
-    /** Плашка звёзд и выключатели: высота лица, шаг выключателей. */
+    /** Плашка звёзд: высота лица. */
     barH: 80,
-    toggleGap: 94,
     /** Плашка главы под верхней строкой. */
     chapterGap: 24,
     chapterH: 60,
-    /** Кнопка «Об игре»: сторона. */
+    /** Шестерёнка «Настройки»: сторона. */
     aboutSize: 80,
     /** «Играть»: размер и отступ от нижнего меню. */
     playW: 484,
@@ -53,7 +52,7 @@ const HUD = {
     playBottom: 84,
     /** Просвет между переключателем сложности и «Играть». */
     modeGap: 34,
-    /** Верхняя строка (звёзды, выключатели) — поверх экранов вкладок. */
+    /** Верхняя строка (звёзды, шестерёнка) — поверх экранов вкладок. */
     topDepth: 25,
     /** Карта видна чуть ниже верха нижнего меню (под его скруглёнными углами). */
     underBar: 40,
@@ -137,7 +136,6 @@ export class Menu extends Phaser.Scene
     private screen: TabScreen | null = null;
     /** Плашка звёзд: сколько можно потратить. */
     private wallet!: JellyPill;
-    private toggles!: Phaser.GameObjects.Container;
     /** Шестерёнка: «Об игре» (язык, статистика, документы). */
     private about!: JellyPill;
     /** Номер запуска экрана: ответ на вопрос о статистике может прийти уже другому запуску. */
@@ -340,7 +338,7 @@ export class Menu extends Phaser.Scene
         }
 
         const onMap = id === 'world';
-        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.modeSwitch, this.toggles, this.about ].forEach((o) => o.setVisible(onMap));
+        [ this.chip, this.chipTitle, this.chipWorld, this.playButton, this.modeSwitch, this.about ].forEach((o) => o.setVisible(onMap));
         this.toastTween?.stop();
         this.toast.setAlpha(0);
         this.toCur.setVisible(onMap && this.toCurShown);
@@ -564,11 +562,6 @@ export class Menu extends Phaser.Scene
         pill.add(star);
         this.wallet = pill;
 
-        // Выключатели (звук, музыка, вибрация, тряска и вспышки), правый — у края.
-        this.toggles = makeSettingsToggles(this, right - HUD.barH / 2 - HUD.toggleGap * (settingKeys().length - 1) / 2, barY, {
-            size: HUD.barH, gap: HUD.toggleGap, onKind: 'cream', offKind: 'muted'
-        }).setDepth(HUD.topDepth);
-
         // Плашка главы (меняется при прокрутке).
         this.chipY = barY + HUD.barH / 2 + 14 + HUD.chapterGap + HUD.chapterH / 2;
         this.chip = this.add.graphics().setDepth(10);
@@ -579,16 +572,17 @@ export class Menu extends Phaser.Scene
             fontFamily: FONT_FAMILY, fontSize: '25px', fontStyle: 'bold', color: CREAM_CSS
         }).setOrigin(0, 0.5).setAlpha(0.8).setDepth(10);
 
-        // Шестерёнка — под выключателями, у правого края.
-        this.about = new JellyPill(this, right - HUD.aboutSize / 2, this.chipY, '', {
+        // Шестерёнка: все настройки — в одном окне, в цвет главы на экране.
+        this.about = new JellyPill(this, right - HUD.aboutSize / 2, barY, '', {
             kind: 'cream', width: HUD.aboutSize, faceHeight: HUD.aboutSize, name: 'btn-about'
-        }).setDepth(10);
+        }).setDepth(HUD.topDepth);
         const gear = this.drawGear();
         this.about.add(gear);
         this.bindPress(this.about, [ gear ], () =>
         {
             uiPressFeedback();
-            openAbout();
+            const c = WORLD_HUD[worldOfChapter(this.shownChapter)];
+            openSettings({ face: c.chip, dark: c.chipDark });
         });
 
         // «Играть»: номер уровня и образ Лапкинса.

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { BoardTheme, JellyKind, RoomTheme, TileShades } from '../../config/gameConfig';
 import { FADE_RGB, JELLY_BUTTON, JELLY_KINDS, ROOM, STYLE_COLORS, TILE_PALETTE } from '../../config/gameConfig';
+import { STRINGS } from '../../config/strings';
 import { HUD_PILL, JELLY, ROOM_FRAME } from '../assets/placeholders';
 import { jellyTextureKeys, roomFrameTextureKey, TEX } from '../assets/textureKeys';
 import type { SettingKey } from '../../storage/SettingsStore';
@@ -458,9 +459,19 @@ export interface SettingToggleOptions
     readonly gap?: number;
     /** Кнопки столбиком (по умолчанию — в ряд). */
     readonly vertical?: boolean;
+    /** Короткая подпись под каждой кнопкой — этим цветом. */
+    readonly captions?: string;
     /** Вид желе во включённом и выключенном состоянии (по умолчанию мята / крем; в меню — крем / приглушённый). */
     readonly onKind?: JellyKind;
     readonly offKind?: JellyKind;
+}
+
+/** Переключить настройку: сначала меняем — включённый звук/вибрация сразу отзываются на это же нажатие. */
+export function flipSetting (key: SettingKey): void
+{
+    void settings.toggle(key);
+    analytics.track('setting_changed', { setting: key, on: settings.values[key] });
+    uiPressFeedback();
 }
 
 /**
@@ -526,10 +537,7 @@ export function makeSettingToggle (
         }
 
         down = false;
-        // Сначала меняем настройку — включённый звук/вибрация сразу отзываются на это же нажатие.
-        void settings.toggle(key);
-        analytics.track('setting_changed', { setting: key, on: settings.values[key] });
-        uiPressFeedback();
+        flipSetting(key);
 
         // Включили «тряску и вспышки» — экран легонько вздрагивает: видно, за что отвечает кнопка.
         if (key === 'effects' && settings.values.effects)
@@ -559,12 +567,16 @@ export function makeSettingsToggles (scene: Phaser.Scene, x: number, y: number, 
     const size = options.size ?? 84;
     const gap = options.gap ?? size + 24;
     const keys = settingKeys();
-    const items = keys.map((k, i) =>
+    const items = keys.flatMap((k, i): Phaser.GameObjects.GameObject[] =>
     {
         // Ряд по центру x: (i − середина) · шаг.
         const d = (i - (keys.length - 1) / 2) * gap;
 
-        return makeSettingToggle(scene, options.vertical ? 0 : d, options.vertical ? d : 0, k, size, options.onKind, options.offKind);
+        const toggle = makeSettingToggle(scene, options.vertical ? 0 : d, options.vertical ? d : 0, k, size, options.onKind, options.offKind);
+
+        return options.captions
+            ? [ toggle, makeHeavyText(scene, d, size / 2 + 32, STRINGS.about.togglesShort[k], 22, options.captions) ]
+            : [ toggle ];
     });
 
     return scene.add.container(x, y, items).setName('settings-toggles');
